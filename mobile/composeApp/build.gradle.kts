@@ -208,6 +208,13 @@ android {
         versionName = "1.0.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
+    buildFeatures { buildConfig = true }
+    // Install environments: the bookpad device build adds an app close bar above every screen.
+    flavorDimensions += "distribution"
+    productFlavors {
+        create("playStore") { dimension = "distribution"; isDefault = true; buildConfigField("boolean", "BOOKPAD", "false") }
+        create("bookpad") { dimension = "distribution"; applicationIdSuffix = ".bookpad"; buildConfigField("boolean", "BOOKPAD", "true") }
+    }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
@@ -225,4 +232,4 @@ androidComponents {
         variant.androidTest?.packaging?.dex?.useLegacyPackaging?.set(false)
     }
 }
-tasks.matching { it.name == "preDebugBuild" }.configureEach { dependsOn(generateDebugServerTrust) }
+tasks.matching { it.name.startsWith("pre") && it.name.endsWith("DebugBuild") }.configureEach { dependsOn(generateDebugServerTrust) }

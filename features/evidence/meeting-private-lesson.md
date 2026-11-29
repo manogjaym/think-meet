@@ -53,6 +53,16 @@
 | Android 지정 학생 | [420dpi](meeting-private-lesson/android-student-phone-private.png) | [180dpi](meeting-private-lesson/android-student-tablet-private.png) | |
 | Android 대기 학생 | [420dpi](meeting-private-lesson/android-student-phone-waiting.png) | [180dpi](meeting-private-lesson/android-student-tablet-waiting.png) | |
 
+## 공용 로컬 서버 배포 (2026-11-29)
+
+1. 진행 중인 수업이 없는 것을 확인했습니다. LIVE로 남은 2건은 접속자 0명이고 3~4일 전 기록이라 그대로 두었습니다.
+2. `infra/local/`에서 이전 이미지를 `think-meet-api:pre-private-lesson`·`think-meet-web:pre-private-lesson`으로 태그한 뒤 `docker compose build api web`, `docker compose up -d --no-deps api web`을 실행했습니다. 마이그레이션 `20261127100000_private_lesson`이 적용됐고 capabilities는 revision 18, `meeting.private-lesson: true`입니다.
+3. 임시 계정으로 `BASE_URL=https://115.68.2.13`에서 `e2e/private-lesson.spec.ts`를 통과했습니다. 격리 환경과 달리 실제 API가 LiveKit 웹훅(`track_published` 포함)을 받는 환경입니다.
+4. main(`47e8f01`)에서 릴리스 APK를 빌드·서명해 `/downloads/think-meet.apk`를 교체했습니다(SHA-256 `1a5b470b…`, 이전 파일은 `artifacts/think-meet.pre-private-lesson.apk.bak`). 에뮬레이터에 설치해 임시 학생으로 공용 서버 수업에 들어가, 웹 선생님이 다른 학생과 1:1을 시작하면 대기 화면이 나오고 끝내면 영상이 돌아오는 것을 확인했습니다.
+5. 임시 계정과 수업을 지웠습니다(수업 13개로 복원, 업로드 파일 없음). 에뮬레이터는 새 릴리스 앱에 teacher1 로그인을 복원한 뒤 종료했습니다.
+
+에뮬레이터를 빠른 부팅 스냅숏으로 켜면 기기 시계가 스냅숏 시각(3일 전)으로 돌아가, 그 사이 갱신된 서버 인증서를 아직 유효하지 않다고 보고 "서버에 연결하지 못했어요"가 나왔습니다. `-no-snapshot-load`로 다시 부팅해 해결했습니다.
+
 ## 미실행
 
 - iOS: Swift 컴파일·iPhone·iPad 실행(이 Linux 환경에서 불가). 공통 Compose 코드라 화면 구성은 Android와 같지만 실제 확인 전에는 `ready`로 바꾸지 않습니다.

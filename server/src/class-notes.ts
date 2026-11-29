@@ -16,6 +16,7 @@ import { Lessons } from './lessons'
 import { Materials } from './materials'
 import type { PublicUser, Share } from './types'
 import { readShare } from './lesson/share'
+import { assertPrivateViewer } from './lesson/private-lesson'
 import { subjectSelect } from './lesson/dto'
 
 export const CLASS_NOTE_IMAGE_LIMIT = 10 * 1024 * 1024
@@ -125,7 +126,8 @@ export class ClassNotes {
   private capturesVisibleTo(user: PublicUser): Prisma.ClassNoteImageWhereInput {
     return { kind: 'capture', OR: [
       { authorId: user.id },
-      ...(user.role === 'student' ? [{ studentId: null, lesson: { attendance: { some: { userId: user.id } } } }] : []),
+      // Teacher captures for the whole lesson, or for this student during a private lesson (meeting.private-lesson).
+      ...(user.role === 'student' ? [null, user.id].map(studentId => ({ studentId, lesson: { attendance: { some: { userId: user.id } } } })) : []),
     ] }
   }
 
@@ -174,6 +176,7 @@ export class ClassNotes {
     return this.save(user, fields, file, { kind: 'capture', lessonId }, async () => {
       const lesson = await this.lessons.access(lessonId, user, true)
       if (user.role !== 'student' && lesson.teacherId !== user.id) throw unavailable()
+      assertPrivateViewer(lesson, user.id)
       const member = lesson.members.find(member => member.userId === user.id && member.online && member.admissionId === input.admissionId)
       if (!member || !(await this.db.attendance.findFirst({ where: { lessonId, userId: user.id, admissionId: input.admissionId, leftAt: null } }))) {
         throw new ApiError('NOT_CONNECTED', '수업에 연결한 뒤 다시 시도해 주세요.', 409)
@@ -182,7 +185,8 @@ export class ClassNotes {
       // A mirrored student screen may be saved only by that student, and stays private to them.
       const mirrored = Boolean(share?.assistanceId)
       if (!share || (mirrored && (user.role !== 'student' || share.ownerId !== user.id)) || share.id !== input.shareId || share.page !== input.page) throw changedShare()
-      return { lessonId, subjectId: lesson.subjectId, studentId: lesson.teacherId === user.id ? null : user.id, kind: 'capture' }
+      // meeting.private-lesson: a teacher capture during a private lesson belongs to that student only.
+      return { lessonId, subjectId: lesson.subjectId, studentId: lesson.teacherId === user.id ? lesson.privateStudentId ?? null : user.id, kind: 'capture' }
     })
   }
 

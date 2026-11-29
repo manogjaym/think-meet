@@ -12,6 +12,8 @@ import { BrandSymbol } from "../components/BrandSymbol"
 import { ScreenShareDialog } from "../components/ScreenShareDialog"
 import { CallControls } from "../components/meeting/CallControls"
 import { MirroringStudentDialog } from "../components/meeting/MirroringStudentDialog"
+import { PrivateLessonDialog, PrivateLessonStatus, PrivateLessonWaiting } from "../components/meeting/PrivateLesson"
+import { privateLessonView } from "../lib/privateLesson"
 import { RemoteAssistanceStatus } from "../components/meeting/RemoteAssistanceStatus"
 import { SharedParticipants, SharedStage, type SharedFrame } from "../components/meeting/SharedStage"
 import designLayout from "../generated/design-layout.json"
@@ -111,10 +113,30 @@ export function Meeting(props: {
   const activeMode = phase === "classroom" && share && !share.assistanceId ? "classroom"
     : phase === "mirroring" && (activeAssistance || share?.assistanceId) ? "mirroring" : null
   const lessonModes = useFeature(FEATURE_IDS.ClassroomLessonModes)
+  // meeting.private-lesson: the server hides content from waiting students; the client hides their tiles and sound.
+  const privateSupported = useFeature(FEATURE_IDS.MeetingPrivateLesson)
+  const privateView = privateLessonView(snapshot, user.id)
+  const waiting = privateView.waiting
+  const privateStudent = privateView.studentId ? snapshot?.participants.find(entry => entry.user.id === privateView.studentId)?.user : undefined
+  const [showPrivateLesson, setShowPrivateLesson] = useState(false)
+  const [privateEndConfirm, setPrivateEndConfirm] = useState(false)
+  const [privateBusy, setPrivateBusy] = useState(false)
   const assistanceSupported = useFeature(FEATURE_IDS.MeetingRemoteAssistance)
   const modeReady = live.appConnected && live.connection === ConnectionState.Connected &&
     snapshot?.participants.some(member => member.user.id === user.id && member.online)
   const canShare = !!snapshot && (phase === undefined || (isHost && phase === "classroom"))
+  const privateEndsShare = !!share || !!assistance
+  const setPrivateLesson = async (studentId: string | null) => {
+    setPrivateBusy(true)
+    try {
+      await command("lesson.private.set", { studentId, expectedStudentId: privateView.studentId ?? null,
+        expectedShareId: share?.id ?? null, expectedAssistanceId: assistance?.id ?? null })
+    } finally { setPrivateBusy(false) }
+  }
+  const endPrivateLesson = () => {
+    if (privateEndsShare) { setPrivateEndConfirm(true); return }
+    void setPrivateLesson(null).catch(error => setError(friendlyError(error)))
+  }
   const showMaterials = isHost && canShare
   const subjectSwitchSupported = useFeature(FEATURE_IDS.ClassroomSubjectSwitch) && subjectsEnabled
   const [subjectPicker, setSubjectPicker] = useState(false)
@@ -186,6 +208,17 @@ export function Meeting(props: {
   useEffect(() => {
     if (phase !== "mirroring") setShowMirroringStudents(false)
   }, [phase])
+  useEffect(() => {
+    if (waiting && panel === "chat") changePanel(null)
+  }, [waiting, panel, changePanel])
+  const wasWaiting = useRef(waiting)
+  useEffect(() => {
+    if (wasWaiting.current && !waiting && !privateView.active) live.showNotice(designContent.meetingPrivateEnded)
+    wasWaiting.current = waiting
+  }, [waiting, privateView.active, live.showNotice])
+  useEffect(() => {
+    if (!isHost || !privateSupported) setShowPrivateLesson(false)
+  }, [isHost, privateSupported])
 
   const openMode = (mode: LessonModeSetPayload["mode"], materials = false) => {
     if (materials) { changePanel("content"); return }
@@ -272,7 +305,8 @@ export function Meeting(props: {
   const participants = useRoomParticipants(room)
   const speaking = useRemoteSpeaker(layout === "speaker" ? room : null, user.id)
   const featured = layout === "speaker" ? speaking || participants.find(person => person.identity === lesson.teacher.id) || room?.localParticipant : undefined
-  const ordered = featured ? [featured, ...participants.filter(person => person !== featured)] : participants
+  const visibleParticipants = privateView.active ? participants.filter(person => !privateView.hidden(person.identity)) : participants
+  const ordered = featured && visibleParticipants.includes(featured) ? [featured, ...visibleParticipants.filter(person => person !== featured)] : visibleParticipants
   const roster = [activeLesson.teacher, ...activeLesson.students]
   const timerStart = instruction ? instruction.startedAt : activeLesson.startedAt
   const startedAt = timerStart ? Date.parse(timerStart) : now + live.serverOffset
@@ -280,11 +314,15 @@ export function Meeting(props: {
   const connectionText = live.connection === ConnectionState.Connected ? live.appConnected ? designContent.meetingConnected : "수업 상태 재연결 중" : live.connection === ConnectionState.Reconnecting || live.connection === ConnectionState.SignalReconnecting ? "재연결 중" : live.connection === ConnectionState.Disconnected ? "연결 끊김" : "연결 중"
   const captureControl = notesEnabled && <button className="share-save" disabled={!captureReady || captureBusy} onClick={() => void previewCapture()}>{designContent.notesCapture}</button>
   return <main className={`meeting ${panel || teacherRail ? "has-panel" : ""} ${teacherRail ? "has-teacher-rail" : ""}`} data-testid="meeting">
-    <header className="meeting-head"><div className="meeting-title-group"><span className="meeting-brand" aria-label="웅진 씽크빅"><BrandSymbol /></span><div><h1>{activeLesson.title}</h1><span className="meeting-subtitle">{meetingSubtitle}</span></div></div><div className="meeting-head-actions"><span className="call-connected" data-state={live.connection}><i />{connectionText}</span>{recording.active && <span className="recording-indicator" aria-label={designContent.recordingActive}><i /><span>{designContent.recordingActive}</span></span>}{phase !== "preparing" && <span className="meeting-timer"><Icon name="clock" size={16} />{elapsed}</span>}{!teacherRail && !share && <button className="layout-toggle" onClick={() => { captureLayout(); setLayout(layout === "grid" ? "speaker" : "grid") }} aria-label={layout === "grid" ? "발표자 보기로 전환" : "바둑판 보기로 전환"}><Icon name={layout === "grid" ? "screen" : "users"} size={18} /><span>{layout === "grid" ? "발표자 보기" : "바둑판 보기"}</span></button>}</div></header>
+    <header className="meeting-head"><div className="meeting-title-group"><span className="meeting-brand" aria-label="웅진 씽크빅"><BrandSymbol /></span><div><h1>{activeLesson.title}</h1><span className="meeting-subtitle">{meetingSubtitle}</span></div></div><div className="meeting-head-actions"><span className="call-connected" data-state={live.connection}><i />{connectionText}</span>{recording.active && <span className="recording-indicator" aria-label={designContent.recordingActive}><i /><span>{designContent.recordingActive}</span></span>}{phase !== "preparing" && <span className="meeting-timer"><Icon name="clock" size={16} />{elapsed}</span>}{!teacherRail && !share && !waiting && <button className="layout-toggle" onClick={() => { captureLayout(); setLayout(layout === "grid" ? "speaker" : "grid") }} aria-label={layout === "grid" ? "발표자 보기로 전환" : "바둑판 보기로 전환"}><Icon name={layout === "grid" ? "screen" : "users"} size={18} /><span>{layout === "grid" ? "발표자 보기" : "바둑판 보기"}</span></button>}</div></header>
     {isHost && lessonModes && instruction && <div className="meeting-lesson-modes" role="group" aria-label={designContent.meetingLessonModesLabel}>
       <button aria-pressed={activeMode === "classroom"} aria-haspopup="dialog" disabled={!modeReady || modeBusy} onClick={() => selectMode("classroom")}>{designContent.meetingLessonClassroom}</button>
       <button aria-pressed={activeMode === "mirroring"} aria-haspopup="dialog" disabled={!modeReady || modeBusy || !assistanceSupported} onClick={() => selectMode("mirroring")}>{designContent.meetingLessonMirroring}</button>
+      {privateSupported && <button aria-pressed={privateView.active} aria-haspopup="dialog" disabled={!modeReady || privateBusy} onClick={() => { changePanel(null); setShowPrivateLesson(true) }}>{designContent.meetingLessonPrivate}</button>}
     </div>}
+    {privateView.active && !waiting && <PrivateLessonStatus
+      text={isHost ? designContent.meetingPrivateActiveTeacher.replace("{name}", privateStudent?.name || "학생") : designContent.meetingPrivateActiveStudent}
+      onEnd={isHost && privateSupported ? endPrivateLesson : undefined} disabled={!modeReady || privateBusy} />}
     {live.notice && <div className="live-notice" role="status">{live.notice}</div>}
     {live.error && <div className="live-error" role="alert"><span>{live.error}</span><button aria-label="알림 닫기" onClick={() => setError("")}>닫기</button></div>}
     <ParticipantControlsContext.Provider value={participantControls}><div className="meeting-body"><div className="meeting-main">
@@ -293,7 +331,7 @@ export function Meeting(props: {
       {!(teacherRail && !share) && !mirroredShare && <RemoteAssistanceStatus pointingReady={assistanceReady} snapshot={snapshot} userId={user.id} command={command} onError={setError} />}
       {share && <div className={`share-status-bar ${textbookLayout ? "is-textbook" : ""}`}><Icon name="screen" size={17} /><span>{share.type === "screen" ? `${roster.find(person => person.id === share.ownerId)?.name || "참여자"} 님의 화면 공유 중` : `${share.material?.name || "수업 자료"} 공유 중`}</span>{captureControl}{(isHost || share.ownerId === user.id) && <button onClick={() => { if (mirroredShare) void command("assistance.stop", { sessionId: mirroredShare.id }).catch(error => setError(friendlyError(error))); else void live.stopShare(share) }}>공유 중지</button>}</div>}
       <section className={`stage ${share ? "is-sharing" : ""}`} aria-label="수업 화면">
-        {share && snapshot ? <div className="stage-view" key={share.id}><SharedStage textbookLayout={textbookLayout} dockedParticipants={dockedTextbook || teacherRail} captureControl={textbookLayout ? captureControl : undefined} user={user} snapshot={snapshot} room={room} command={command} previews={live.previews} sendPreview={live.sendPreview} remotePointer={live.remotePointer} sendAssistancePointer={live.sendAssistancePointer} assistanceConnected={live.appConnected && live.connection === ConnectionState.Connected} onAssistanceReady={setAssistanceReady} serverOffset={live.serverOffset} outputDevice={outputDevice} onError={setError} frameRef={notesEnabled ? frame : undefined} onFrameReady={notesEnabled ? setFrameReady : undefined} /></div> : teacherRail ? <TeacherStageGuide snapshot={snapshot} disabled={!modeReady || modeBusy} onShare={() => selectMode("classroom")} onPickStudent={() => selectMode("mirroring")} command={command} onError={setError} /> : <ParticipantGallery participants={ordered} layout={layout} gridRef={gridRef} renderParticipant={participant => { const person = roster.find(item => item.id === participant.identity); const entry = snapshot?.participants.find(item => item.user.id === participant.identity); return <VideoTile key={participant.identity} person={person?.name || participant.name || "참여자"} participant={participant} teacher={participant.identity === activeLesson.teacher.id} self={participant.identity === user.id} hand={entry?.raised} /> }} />}
+        {waiting ? <PrivateLessonWaiting /> : share && snapshot ? <div className="stage-view" key={share.id}><SharedStage textbookLayout={textbookLayout} dockedParticipants={dockedTextbook || teacherRail} captureControl={textbookLayout ? captureControl : undefined} user={user} snapshot={snapshot} room={room} command={command} previews={live.previews} sendPreview={live.sendPreview} remotePointer={live.remotePointer} sendAssistancePointer={live.sendAssistancePointer} assistanceConnected={live.appConnected && live.connection === ConnectionState.Connected} onAssistanceReady={setAssistanceReady} serverOffset={live.serverOffset} outputDevice={outputDevice} onError={setError} frameRef={notesEnabled ? frame : undefined} onFrameReady={notesEnabled ? setFrameReady : undefined} /></div> : teacherRail ? <TeacherStageGuide snapshot={snapshot} disabled={!modeReady || modeBusy} onShare={() => selectMode("classroom")} onPickStudent={() => selectMode("mirroring")} command={command} onError={setError} /> : <ParticipantGallery participants={ordered} layout={layout} gridRef={gridRef} renderParticipant={participant => { const person = roster.find(item => item.id === participant.identity); const entry = snapshot?.participants.find(item => item.user.id === participant.identity); return <VideoTile key={participant.identity} person={person?.name || participant.name || "참여자"} participant={participant} teacher={participant.identity === activeLesson.teacher.id} self={participant.identity === user.id} hand={entry?.raised} /> }} />}
       </section>
     </div><button className="panel-backdrop" aria-hidden={!panel} tabIndex={panel ? 0 : -1} aria-label="패널 닫기" onClick={() => changePanel(null)} /><div ref={panelRef} id="meeting-side-panel" className={`meeting-panel-container ${dockedTextbook || teacherRail ? "textbook-dock" : ""} ${teacherRail ? "teacher-rail" : ""} ${teacherRail && !panel ? "shows-materials" : ""}`} inert={!panel && !teacherRail} aria-hidden={!panel && !teacherRail}>
       {(dockedTextbook || teacherRail) && snapshot && <SharedParticipants snapshot={snapshot} user={user} room={room} docked rail={teacherRail && !panel} />}
@@ -304,15 +342,15 @@ export function Meeting(props: {
         onSubject={isHost && subjectSwitchSupported && props.onFollow ? () => { changePanel(null); setSubjectPicker(true) } : undefined} setPanel={changePanel} user={user} lesson={activeLesson} room={room} snapshot={snapshot} command={command} onOutputChange={setOutputDevice} unreadChatCount={unreadCount} /></div></div>
     </ParticipantControlsContext.Provider>
     {notification && <ChatNotification message={notification} onOpen={() => changePanel("chat")} onDismiss={dismissNotification} />}
-    <CallControls role={isHost ? "teacher" : "student"} raised={raised} setRaised={value => { void command("hand.set", { raised: value }).catch(e => setError(friendlyError(e))) }} panel={panel} setPanel={changePanel} mic={mic} cam={cam} setMic={value => void live.setMic(value)} setCam={value => void live.setCam(value)} participantCount={participants.length} screenSharing={ownScreen} showShare={phase === undefined && (canShare || ownScreen)} showMaterials={showMaterials && !teacherRail} onShareScreen={() => { if (ownScreen) void live.stopShare(share); else { changePanel(null); setShareConfirm(true) } }} onEnd={() => setEnd(true)} unreadChatCount={unreadCount} />
+    <CallControls role={isHost ? "teacher" : "student"} raised={raised} setRaised={value => { void command("hand.set", { raised: value }).catch(e => setError(friendlyError(e))) }} panel={panel} setPanel={changePanel} mic={mic} cam={cam} setMic={value => void live.setMic(value)} setCam={value => void live.setCam(value)} participantCount={participants.length} screenSharing={ownScreen} showShare={phase === undefined && (canShare || ownScreen)} showMaterials={showMaterials && !teacherRail} onShareScreen={() => { if (ownScreen) void live.stopShare(share); else { changePanel(null); setShareConfirm(true) } }} onEnd={() => setEnd(true)} unreadChatCount={unreadCount} showChat={!waiting} />
     <span className="sr-only" role="status">{captureNotice}</span>
     {notesEnabled && capture && <NoteDialog title={designContent.notesCapture} onClose={() => setCapture(undefined)} busy={captureBusy}>
       <NotePreview draft={capture.draft} label="저장할 수업 화면" />
-      {isHost && <p>{designContent.notesShareNotice}</p>}
+      {isHost && <p>{privateView.active ? designContent.notesPrivateNotice : designContent.notesShareNotice}</p>}
       {(captureChanged || captureError) && <p role="alert">{captureChanged ? designContent.notesShareChanged : captureError}</p>}
       <div className="note-actions"><button className="primary" disabled={captureBusy || !!captureChanged || !live.appConnected} onClick={() => void saveCapture()}>{captureBusy ? "저장 중…" : "저장하기"}</button></div>
     </NoteDialog>}
-    <RemoteAudioTracks room={room} muted={outputDevice === "muted"} onBlocked={() => setAudioUnlock(true)} />
+    <RemoteAudioTracks room={room} muted={outputDevice === "muted"} hidden={privateView.hidden} onBlocked={() => setAudioUnlock(true)} />
     <AnimatedPresence show={end}><Confirm title={isHost ? "모두의 수업을 종료할까요?" : "수업에서 나갈까요?"} copy={isHost ? "참여 중인 모든 사람의 수업이 함께 종료됩니다." : "다른 참여자는 수업을 계속할 수 있어요."} cancel={() => setEnd(false)} confirm={() => { setEnd(false); void live.leave() }} confirmText={isHost ? "모두 종료" : "수업 나가기"} /></AnimatedPresence>
     <AnimatedPresence show={modeConfirm !== null}><Confirm title={designContent.meetingLessonSwitchTitle} copy={designContent.meetingLessonSwitchCopy}
       cancel={() => setModeConfirm(null)} confirm={() => { if (modeConfirm) void updateInstruction(modeConfirm.change.mode, modeConfirm.change, modeConfirm.materials); setModeConfirm(null) }}
@@ -322,14 +360,24 @@ export function Meeting(props: {
       onSwitched={next => { setSubjectPicker(false); showNotice(designContent.meetingSubjectSwitching); followLesson(next.id) }} />}
     <AnimatedPresence show={shareConfirm && canShare}><ScreenShareDialog cancel={() => setShareConfirm(false)} confirm={target => { setShareConfirm(false); void live.startScreen(target) }} /></AnimatedPresence>
     {showMirroringStudents && isHost && phase === "mirroring" && snapshot && <MirroringStudentDialog
-      students={snapshot.participants.filter(member => member.online && member.user.role === "student" && member.user.id !== user.id).map(member => member.user)}
+      students={snapshot.participants.filter(member => member.online && member.user.role === "student" && member.user.id !== user.id && !privateView.hidden(member.user.id)).map(member => member.user)}
       connected={Boolean(modeReady)} blocked={activeAssistance ? designContent.meetingMirroringRequestInProgress : share ? designContent.remoteAssistStopShareFirst : undefined}
       onClose={() => setShowMirroringStudents(false)} onRequest={async studentId => { await command("assistance.request", { studentId }) }} />}
+    {showPrivateLesson && isHost && privateSupported && snapshot && <PrivateLessonDialog
+      students={snapshot.participants.filter(member => member.online && member.user.role === "student" && member.user.id !== user.id).map(member => member.user)}
+      currentStudentId={privateView.studentId} connected={Boolean(modeReady)} endsShare={privateEndsShare}
+      onClose={() => setShowPrivateLesson(false)} onSet={setPrivateLesson} />}
+    <AnimatedPresence show={privateEndConfirm}><Confirm title={designContent.meetingPrivateEnd} copy={designContent.meetingPrivateShareNotice}
+      cancel={() => setPrivateEndConfirm(false)} confirm={() => { setPrivateEndConfirm(false); void setPrivateLesson(null).catch(error => setError(friendlyError(error))) }}
+      confirmText={designContent.meetingPrivateEnd} /></AnimatedPresence>
   </main>
 }
-function RemoteAudioTracks({ room, muted, onBlocked }: { room: Room | null; muted: boolean; onBlocked: () => void }) {
+function RemoteAudioTracks({ room, muted, hidden, onBlocked }: { room: Room | null; muted: boolean; hidden: (identity: string) => boolean; onBlocked: () => void }) {
   const tracks = useRemoteAudioTracks(room)
-  return <div hidden aria-hidden="true">{tracks.map(track => <RemoteAudio key={track.sid} track={track} muted={muted} onBlocked={onBlocked} />)}</div>
+  // meeting.private-lesson: the server unsubscribes waiting students; this also covers the moment before it does.
+  const hiddenTracks = new Set(room ? [...room.remoteParticipants.values()].filter(person => hidden(person.identity))
+    .flatMap(person => [...person.audioTrackPublications.values()].map(publication => publication.trackSid)) : [])
+  return <div hidden aria-hidden="true">{tracks.filter(track => !track.sid || !hiddenTracks.has(track.sid)).map(track => <RemoteAudio key={track.sid} track={track} muted={muted} onBlocked={onBlocked} />)}</div>
 }
 function RemoteAudio({ track, muted, onBlocked }: { track: AudioTrack; muted: boolean; onBlocked: () => void }) {
   const audio = useRef<HTMLAudioElement>(null)

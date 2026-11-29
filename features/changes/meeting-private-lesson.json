@@ -1,0 +1,32 @@
+{
+  "id": "meeting-private-lesson",
+  "summary": "선생님이 수업 모드 버튼 옆 1:1 수업 버튼으로 학생 한 명을 지정하면, 선생님과 그 학생만 서로 영상·음성을 주고받고 수업방·미러링 모드를 진행합니다(revision 18 lesson.private.set, MeetingSnapshot.privateLesson). 서버가 대기 학생의 LiveKit 구독 권한을 끄고 선생님·지정 학생의 대기 학생 트랙 구독을 해제하며, 대기 학생 스냅숏에서 공유·판서·미러링·1:1 채팅을 뺍니다. 대기 학생 화면에는 '다른 수업 중입니다'를 표시합니다.",
+  "scope": "shared",
+  "featureIds": [
+    "meeting.private-lesson"
+  ],
+  "platforms": {
+    "server": {
+      "status": "implemented"
+    },
+    "web": {
+      "status": "implemented"
+    },
+    "android": {
+      "status": "implemented"
+    },
+    "ios": {
+      "status": "implemented",
+      "reason": "Android와 같은 공통 Compose 코드(PrivateLesson.kt, MeetingScreen.kt, MeetingChrome.kt, SharedStage.kt)를 사용합니다. 미디어 제한은 서버가 LiveKit에 적용하므로 Swift 변경은 없습니다."
+    }
+  },
+  "verification": [
+    "2026-11-27 Asia/Seoul, 저장소 루트: npm run shared:generate 후 npm run shared:check, npm run verify 통과(서버 83개 중 server/test/private-lesson.test.ts 4개, 웹 19개, 타입 검사, 웹 빌드).",
+    "mobile/: JDK 17, THINK_MEET_SERVER_ORIGIN=https://10.0.2.2:8444, THINK_MEET_SERVER_CA_FILE=<Caddy 공개 루트 CA>로 ./gradlew :composeApp:checkDesignTokens :composeApp:checkContracts :composeApp:testDebugUnitTest :composeApp:assembleDebug --offline 통과(단위 테스트 57개), :composeApp:compileKotlinIosSimulatorArm64 --offline 통과.",
+    "격리 환경: 공용 DB 복제 think_meet_private + 새 API 이미지(마이그레이션 20261127100000_private_lesson) + 임시 Caddy(https://10.0.2.2:8444, 새 웹 빌드). LiveKit은 공용 서비스. 검증 후 컨테이너·이미지·복제 DB 삭제, 공용 DB 변경 없음 확인.",
+    "웹: web/에서 BASE_URL=https://10.0.2.2:8444 PRIVATE_LESSON_HOST_RULES=\"MAP 10.0.2.2 127.0.0.1\" PLAYWRIGHT_CHROMIUM_PATH=<Chromium 1255> TEST_TEACHER/TEST_STUDENTS/TEST_PASSWORD 지정 후 npx playwright test e2e/private-lesson.spec.ts 통과. WebRTC 수신 오디오 트랙 수: 1:1 전 선생님·대기 학생 2, 1:1 중 선생님 1·지정 학생 1·대기 학생 0(새로고침 재입장 후에도 0), 종료 후 모두 2. 대기 화면·채팅 숨김·타일 숨김·공유/1:1 채팅 비공개·종료 확인 창과 안내, 페이지 오류 0건.",
+    "Android: 기존 test_device(API 35)에 격리 서버용 debug APK 설치. 학생으로 대기 화면(420·180dpi), 대상 변경 후 지정 학생 화면(상태 줄, 선생님 타일만), 종료 후 영상 구독 복원 확인. 선생님으로 1:1 버튼·학생 선택 창·시작·상태 줄(420·180dpi, 태블릿 오른쪽 열)·끝내기 후 복원 확인. 증거: features/evidence/meeting-private-lesson.md.",
+    "정리: 화면 밀도 420 복원, 원래 설치본(SHA-256 e056d8f6…) 재설치, 공용 서버 teacher1 로그인 복원, 에뮬레이터 종료.",
+    "미실행: iOS Swift 컴파일과 iPhone·iPad 실행, Android 선생님 화면 공유와 1:1 중 실제 미러링(학생 앱 2대 필요), Android 실기기, 원격 CI."
+  ]
+}

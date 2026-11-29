@@ -1,10 +1,12 @@
 import { Injectable } from '@nestjs/common'
 import type { AssistanceBinding } from './assistance'
 import type { ErrorCode } from './errors'
+import type { MeetingSnapshotDto } from './lesson/dto'
 
 /** What the lesson service needs from the realtime transport. Gateway implements it. */
 export interface LessonRealtimeSink {
-  publishSnapshot(lessonId: string, snapshot: { participants: Array<{ user: { id: string } }> }): void | Promise<void>
+  /** The full snapshot; the transport sends each recipient its own view. */
+  publishSnapshot(lessonId: string, snapshot: MeetingSnapshotDto): void | Promise<void>
   notifyUsers(userIds: string[]): void
   notifyAllUsers(): void
   /** `REPLACED` is internal: the replacement is announced by LiveKit, so the socket is kept. */

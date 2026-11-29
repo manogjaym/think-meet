@@ -199,6 +199,8 @@ data class MeetingSnapshot(
     val seq: Long = 0L,
     val serverTime: String,
     val assistance: AssistanceSession? = null,
+    @EncodeDefault(EncodeDefault.Mode.NEVER)
+    val privateLesson: PrivateLesson? = null,
 )
 
 @Serializable
@@ -560,4 +562,19 @@ data class LessonSeries(
 @Serializable
 data class LessonSubjectSwitchInput(
     val subjectId: String,
+)
+
+@Serializable
+data class PrivateLesson(
+    @EncodeDefault(EncodeDefault.Mode.NEVER)
+    val studentId: String? = null,
+    val startedAt: String,
+)
+
+@Serializable
+data class PrivateLessonSetPayload(
+    val studentId: String?,
+    val expectedStudentId: String?,
+    val expectedShareId: String?,
+    val expectedAssistanceId: String?,
 )

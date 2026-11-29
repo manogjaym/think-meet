@@ -199,7 +199,7 @@ private fun ColumnScope.ChatPanel(snapshot: MeetingSnapshot?, user: User, realti
     val listState = androidx.compose.foundation.lazy.rememberLazyListState()
     LaunchedEffect(messages.lastOrNull()?.id) { if (messages.isNotEmpty()) listState.animateScrollToItem(messages.lastIndex) }
     Column(Modifier.weight(1f).fillMaxWidth().padding(start = Space.S24, top = Space.S16, end = Space.S24, bottom = Space.S24), verticalArrangement = Arrangement.spacedBy(Space.S24)) {
-        Text("이 수업의 참여자 모두에게 메시지가 전달됩니다.", Modifier.fillMaxWidth().background(Palette.MeetingSubtle, RoundedCornerShape(Corner.R8)).padding(horizontal = Space.S16, vertical = Space.S12),
+        Text(if (snapshot?.privateLesson != null) DesignContent.MeetingPrivateChatNotice else DesignContent.MeetingChatNotice, Modifier.fillMaxWidth().background(Palette.MeetingSubtle, RoundedCornerShape(Corner.R8)).padding(horizontal = Space.S16, vertical = Space.S12),
             style = MaterialTheme.typography.bodySmall.copy(fontSize = Type.Caption, lineHeight = Type.Caption * 1.5f), color = Palette.Muted)
         LazyColumn(Modifier.weight(1f).fillMaxWidth(), state = listState, verticalArrangement = Arrangement.spacedBy(Space.S24)) {
             items(messages, key = { it.id }) { message ->

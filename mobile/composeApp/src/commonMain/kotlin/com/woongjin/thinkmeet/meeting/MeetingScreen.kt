@@ -115,6 +115,14 @@ fun MeetingScreen(
     val modeReady = subscribed && mediaState.connected &&
         snapshot?.participants?.any { it.user.id == user.id && it.online } == true
     var showMirroringStudents by remember { mutableStateOf(false) }
+    // meeting.private-lesson: the server hides content from waiting students; the client hides their tiles.
+    val privateSupported = capabilities.supports(ContractProtocol.FeatureIds.MeetingPrivateLesson)
+    val privateView = privateLessonView(snapshot, user.id)
+    val waitingPrivate = privateView.waiting
+    var showPrivateLesson by remember { mutableStateOf(false) }
+    var privateEndConfirm by remember { mutableStateOf(false) }
+    var privateBusy by remember { mutableStateOf(false) }
+    val visibleMedia = if (privateView.active) mediaState.copy(participants = mediaState.participants.filter { !privateView.hidden(it.identity) }) else mediaState
     val notesEnabled = capabilities.supports(ContractProtocol.FeatureIds.ClassroomNotes) && (owner || user.role == "student")
     val capture = remember(api, activeLessonId) { NoteCaptureController(api, activeLessonId, scope) }
     val assistanceEnabled = capabilities.supports(ContractProtocol.FeatureIds.MeetingRemoteAssistance)
@@ -128,14 +136,14 @@ fun MeetingScreen(
     var miniPreference by remember(lesson.id) { mutableStateOf<Boolean?>(null) }
     val miniPosition = remember(lesson.id) { MiniVideoPosition() }
     val chatDraft = remember(lesson.id) { MeetingChatDraft() }
-    val pipTarget = remember(mediaState.participants, currentLesson.teacher.id, snapshot?.share, assistance, remote) {
+    val pipTarget = remember(visibleMedia.participants, currentLesson.teacher.id, snapshot?.share, assistance, remote) {
         if (assistance?.let { it.studentId == user.id && it.status == "active" } == true)
             assistancePipTarget(remote, user.id, currentLesson.teacher.id, assistance.geometry)
-        else selectPipTarget(mediaState.participants, user.id, currentLesson.teacher.id,
+        else selectPipTarget(visibleMedia.participants, user.id, currentLesson.teacher.id,
             sharedScreenOwner = snapshot?.share?.takeIf { it.type == "screen" }?.ownerId)
     }
-    val miniTarget = remember(mediaState.participants, currentLesson.teacher.id) {
-        selectMiniVideoTarget(mediaState.participants, user.id, currentLesson.teacher.id)
+    val miniTarget = remember(visibleMedia.participants, currentLesson.teacher.id) {
+        selectMiniVideoTarget(visibleMedia.participants, user.id, currentLesson.teacher.id)
     }
     val miniVisible = miniPreference ?: false
     val people = (snapshot?.participants.orEmpty().map { it.user } + currentLesson.students + currentLesson.teacher + user).distinctBy { it.id }
@@ -231,6 +239,23 @@ fun MeetingScreen(
     val modeBusy = modes.busy
     /** `materials` opens the textbook panel instead of the mode's own popup once the mode is entered. */
     fun selectMode(mode: String, materials: Boolean = false) = modes.select(mode, phase, modeReady, snapshot?.share?.id, assistance?.id, materials)
+
+    val privateEndsShare = snapshot?.share != null || assistance != null
+    suspend fun setPrivateLesson(studentId: String?) {
+        privateBusy = true
+        try {
+            realtime.send(ContractProtocol.Commands.LessonPrivateSet, PrivateLessonSetPayload(studentId, privateView.studentId, snapshot?.share?.id, assistance?.id))
+        } finally { privateBusy = false }
+    }
+    fun endPrivateLesson() {
+        if (privateEndsShare) privateEndConfirm = true else execute { setPrivateLesson(null) }
+    }
+    LaunchedEffect(waitingPrivate, panel) { if (waitingPrivate && panel == Panel.Chat) panel = null }
+    var wasWaitingPrivate by remember(lesson.id) { mutableStateOf(waitingPrivate) }
+    LaunchedEffect(waitingPrivate, privateView.active) {
+        if (wasWaitingPrivate && !waitingPrivate && !privateView.active) showMessage(DesignContent.MeetingPrivateEnded)
+        wasWaitingPrivate = waitingPrivate
+    }
 
     val subjectSwitch = onFollow != null && owner && capabilities.supports(ContractProtocol.FeatureIds.ClassroomSubjectSwitch) &&
         capabilities.supports(ContractProtocol.FeatureIds.ClassroomSubjects)
@@ -415,7 +440,7 @@ fun MeetingScreen(
                 MeetingHeader(currentLesson, mediaState, socketConnected, snapshot?.serverTime, grid, compact, windowWidth,
                     instructionPhase = phase, instructionStartedAt = snapshot?.instruction?.startedAt,
                     subjectName = currentLesson.subject?.name.takeIf { capabilities.supports(ContractProtocol.FeatureIds.ClassroomSubjects) },
-                    showLayout = !teacherRail && snapshot?.share == null, recording = recordingState.active, onLayout = { grid = !grid })
+                    showLayout = !teacherRail && snapshot?.share == null && !waitingPrivate, recording = recordingState.active, onLayout = { grid = !grid })
                 if (recordingState.active && recordingState.interrupted && recorder != null && !compactSystemPip) {
                     RecordingInterrupted(Modifier.fillMaxWidth().padding(horizontal = bodyPadding, vertical = Space.S4), enabled = !recordingResuming && !mediaState.screenSharing) {
                         recordingResuming = true
@@ -428,7 +453,15 @@ fun MeetingScreen(
                     }
                 }
                 if (owner && lessonModes && phase != null && !compactSystemPip) {
-                    MeetingLessonModes(activeLessonMode(phase, snapshot?.share, assistance), modeReady && !modeBusy && !busy, assistanceEnabled, onMode = ::selectMode)
+                    MeetingLessonModes(activeLessonMode(phase, snapshot?.share, assistance), modeReady && !modeBusy && !busy, assistanceEnabled, onMode = ::selectMode,
+                        privateActive = privateView.active.takeIf { privateSupported }, privateEnabled = modeReady && !privateBusy && !busy,
+                        onPrivate = { panel = null; showPrivateLesson = true })
+                }
+                if (privateView.active && !waitingPrivate && !compactSystemPip) {
+                    val studentName = people.firstOrNull { it.id == privateView.studentId }?.name ?: "학생"
+                    PrivateLessonStatus(if (owner) DesignContent.MeetingPrivateActiveTeacher.replace("{name}", studentName) else DesignContent.MeetingPrivateActiveStudent,
+                        Modifier.fillMaxWidth().padding(start = Space.S14, end = Space.S14, bottom = Space.S8),
+                        onEnd = if (owner && privateSupported) ::endPrivateLesson else null, enabled = modeReady && !privateBusy && !busy)
                 }
                 // The owner rail's stage guide shows a pending/preparing request and its cancel button itself.
                 if (assistanceEnabled && assistance != null && (owner || assistance.studentId == user.id) && !(teacherRail && snapshot?.share == null) && mirroredOnStage == null) {
@@ -449,7 +482,8 @@ fun MeetingScreen(
                     Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(Space.S16)) {
                         Box(Modifier.weight(1f).fillMaxHeight()) {
                             val current = snapshot
-                            if (current?.share != null) SharedStage(api, current, user, media, realtime, Modifier.fillMaxSize(), report,
+                            if (waitingPrivate) PrivateLessonWaiting(Modifier.fillMaxSize())
+                            else if (current?.share != null) SharedStage(api, current, user, media, realtime, Modifier.fillMaxSize(), report,
                                 onStopShare = { id -> val session = mirroredOnStage; if (session != null && session.shareId == id) execute { assistanceSession.stop(session.id) } else screenShare.stop(id) },
                                 assistancePointer = remote.showsPointerOverOtherApps,
                                 captureEnabled = notesEnabled && admission.admissionId != null && !compactSystemPip,
@@ -459,9 +493,9 @@ fun MeetingScreen(
                                 onShare = { selectMode("classroom") }, onPickStudent = { selectMode("mirroring") },
                                 onCancelRequest = { assistance?.let { current -> execute { assistanceSession.stop(current.id) } } }, cancelEnabled = !assistanceBusy,
                                 modifier = Modifier.fillMaxSize())
-                            else ParticipantGallery(current, currentLesson, user, media, mediaState, grid, Modifier.fillMaxSize())
+                            else ParticipantGallery(current, currentLesson, user, media, visibleMedia, grid, Modifier.fillMaxSize())
                             if (miniVisible && miniTarget != null && !pipState.active && !pipState.transitioning && fatalError == null && !exited && !busy) {
-                                FloatingMiniVideo(media, mediaState, miniTarget, videoName(miniTarget), !compact, miniPosition,
+                                FloatingMiniVideo(media, visibleMedia, miniTarget, videoName(miniTarget), !compact, miniPosition,
                                     onClose = { miniPreference = false }, modifier = Modifier.fillMaxSize())
                             }
                         }
@@ -472,9 +506,9 @@ fun MeetingScreen(
                             Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(if (teacherRail) Space.S12 else Space.S8)) {
                                 val current = snapshot
                                 if (current != null && teacherRail && panel == null) {
-                                    SharedParticipants(current, user, media, mediaState, Modifier.fillMaxWidth().height(railVideos), horizontal = false, docked = true, rail = true)
+                                    SharedParticipants(current, user, media, visibleMedia, Modifier.fillMaxWidth().height(railVideos), horizontal = false, docked = true, rail = true)
                                 } else if (current != null && (dockedTextbook || teacherRail)) {
-                                    SharedParticipants(current, user, media, mediaState, Modifier.fillMaxWidth(), horizontal = true, docked = true)
+                                    SharedParticipants(current, user, media, visibleMedia, Modifier.fillMaxWidth(), horizontal = true, docked = true)
                                 }
                                 if (panel != null) MeetingLightPanel(Modifier.weight(1f).fillMaxWidth()) {
                                     panelContent(false)
@@ -513,9 +547,10 @@ fun MeetingScreen(
                         else screenShare.startCapture()
                     },
                     onExit = { confirmLeave = true },
+                    showChat = !waitingPrivate,
                 )
             }
-            if (!compactSystemPip && notification != null && panel != Panel.Chat) {
+            if (!compactSystemPip && notification != null && panel != Panel.Chat && !waitingPrivate) {
                 MeetingChatNotification(notification, onOpen = { panel = Panel.Chat }, onDismiss = { chat.dismiss() },
                     modifier = Modifier.align(Alignment.BottomEnd).padding(horizontal = if (compact) Space.S12 else Space.S24).padding(bottom = if (compact) 100.dp else 112.dp).widthIn(max = 360.dp).fillMaxWidth())
             }
@@ -532,7 +567,7 @@ fun MeetingScreen(
         MeetingLightTheme {
             NoteDialog(DesignContent.NotesCapture, capture.busy, onClose = capture::close) {
                 NotePreview(preview.draft.bytes, "저장할 수업 화면")
-                if (owner) Text(DesignContent.NotesShareNotice)
+                if (owner) Text(if (privateView.active) DesignContent.NotesPrivateNotice else DesignContent.NotesShareNotice)
                 (if (changed) DesignContent.NotesShareChanged else capture.error)?.let { Text(it, color = Palette.DangerText) }
                 DesignButton(if (capture.busy) "저장 중…" else "저장하기", {
                     val id = admission.admissionId ?: return@DesignButton
@@ -553,7 +588,7 @@ fun MeetingScreen(
     if (showMirroringStudents && owner && phase == "mirroring" && !compactSystemPip) {
         MeetingLightTheme {
             MirroringStudentDialog(
-                students = snapshot.participants.filter { it.online && it.user.role == "student" && it.user.id != user.id }.map { it.user },
+                students = snapshot.participants.filter { it.online && it.user.role == "student" && it.user.id != user.id && !privateView.hidden(it.user.id) }.map { it.user },
                 connected = modeReady,
                 blocked = when {
                     assistance != null -> DesignContent.MeetingMirroringRequestInProgress
@@ -566,6 +601,22 @@ fun MeetingScreen(
                 },
             )
         }
+    }
+    if (showPrivateLesson && owner && privateSupported && snapshot != null && !compactSystemPip) {
+        MeetingLightTheme {
+            PrivateLessonDialog(
+                students = snapshot.participants.filter { it.online && it.user.role == "student" && it.user.id != user.id }.map { it.user },
+                currentStudentId = privateView.studentId, connected = modeReady, endsShare = privateEndsShare,
+                onClose = { showPrivateLesson = false }, onSet = { setPrivateLesson(it) },
+            )
+        }
+    }
+    if (privateEndConfirm && !compactSystemPip) MeetingLightTheme {
+        AlertDialog(onDismissRequest = { privateEndConfirm = false },
+            title = { Text(DesignContent.MeetingPrivateEnd) },
+            text = { Text(DesignContent.MeetingPrivateShareNotice) },
+            confirmButton = { TextButton(enabled = modeReady && !privateBusy, onClick = { privateEndConfirm = false; execute { setPrivateLesson(null) } }) { Text(DesignContent.MeetingPrivateEnd) } },
+            dismissButton = { TextButton(onClick = { privateEndConfirm = false }) { Text("취소") } })
     }
     if (subjectSwitch && subjectPicker && subjectTarget == null && !compactSystemPip) MeetingLightTheme {
         LessonSubjectPickerDialog(subjects, subjectsFailed, { subjectRetry++ }, currentLesson.subject?.id, subjectLessons, currentLesson.teacher.id,

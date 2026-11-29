@@ -19,6 +19,7 @@ export function CallControls({
   setCam,
   participantCount,
   unreadChatCount = 0,
+  showChat = true,
 }: {
   role: Role
   raised: boolean
@@ -36,6 +37,8 @@ export function CallControls({
   setCam: (value: boolean) => void
   participantCount: number
   unreadChatCount?: number
+  /** meeting.private-lesson: waiting students cannot chat until the private lesson ends. */
+  showChat?: boolean
 }) {
   const togglePanel = (next: Panel) => setPanel(panel === next ? null : next)
   const chatUnread = panel === "chat" ? 0 : unreadChatCount
@@ -91,7 +94,7 @@ export function CallControls({
           </span>
           <small>{designContent.meetingPeopleControl}</small>
         </button>
-        <button
+        {showChat && <button
           className={panel === "chat" ? "selected" : ""}
           onClick={() => togglePanel("chat")}
           aria-expanded={panel === "chat"}
@@ -104,7 +107,7 @@ export function CallControls({
             {chatUnread > 0 && <span className="control-chat-unread" aria-hidden="true">{chatUnread > 99 ? "99+" : chatUnread}</span>}
           </span>
           <small>채팅</small>
-        </button>
+        </button>}
         {role === "teacher" ? showMaterials && (
           <button
             className={panel === "content" ? "selected" : ""}

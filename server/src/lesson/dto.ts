@@ -1,5 +1,5 @@
 import { publicUser, type Database } from '../auth'
-import type { LessonInstruction, Material } from '../generated/contracts'
+import type { AssistanceSession, LessonInstruction, Material, PrivateLesson } from '../generated/contracts'
 import type { Share } from '../types'
 
 export const subjectSelect = { id: true, name: true } as const
@@ -40,14 +40,18 @@ export function annotationAllowed(lesson: any, userId: string) {
   return Boolean(lesson.members?.find((member: any) => member.userId === userId)?.annotationAllowed)
 }
 
-/** Meeting snapshot: lesson view plus chat, participants, the active share and its strokes. */
-export async function meetingSnapshot(db: Database, lesson: any, share: Share | null, details: LessonDto, assistance: unknown) {
+/**
+ * Meeting snapshot: lesson view plus chat, participants, the active share and its strokes.
+ * This is the teacher's full view; clients receive it only through `viewSnapshot` (./private-lesson.ts).
+ */
+export async function meetingSnapshot(db: Database, lesson: any, share: Share | null, details: LessonDto, assistance: AssistanceSession | null) {
   const users = await db.user.findMany({ where: { id: { in: lesson.members.map((member: any) => member.userId) } } })
   const messages = await db.message.findMany({ where: { lessonId: lesson.id }, orderBy: { createdAt: 'desc' }, take: 100 })
   const strokes = share ? await db.stroke.findMany({ where: { lessonId: lesson.id, shareId: share.id }, orderBy: { createdAt: 'asc' } }) : []
   return {
     lessonId: lesson.id, lesson: details, seq: lesson.seq, serverTime: new Date().toISOString(),
     ...(details.instruction && { instruction: details.instruction }),
+    ...(lesson.privateStudentId && { privateLesson: { studentId: lesson.privateStudentId as string, startedAt: (lesson.privateStartedAt ?? new Date()).toISOString() } as PrivateLesson }),
     participants: lesson.members.filter((member: any) => !member.banned).map((member: any) => ({ user: publicUser(users.find(user => user.id === member.userId)!), online: member.online, raised: member.raised, annotationAllowed: annotationAllowed(lesson, member.userId) })),
     messages: messages.reverse().map(({ lessonId, ...message }) => message), share, assistance,
     strokes: strokes.map(({ id, authorId, shareId, page, tool, color, points, deleted }) => ({ id, authorId, shareId, page, tool, color, points, deleted })),

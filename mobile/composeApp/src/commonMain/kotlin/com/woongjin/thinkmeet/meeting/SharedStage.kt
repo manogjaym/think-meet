@@ -500,7 +500,9 @@ private fun StageButton(label: String?, icon: String? = null, description: Strin
 @Composable
 internal fun SharedParticipants(snapshot: MeetingSnapshot, user: User, media: MediaController, state: MediaState, modifier: Modifier, horizontal: Boolean, docked: Boolean = false, rail: Boolean = false) {
     val owner = snapshot.lesson.teacher.id == user.id
-    val participants = snapshot.participants.filter { it.online && if (owner) docked || it.user.id != snapshot.lesson.teacher.id else it.user.id == snapshot.lesson.teacher.id }
+    // meeting.private-lesson: waiting students' tiles stay out of the private lesson.
+    val privateView = privateLessonView(snapshot, user.id)
+    val participants = snapshot.participants.filter { it.online && !privateView.hidden(it.user.id) && if (owner) docked || it.user.id != snapshot.lesson.teacher.id else it.user.id == snapshot.lesson.teacher.id }
     // The textbook dock lists the owner first; the owner rail lists students first, as in the lesson design.
     val people = if (docked && rail) participants.sortedBy { it.user.id == user.id } else if (docked) participants.sortedByDescending { it.user.id == user.id } else participants
     BoxWithConstraints(modifier) {

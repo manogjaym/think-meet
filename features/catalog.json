@@ -816,6 +816,40 @@
         "ios": {"status": "done", "files": ["mobile/composeApp/src/commonMain/kotlin/com/woongjin/thinkmeet/meeting/MeetingScreen.kt", "mobile/composeApp/src/commonMain/kotlin/com/woongjin/thinkmeet/meeting/MeetingSession.kt", "mobile/composeApp/src/commonMain/kotlin/com/woongjin/thinkmeet/data/MeetingRealtime.kt", "mobile/composeApp/src/iosMain/kotlin/com/woongjin/thinkmeet/platform/IosPlatform.kt", "mobile/iosApp/ThinkMeet/LessonRecorder.swift"]}
       },
       "verification": {}
+    },
+    {
+      "id": "meeting.private-lesson",
+      "title": "선생님과 학생 1:1 수업",
+      "stage": "in-progress",
+      "requiresRevision": 18,
+      "defaultEnabled": true,
+      "platforms": ["web", "android", "ios"],
+      "spec": "meeting-private-lesson.md",
+      "contracts": {
+        "operations": [],
+        "events": [],
+        "commands": ["lesson.private.set"]
+      },
+      "implementation": {
+        "server": {"status": "done", "files": ["server/src/lesson/private-lesson.ts", "server/src/lesson/commands.ts", "server/src/lessons.ts", "server/src/gateway.ts"]},
+        "web": {"status": "done", "files": ["web/src/components/meeting/PrivateLesson.tsx", "web/src/lib/privateLesson.ts", "web/src/screens/Meeting.tsx"]},
+        "android": {"status": "done", "files": ["mobile/composeApp/src/commonMain/kotlin/com/woongjin/thinkmeet/meeting/PrivateLesson.kt", "mobile/composeApp/src/commonMain/kotlin/com/woongjin/thinkmeet/meeting/MeetingScreen.kt"]},
+        "ios": {"status": "done", "files": ["mobile/composeApp/src/commonMain/kotlin/com/woongjin/thinkmeet/meeting/PrivateLesson.kt", "mobile/composeApp/src/commonMain/kotlin/com/woongjin/thinkmeet/meeting/MeetingScreen.kt"]}
+      },
+      "verification": {
+        "server": {"status": "passed", "checks": ["server/test/private-lesson.test.ts"], "evidence": ["features/evidence/meeting-private-lesson.md"]},
+        "web": {"status": "passed", "checks": ["web/e2e/private-lesson.spec.ts"], "evidence": ["features/evidence/meeting-private-lesson.md"],
+          "screens": {
+            "phone": {"status": "passed", "evidence": ["features/evidence/meeting-private-lesson/web-teacher-phone-private.png", "features/evidence/meeting-private-lesson/web-student-phone-private.png", "features/evidence/meeting-private-lesson/web-student-phone-waiting.png"]},
+            "tablet": {"status": "passed", "evidence": ["features/evidence/meeting-private-lesson/web-teacher-tablet-private.png", "features/evidence/meeting-private-lesson/web-student-tablet-private.png", "features/evidence/meeting-private-lesson/web-student-tablet-waiting.png"]}
+          }},
+        "android": {"status": "passed", "checks": [], "evidence": ["features/evidence/meeting-private-lesson.md"],
+          "screens": {
+            "phone": {"status": "passed", "evidence": ["features/evidence/meeting-private-lesson/android-teacher-phone-private.png", "features/evidence/meeting-private-lesson/android-student-phone-private.png", "features/evidence/meeting-private-lesson/android-student-phone-waiting.png"]},
+            "tablet": {"status": "passed", "evidence": ["features/evidence/meeting-private-lesson/android-teacher-tablet-private.png", "features/evidence/meeting-private-lesson/android-student-tablet-private.png", "features/evidence/meeting-private-lesson/android-student-tablet-waiting.png"]}
+          }},
+        "ios": {"status": "pending", "checks": [], "evidence": []}
+      }
     }
   ]
 }

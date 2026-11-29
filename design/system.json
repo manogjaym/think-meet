@@ -507,7 +507,8 @@
     "Native permission and device-selection dialogs",
     "Touch hit-slop without changing visual geometry",
     "System PiP, ReplayKit and native media renderers",
-    "Font rasterization differences between OS renderers"
+    "Font rasterization differences between OS renderers",
+    "Android bookpad flavor: app close bar above every screen, matching the screen background, hidden in system PiP; an open popup must be closed first"
   ],
   "nativeConfiguration": {
     "serverOrigin": "Build-time THINK_MEET_SERVER_ORIGIN from environment or mobile/.env",
@@ -516,6 +517,10 @@
       "username",
       "logout"
     ],
-    "runtimeServerSettings": false
+    "runtimeServerSettings": false,
+    "androidFlavors": {
+      "playStore": "Default build for any Android device",
+      "bookpad": "Bookpad device build com.woongjin.thinkmeet.bookpad with the app close bar (BuildConfig.BOOKPAD)"
+    }
   }
 }

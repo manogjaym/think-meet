@@ -71,7 +71,7 @@ jobs:
           java-version: '17'
       - name: Check contracts, run common core tests and build both targets
         working-directory: mobile
-        run: ./gradlew :composeApp:checkDesignTokens :composeApp:checkContracts :composeApp:testDebugUnitTest :composeApp:assembleDebug :composeApp:linkDebugFrameworkIosSimulatorArm64 --console=plain
+        run: ./gradlew :composeApp:checkDesignTokens :composeApp:checkContracts :composeApp:testPlayStoreDebugUnitTest :composeApp:assembleDebug :composeApp:linkDebugFrameworkIosSimulatorArm64 --console=plain
       - name: Build the iPhone/iPad host and verify shared fonts
         working-directory: mobile
         run: >-

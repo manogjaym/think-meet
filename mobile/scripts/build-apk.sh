@@ -21,12 +21,14 @@ printf '\n[1/2] 공통 디자인·통신 계약·기능 등록을 검사합니�
 npm run shared:check
 
 cd "$MOBILE_DIR"
-printf '\n[2/2] 테스트용 Android APK를 빌드합니다.\n'
+printf '\n[2/2] 테스트용 Android APK(일반 playStore·북패드 bookpad)를 빌드합니다.\n'
 ./gradlew :composeApp:assembleDebug --console=plain
 
-APK_PATH="$MOBILE_DIR/composeApp/build/outputs/apk/debug/composeApp-debug.apk"
-if [ ! -f "$APK_PATH" ]; then
-    printf '\nAPK 파일을 찾지 못했습니다: %s\n' "$APK_PATH" >&2
-    exit 1
-fi
-printf '\nAPK 빌드 완료: %s\n' "$APK_PATH"
+for FLAVOR in playStore bookpad; do
+    APK_PATH="$MOBILE_DIR/composeApp/build/outputs/apk/$FLAVOR/debug/composeApp-$FLAVOR-debug.apk"
+    if [ ! -f "$APK_PATH" ]; then
+        printf '\nAPK 파일을 찾지 못했습니다: %s\n' "$APK_PATH" >&2
+        exit 1
+    fi
+    printf '\nAPK 빌드 완료(%s): %s\n' "$FLAVOR" "$APK_PATH"
+done

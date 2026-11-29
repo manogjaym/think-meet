@@ -520,6 +520,7 @@ fun MeetingScreen(
                         }
                     }
                     if (!compactSystemPip && overlayPanel && panel != null) {
+                        ScreenOverlayOpen { panel = null }
                         // Match the web's side overlay; no separate native dialog covers system PiP.
                         Box(Modifier.fillMaxSize().background(Palette.Black.copy(alpha = .33f)).clickable { panel = null })
                         MeetingLightPanel(Modifier.align(Alignment.CenterEnd).width(sideWidth.coerceAtMost(windowWidth - Space.S32)).fillMaxHeight(), overlay = true) {

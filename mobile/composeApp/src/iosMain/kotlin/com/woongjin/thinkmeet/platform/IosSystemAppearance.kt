@@ -18,3 +18,7 @@ actual fun ConfigureSystemAppearance(dark: Boolean) {
         }
     }
 }
+
+/** iOS has no app chrome above the Compose content. */
+@Composable
+actual fun ScreenOverlayOpen(onDismiss: () -> Unit) = Unit

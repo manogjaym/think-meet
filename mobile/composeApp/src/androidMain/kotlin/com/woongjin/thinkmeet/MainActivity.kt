@@ -8,13 +8,24 @@ import android.os.Build
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import com.woongjin.thinkmeet.platform.AndroidPlatform
 import com.woongjin.thinkmeet.platform.AppLinks
 import com.woongjin.thinkmeet.platform.AndroidPictureInPictureController
 
 class MainActivity : ComponentActivity() {
-    internal var pictureInPictureController: AndroidPictureInPictureController? = null
+    // Observable so the bookpad close bar can hide while the system PiP window is shown.
+    internal var pictureInPictureController: AndroidPictureInPictureController? by mutableStateOf(null)
         private set
+    internal var inPictureInPicture by mutableStateOf(false)
+        private set
+    /** Dark meeting/camera system bars, set by ConfigureSystemAppearance. */
+    internal var darkSystemBars by mutableStateOf(false)
+    /** Dismiss actions of open in-screen popups (ScreenOverlayOpen), newest last. */
+    internal val screenOverlays = mutableStateListOf<() -> Unit>()
     private var finishOnPipEntry = false
     private var terminalPipGeneration = 0
 
@@ -47,7 +58,8 @@ class MainActivity : ComponentActivity() {
         AndroidPlatform.context = applicationContext
         intent?.dataString?.let(AppLinks::receive)
         enableEdgeToEdge()
-        setContent { App() }
+        inPictureInPicture = isInPictureInPictureMode
+        setContent { if (BuildConfig.BOOKPAD) BookpadCloseFrame(this) { App() } else App() }
     }
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
@@ -79,6 +91,7 @@ class MainActivity : ComponentActivity() {
     }
     override fun onPictureInPictureModeChanged(isInPictureInPictureMode: Boolean, newConfig: Configuration) {
         super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
+        inPictureInPicture = isInPictureInPictureMode
         if (isInPictureInPictureMode && finishOnPipEntry) {
             finishOnPipEntry = false
             if (!isFinishing && !isChangingConfigurations) finishAndRemoveTask()

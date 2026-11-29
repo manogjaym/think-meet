@@ -42,13 +42,28 @@ npm run apk
 직접 빌드하거나 연결한 기기에 설치하려면 저장소 루트에서 `npm run shared:check`를 먼저 실행한 뒤 **`mobile/`**에서 아래 명령을 사용합니다. Android Studio에서 `mobile/`을 열어 Device Manager로 에뮬레이터를 실행할 수 있습니다.
 
 ```sh
-./gradlew :composeApp:assembleDebug
-./gradlew :composeApp:installDebug
+./gradlew :composeApp:assembleDebug          # 두 설치 환경을 모두 빌드
+./gradlew :composeApp:installPlayStoreDebug  # 북패드 기기는 installBookpadDebug
 adb shell am start -n com.woongjin.thinkmeet/.MainActivity
+# 북패드: adb shell am start -n com.woongjin.thinkmeet.bookpad/com.woongjin.thinkmeet.MainActivity
 ```
 
 - SDK를 찾지 못하면 Git에서 제외된 `local.properties`에 `sdk.dir=/사용자/Android/sdk`를 설정합니다.
-- APK 위치: `composeApp/build/outputs/apk/debug/composeApp-debug.apk`
+- APK 위치: `composeApp/build/outputs/apk/<환경>/debug/composeApp-<환경>-debug.apk`
+
+### 설치 환경(product flavor)
+
+Android는 설치할 기기에 따라 APK를 두 종류로 빌드합니다. 소스는 같고 앱 코드는 `BuildConfig.BOOKPAD`로 구분합니다. 앱 ID가 달라 한 기기에 함께 설치되며, 로그인·설정 데이터도 따로 저장됩니다. iOS에는 해당하지 않습니다.
+
+| 환경 | 앱 ID | 대상 | 차이 |
+|---|---|---|---|
+| `playStore`(기본) | `com.woongjin.thinkmeet` | 일반 Android 기기, Play 스토어 배포 | 없음 |
+| `bookpad` | `com.woongjin.thinkmeet.bookpad` | 북패드 기기 | 모든 화면 위에 앱 닫기 바를 표시 |
+
+- Gradle 작업 이름에 환경이 들어갑니다. 예: `assemblePlayStoreRelease`, `installBookpadDebug`, `testPlayStoreDebugUnitTest`. `assembleDebug`·`assembleRelease`는 두 환경을 함께 빌드합니다.
+- 북패드 닫기 바는 아래 화면 배경색(일반 화면 흰색, 수업·촬영 화면 어두운 색)을 따릅니다. 수업·촬영 화면에서는 확인 후 닫고, 시스템 PiP 창에서는 숨깁니다. 닫으면 `finishAndRemoveTask()`로 앱 작업을 끝냅니다.
+- 팝업이 열려 있으면 먼저 닫아야 앱을 닫을 수 있습니다. 대화상자는 바까지 덮고, 수업 화면의 채팅·참가자 오버레이 패널(`ScreenOverlayOpen`)은 바를 눌러도 패널만 닫힙니다.
+- `thinkmeet://join/...` 링크는 두 앱이 모두 받을 수 있어, 둘 다 설치한 기기에서는 Android가 앱 선택 창을 띄웁니다.
 
 ## iOS 실행
 
@@ -82,7 +97,7 @@ THINK_MEET_SERVER_ORIGIN=https://192.168.0.64
 셸의 `THINK_MEET_SERVER_ORIGIN` 환경변수가 `.env`보다 우선합니다. CI와 일회성 Android 빌드는 다음처럼 지정할 수 있습니다.
 
 ```sh
-THINK_MEET_SERVER_ORIGIN=https://meet.example.com ./gradlew :composeApp:installDebug
+THINK_MEET_SERVER_ORIGIN=https://meet.example.com ./gradlew :composeApp:installPlayStoreDebug
 ```
 
 주소를 바꾸면 Android는 다시 빌드·설치하고, iOS는 Xcode에서 다시 빌드·실행합니다. `SKIP_KOTLIN_BUILD=YES`를 쓰는 iOS 빌드는 먼저 Kotlin 프레임워크를 다시 생성해야 합니다. 기존 앱에 저장된 주소는 사용하지 않으며, 참여 링크도 빌드에 설정된 서버 주소를 기준으로 확인합니다. `.env`는 Git에서 제외되고 공개 주소만 앱에 포함됩니다. 비밀번호·LiveKit API secret·서버 `.env`는 앱에 넣지 않습니다.
@@ -145,7 +160,7 @@ HTTP method/path와 Socket 이벤트·command는 생성된 카탈로그로 검�
 핵심 상태 테스트와 영향받는 플랫폼 빌드·에뮬레이터 흐름을 확인합니다. Socket.IO 계약, 스냅샷 순서, 무제한 수업, 중복 입장 방지가 핵심 대상입니다. 전체 서버·웹 회귀 테스트를 매번 반복하지 않습니다.
 
 ```sh
-./gradlew :composeApp:testDebugUnitTest
+./gradlew :composeApp:testPlayStoreDebugUnitTest
 ```
 
 ### 실제 수업 흐름
@@ -155,7 +170,7 @@ HTTP method/path와 Socket 이벤트·command는 생성된 카탈로그로 검�
 3. 종료 후 이번 검증에서 만든 수업·자료만 정리합니다.
 
 ```sh
-./gradlew :composeApp:connectedDebugAndroidTest \
+./gradlew :composeApp:connectedPlayStoreDebugAndroidTest \
   -Pandroid.testInstrumentationRunnerArguments.lessonCode=생성된_코드 \
   -Pandroid.testInstrumentationRunnerArguments.lessonId=생성된_수업_ID \
   -Pandroid.testInstrumentationRunnerArguments.materialId=생성된_자료_ID

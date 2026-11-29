@@ -1,0 +1,32 @@
+{
+  "id": "bookpad-close-button",
+  "summary": "Android 설치 환경을 product flavor `playStore`(기본, com.woongjin.thinkmeet)와 `bookpad`(com.woongjin.thinkmeet.bookpad)로 나눕니다. 북패드 빌드는 모든 화면 위에 앱 닫기 바를 표시합니다. 바는 아래 화면 배경색을 따르고, 수업·학습지 촬영 화면에서는 확인 후 앱 작업을 끝내며, 시스템 PiP 창에서는 숨깁니다. 팝업이 열려 있으면 먼저 닫아야 하며, 수업 오버레이 패널이 열린 상태에서 바를 누르면 패널만 닫힙니다.",
+  "scope": "platform-only",
+  "featureIds": [
+    "classroom.core"
+  ],
+  "platforms": {
+    "server": {
+      "status": "unchanged",
+      "reason": "북패드 기기 구분은 Android 빌드 설정이며 서버 API·권한·수업 정리 방식은 그대로입니다."
+    },
+    "web": {
+      "status": "not-applicable",
+      "reason": "북패드 전용 앱 닫기는 Android APK 설치 환경에만 해당합니다."
+    },
+    "android": {
+      "status": "implemented"
+    },
+    "ios": {
+      "status": "implemented",
+      "reason": "공통 MeetingScreen이 오버레이 패널 열림을 알리는 ScreenOverlayOpen을 호출하며, iOS 구현은 앱 위 UI가 없어 아무 동작도 하지 않습니다. 북패드 설치 환경 구분은 Android 전용입니다."
+    }
+  },
+  "verification": [
+    "2026-11-29 UTC, 저장소 루트: npm run shared:check, npm run shared:check -- --changed-files <변경 파일 목록>, node design/scripts/generate.mjs --check 통과.",
+    "mobile/에서 JDK 17, THINK_MEET_SERVER_ORIGIN=https://115.68.2.13, THINK_MEET_SERVER_CA_FILE=<실행 중인 Caddy 공개 루트 CA>로 ./gradlew :composeApp:assembleBookpadDebug :composeApp:assemblePlayStoreDebug :composeApp:testPlayStoreDebugUnitTest --offline 통과(단위 테스트 57개, 실패 0). 기존 testDebugUnitTest·installDebug·connectedDebugAndroidTest는 flavor 추가로 testPlayStoreDebugUnitTest·installPlayStoreDebug·connectedPlayStoreDebugAndroidTest로 바뀌어 CI·README·npm run apk 스크립트를 갱신했습니다.",
+    "기존 test_device(Android 15, 1080×2400 420dpi)에 bookpad APK를 설치해 teacher1로 확인: 휴대폰 홈·수업 상세, 임시 1600×2560 180dpi(태블릿 폭) 홈·입장 전 점검·수업 화면에서 닫기 바가 헤더 위에 표시되고 흰 헤더·어두운 수업 화면 배경과 이어짐. 수업 화면에서 확인 창 표시 후 닫기 → 런처로 이동, 앱 작업이 최근 목록에서 제거되고 서버 수업 참여자 0명. 홈에서는 확인 없이 바로 닫힘. playStore APK는 닫기 바 없이 기존 화면과 같음.",
+    "2026-11-29 UTC 추가 변경(북패드 앱 ID 분리·팝업 우선 닫기): ./gradlew :composeApp:assembleBookpadDebug :composeApp:assemblePlayStoreDebug :composeApp:testPlayStoreDebugUnitTest :composeApp:compileKotlinIosSimulatorArm64 --offline 통과(단위 테스트 57개). aapt2로 APK 패키지가 com.woongjin.thinkmeet.bookpad·com.woongjin.thinkmeet인지 확인. test_device 휴대폰(1080×2400 420dpi)에 북패드 앱을 기존 앱과 함께 설치하고 teacher1로 임시 수업에 입장해 채팅 오버레이 패널을 연 뒤 닫기 바를 누르면 패널만 닫히고, 다시 누르면 확인 창이 뜨며, 닫기 후 북패드 작업이 최근 목록에서 제거되고 서버 참여자 0명임을 확인. 이후 북패드 앱 삭제, 임시 수업 삭제, API 세션 로그아웃.",
+    "검증용 임시 수업과 API 세션은 삭제·로그아웃했고, 원래 설치된 앱과 화면 크기·밀도를 유지·복원했습니다. 북패드 앱 로그인으로 생긴 teacher1 서버 세션은 앱 삭제 후 만료를 기다립니다. 시스템 PiP 중 숨김, 학습지 촬영 화면, 실제 북패드 기기, 학생 계정, iOS 실행·원격 CI는 미검증입니다."
+  ]
+}

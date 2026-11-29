@@ -54,6 +54,10 @@
       "payload": "LessonModeSetPayload",
       "feature": "classroom.lesson-modes"
     },
+    "lesson.private.set": {
+      "payload": "PrivateLessonSetPayload",
+      "feature": "meeting.private-lesson"
+    },
     "chat.send": {
       "payload": "ChatSendPayload",
       "feature": "classroom.core"

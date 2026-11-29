@@ -15,6 +15,7 @@ import { admissionMetadata, LiveKitAdapter } from './lesson/livekit'
 import { LessonReconciler } from './lesson/reconciler'
 import { lessonOccurrences, lessonRepeatInput } from './lesson-series'
 import { readShare } from './lesson/share'
+import { assertPrivateCommand, privateExcluded, syncPrivateMedia, viewSnapshot } from './lesson/private-lesson'
 const ids = z.array(z.string().uuid()).min(1).max(100)
 export const lessonInput = z.object({
   title: z.string().trim().min(1, '학습 제목을 입력해 주세요.').max(200),
@@ -263,7 +264,8 @@ export class Lessons implements OnModuleInit, OnModuleDestroy {
       if (supportsLessonModes && user.id === lesson.teacherId && lesson.status === 'SCHEDULED' && lesson.instructionPhase == null) {
         await this.db.$transaction([admit, this.db.lesson.updateMany({ where: { id, status: 'SCHEDULED', instructionPhase: null }, data: { instructionPhase: 'preparing' } })])
       } else await admit
-      const token = await this.livekit.admissionToken(lesson.roomName, user, admissionId, user.id === lesson.teacherId ? 'teacher' : 'student')
+      // meeting.private-lesson: a waiting student joins without receiving media, before any sync can run.
+      const token = await this.livekit.admissionToken(lesson.roomName, user, admissionId, user.id === lesson.teacherId ? 'teacher' : 'student', !privateExcluded(lesson, user.id))
       return { waiting: false, lesson: await this.dto(lesson), admissionId, token, livekitUrl: this.livekit.publicUrl() }
     })
   }
@@ -297,6 +299,16 @@ export class Lessons implements OnModuleInit, OnModuleDestroy {
       ...(starts ? [this.db.lesson.updateMany({ where: { id: lesson.id, status: 'SCHEDULED' }, data: { status: 'LIVE', startedAt: now } })] : []),
     ])
     if (starts && (results.at(-1) as Prisma.BatchPayload).count && lesson.accessMode === 'OPEN') this.notifyAllUsers()
+    // A (re)joined teacher or private student auto-subscribes to everyone; a waiting student may hold an old grant.
+    if (lesson.privateStudentId) await syncPrivateMedia(this.livekit, lesson)
+  }
+  /**
+   * meeting.private-lesson: the private student left the lesson (leave, kick), so everyone learns together again.
+   * Caller holds the lesson lock and broadcasts.
+   */
+  private async endPrivateFor(id: string, userId: string) {
+    const { count } = await this.db.lesson.updateMany({ where: { id, privateStudentId: userId }, data: { privateStudentId: null, privateStartedAt: null } })
+    if (count) await syncPrivateMedia(this.livekit, await this.get(id), undefined, true)
   }
   async leave(id: string, user: PublicUser) {
     return this.locked(id, async () => {
@@ -310,6 +322,7 @@ export class Lessons implements OnModuleInit, OnModuleDestroy {
         this.clearShareOwnedBy(id, user.id),
       ])
       await this.livekit.removeParticipant(lesson.roomName, user.id).catch(() => {})
+      await this.endPrivateFor(id, user.id)
       await this.broadcast(id)
       return { ok: true }
     })
@@ -341,7 +354,7 @@ export class Lessons implements OnModuleInit, OnModuleDestroy {
       const now = new Date()
       const ended = await this.db.$transaction(async tx => {
         // Members and attendance close only when this request performs the LIVE -> ENDED transition.
-        const { count } = await tx.lesson.updateMany({ where: { id, status: 'LIVE' }, data: { status: 'ENDED', endedAt: now, share: Prisma.DbNull } })
+        const { count } = await tx.lesson.updateMany({ where: { id, status: 'LIVE' }, data: { status: 'ENDED', endedAt: now, share: Prisma.DbNull, privateStudentId: null, privateStartedAt: null } })
         if (!count) return false
         await tx.lessonMember.updateMany({ where: { lessonId: id }, data: { online: false, raised: false, admissionId: null } })
         await tx.attendance.updateMany({ where: { lessonId: id, leftAt: null }, data: { leftAt: now } })
@@ -385,6 +398,8 @@ export class Lessons implements OnModuleInit, OnModuleDestroy {
           teacherId: lesson.teacherId, title: lesson.title, description: lesson.description, accessMode: lesson.accessMode, subjectId,
           startsAt: now, endsAt: lesson.endsAt && lesson.endsAt > now ? lesson.endsAt : null,
           status: 'LIVE', startedAt: now, instructionPhase: phase, instructionStartedAt: phase && phase !== 'preparing' ? now : null,
+          // A private lesson continues: the room keeps its LiveKit permissions and subscriptions.
+          privateStudentId: lesson.privateStudentId, privateStartedAt: lesson.privateStartedAt,
           code: randomBytes(6).toString('hex'), roomName: lesson.roomName,
           members: { create: lesson.members.map(member => ({
             userId: member.userId, banned: member.banned, annotationAllowed: member.annotationAllowed,
@@ -421,6 +436,7 @@ export class Lessons implements OnModuleInit, OnModuleDestroy {
       ])
       this.disconnectUser(id, userId, 'KICKED')
       await this.livekit.removeParticipant(lesson.roomName, userId).catch(() => {})
+      await this.endPrivateFor(id, userId)
       await this.broadcast(id)
       return { ok: true }
     })
@@ -437,11 +453,12 @@ export class Lessons implements OnModuleInit, OnModuleDestroy {
     })
   }
   async snapshot(id: string, user?: PublicUser) { return this.locked(id, () => this.snapshotUnlocked(id, user)) }
-  /** Caller must hold the lesson lock. */
+  /** Caller must hold the lesson lock. With `user`, this is that user's view; without it, the full internal snapshot. */
   async snapshotUnlocked(id: string, user?: PublicUser) {
     const lesson = user ? await this.access(id, user) : await this.get(id)
     await this.validateAssistance(lesson)
-    return meetingSnapshot(this.db, lesson, readShare(lesson.share), await this.dto(lesson), this.assistance.publicState(id))
+    const snapshot = await meetingSnapshot(this.db, lesson, readShare(lesson.share), await this.dto(lesson), this.assistance.publicState(id))
+    return user ? viewSnapshot(snapshot, user.id) : snapshot
   }
   async broadcast(id: string) {
     await this.db.lesson.update({ where: { id }, data: { seq: { increment: 1 } } })
@@ -456,8 +473,9 @@ export class Lessons implements OnModuleInit, OnModuleDestroy {
     return this.locked(command.lessonId, async () => {
       const handler = commandHandler(command.type)
       const lesson = await this.access(command.lessonId, user, command.type !== 'assistance.stop')
+      assertPrivateCommand(lesson, user.id, command.type)
       const result = await handler(commandContext(this, user, lesson, readShare(lesson.share), command, context))
-      return result ?? this.broadcast(command.lessonId)
+      return viewSnapshot(result ?? await this.broadcast(command.lessonId), user.id)
     })
   }
   async authorizeLivekit(uri: string, proxySecret: string, authorization?: string) {
@@ -484,6 +502,11 @@ export class Lessons implements OnModuleInit, OnModuleDestroy {
     if (lesson) await this.locked(lesson.id, async () => {
       if (event.event === 'participant_joined' && event.participant) await this.applyParticipant(await this.get(lesson.id), event.participant)
       if (event.event === 'participant_left' && event.participant) await this.offline(lesson.id, event.participant.identity, event.participant.sid)
+      // A waiting student's new camera or microphone track must not reach the private lesson.
+      if (event.event === 'track_published') {
+        const current = await this.get(lesson.id)
+        if (current.privateStudentId) await syncPrivateMedia(this.livekit, current)
+      }
       if (event.event === 'track_unpublished' && event.participant && event.track?.source === TrackSource.SCREEN_SHARE) {
         const share = readShare((await this.get(lesson.id)).share)
         // Regular shares can republish on reconnect. Approved assistance keeps its immediate cleanup.

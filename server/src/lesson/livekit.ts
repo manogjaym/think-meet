@@ -13,10 +13,18 @@ export class LiveKitAdapter {
   getParticipant(room: string, identity: string) { return this.rooms.getParticipant(room, identity) }
   listParticipants(room: string) { return this.rooms.listParticipants(room) }
   removeParticipant(room: string, identity: string) { return this.rooms.removeParticipant(room, identity) }
+  /**
+   * meeting.private-lesson: waiting students keep publishing but cannot receive any media. The other permission
+   * fields repeat the admission token's grant, because LiveKit replaces the whole permission.
+   */
+  setCanSubscribe(room: string, identity: string, canSubscribe: boolean) {
+    return this.rooms.updateParticipant(room, identity, { permission: { canSubscribe, canPublish: true, canPublishData: false } })
+  }
+  updateSubscriptions(room: string, identity: string, trackSids: string[], subscribe: boolean) { return this.rooms.updateSubscriptions(room, identity, trackSids, subscribe) }
   /** Short-lived join token bound to one admission, so a replaced or kicked admission cannot reconnect. */
-  async admissionToken(room: string, user: { id: string; name: string }, admissionId: string, role: 'teacher' | 'student') {
+  async admissionToken(room: string, user: { id: string; name: string }, admissionId: string, role: 'teacher' | 'student', canSubscribe = true) {
     const token = new AccessToken(process.env.LIVEKIT_API_KEY, process.env.LIVEKIT_API_SECRET, { identity: user.id, name: user.name, ttl: '2m', metadata: JSON.stringify({ admissionId, userId: user.id, role }) })
-    token.addGrant({ roomJoin: true, room, canPublish: true, canSubscribe: true, canPublishData: false })
+    token.addGrant({ roomJoin: true, room, canPublish: true, canSubscribe, canPublishData: false })
     return token.toJwt()
   }
   publicUrl() { return process.env.LIVEKIT_PUBLIC_URL || `${process.env.PUBLIC_ORIGIN?.replace(/^http/, 'ws')}/livekit` }

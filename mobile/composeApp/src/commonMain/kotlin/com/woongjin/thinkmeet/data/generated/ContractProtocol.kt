@@ -6,7 +6,7 @@ class ContractCommand<P>(val type: String, val serializer: kotlinx.serialization
 data class ContractFeature(val id: String, val stage: String, val requiresRevision: Int, val defaultEnabled: Boolean, val platforms: Set<String>)
 
 object ContractProtocol {
-    const val Revision = 17
+    const val Revision = 18
     const val ApiBasePath = "/api/v1"
     const val SocketPath = "/socket.io"
     const val PlatformHeader = "X-ThinkMeet-Platform"
@@ -38,6 +38,7 @@ object ContractProtocol {
         const val MeetingRemoteAnnotation = "meeting.remote-annotation"
         const val ClassroomRepeatSchedule = "classroom.repeat-schedule"
         const val ClassroomSubjectSwitch = "classroom.subject-switch"
+        const val MeetingPrivateLesson = "meeting.private-lesson"
     }
     /** Server error codes from contracts/openapi.json ErrorCode; compare exact values, never substrings. */
     object ErrorCodes {
@@ -73,6 +74,7 @@ object ContractProtocol {
         const val NotReady = "NOT_READY"
         const val NoShare = "NO_SHARE"
         const val ParticipantUnavailable = "PARTICIPANT_UNAVAILABLE"
+        const val PrivateLessonActive = "PRIVATE_LESSON_ACTIVE"
         const val RateLimit = "RATE_LIMIT"
         const val RecordingOffset = "RECORDING_OFFSET"
         const val RequestFailed = "REQUEST_FAILED"
@@ -93,6 +95,7 @@ object ContractProtocol {
     object Commands {
         val LessonStart = ContractCommand("lesson.start", EmptyPayload.serializer())
         val LessonModeSet = ContractCommand("lesson.mode.set", LessonModeSetPayload.serializer())
+        val LessonPrivateSet = ContractCommand("lesson.private.set", PrivateLessonSetPayload.serializer())
         val ChatSend = ContractCommand("chat.send", ChatSendPayload.serializer())
         val HandSet = ContractCommand("hand.set", HandSetPayload.serializer())
         val ShareStart = ContractCommand("share.start", ShareStartPayload.serializer())
@@ -173,10 +176,12 @@ object ContractProtocol {
         ContractFeature("meeting.remote-annotation", "in-progress", 16, true, setOf("web", "android", "ios")),
         ContractFeature("classroom.repeat-schedule", "in-progress", 16, true, setOf("web", "android", "ios")),
         ContractFeature("classroom.subject-switch", "in-progress", 17, true, setOf("web", "android", "ios")),
+        ContractFeature("meeting.private-lesson", "in-progress", 18, true, setOf("web", "android", "ios")),
     )
     private val commandFeatures: Map<String, String?> = mapOf(
         "lesson.start" to "classroom.lesson-modes",
         "lesson.mode.set" to "classroom.lesson-modes",
+        "lesson.private.set" to "meeting.private-lesson",
         "chat.send" to "classroom.core",
         "hand.set" to "classroom.core",
         "share.start" to "classroom.core",

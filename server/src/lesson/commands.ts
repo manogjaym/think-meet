@@ -9,6 +9,7 @@ import type { Lessons } from '../lessons'
 import type { Command, PublicUser, Share } from '../types'
 import { annotationClear, annotationHistory, strokeAdd, strokeErase } from './annotations'
 import { assistanceCommand } from './assistance-commands'
+import { syncPrivateMedia } from './private-lesson'
 import type { MeetingSnapshotDto } from './dto'
 import { shareValue } from './share'
 
@@ -36,6 +37,7 @@ export function parseParticipantControl(payload: unknown) { return participantCo
 
 const lessonModeSchema = z.enum(['classroom', 'mirroring'])
 const lessonModeChange = z.object({ mode: lessonModeSchema, expectedMode: lessonModeSchema, expectedShareId: z.uuid().nullable(), expectedAssistanceId: z.uuid().nullable() })
+const privateLessonChange = z.object({ studentId: z.uuid().nullable(), expectedStudentId: z.uuid().nullable(), expectedShareId: z.uuid().nullable(), expectedAssistanceId: z.uuid().nullable() })
 
 function requireConnectedTeacher({ lesson, user, requireTeacher }: CommandContext) {
   requireTeacher()
@@ -83,9 +85,38 @@ export const COMMAND_HANDLERS = {
     await writePhase(ctx.db, ctx.lesson.id, phase, { instructionPhase: next.mode, share: Prisma.DbNull })
     ctx.lessons.assistance.remove(ctx.lesson.id)
   },
+  /**
+   * meeting.private-lesson: starts, changes or ends the teacher's lesson with one student. Like a mode change it ends
+   * the current share and mirroring request, so content from one audience never carries over to another.
+   */
+  'lesson.private.set': async ctx => {
+    requireConnectedTeacher(ctx)
+    const { db, lesson, share, lessons } = ctx
+    if (!lesson.instructionPhase) throw new ApiError('LESSON_MODE_REQUIRED', '수업 모드를 사용하는 수업에서 1:1 수업을 할 수 있어요.', 409)
+    const next = privateLessonChange.parse(ctx.payload)
+    const current: string | null = lesson.privateStudentId ?? null
+    if (next.studentId === current) return lessons.snapshotUnlocked(lesson.id)
+    const assistance = lessons.assistance.current(lesson.id)
+    if (current !== next.expectedStudentId || (share?.id ?? null) !== next.expectedShareId || (assistance?.id ?? null) !== next.expectedAssistanceId) {
+      throw new ApiError('LESSON_MODE_CHANGED', '공유 또는 요청 상태가 달라졌어요. 최신 상태를 확인한 뒤 다시 시도해 주세요.', 409)
+    }
+    if (next.studentId) {
+      const target = lesson.members.find((member: any) => member.userId === next.studentId)
+      const student = target && next.studentId !== lesson.teacherId ? await db.user.findUnique({ where: { id: next.studentId } }) : null
+      if (!target || target.banned || !target.online || student?.role !== 'student') throw new ApiError('PARTICIPANT_UNAVAILABLE', '수업에 연결된 학생을 선택해 주세요.', 409)
+    }
+    const { count } = await db.lesson.updateMany({ where: { id: lesson.id, privateStudentId: current },
+      data: { privateStudentId: next.studentId, privateStartedAt: next.studentId ? new Date() : null, share: Prisma.DbNull } })
+    if (!count) throw new ApiError('LESSON_MODE_CHANGED', '공유 또는 요청 상태가 달라졌어요. 최신 상태를 확인한 뒤 다시 시도해 주세요.', 409)
+    lessons.assistance.remove(lesson.id)
+    // LiveKit changes before the snapshot announces the new audience.
+    await syncPrivateMedia(lessons.livekit, { ...lesson, privateStudentId: next.studentId }, undefined, true)
+  },
   'chat.send': async ({ db, lesson, user, payload }) => {
     const body = z.object({ text: z.string().trim().min(1).max(2000), clientId: z.string().min(1).max(100) }).parse(payload)
-    await db.message.upsert({ where: { lessonId_userId_clientId: { lessonId: lesson.id, userId: user.id, clientId: body.clientId } }, create: { lessonId: lesson.id, userId: user.id, userName: user.name, ...body }, update: {} })
+    // Only the teacher and the private student can send during a private lesson; the message stays between them.
+    const privateStudentId: string | null = lesson.privateStudentId ?? null
+    await db.message.upsert({ where: { lessonId_userId_clientId: { lessonId: lesson.id, userId: user.id, clientId: body.clientId } }, create: { lessonId: lesson.id, userId: user.id, userName: user.name, privateStudentId, ...body }, update: {} })
   },
   'hand.set': async ({ db, lesson, user, payload }) => {
     const { raised } = z.object({ raised: z.boolean() }).parse(payload)

@@ -2,6 +2,7 @@ import { Prisma } from '@prisma/client'
 import { TrackSource } from 'livekit-server-sdk'
 import type { Lessons } from '../lessons'
 import { readShare } from './share'
+import { syncPrivateMedia } from './private-lesson'
 
 const screenShareRecoveryMs = 30_000
 
@@ -40,6 +41,8 @@ export class LessonReconciler {
       if (!member?.online || member.banned) { await lessons.applyParticipant(lesson, participant); changed = true }
     }
     for (const member of lesson.members) if (member.online && !participants.some(participant => participant.identity === member.userId)) { await lessons.offline(lesson.id, member.userId); changed = true }
+    // meeting.private-lesson: repairs a missed webhook or a failed LiveKit call while the private lesson lasts.
+    if (lesson.privateStudentId) await syncPrivateMedia(lessons.livekit, lesson, participants)
     const share = readShare(lesson.share)
     const screenMissing = share?.type === 'screen' && !share.assistanceId && !participants.some(participant =>
       participant.identity === share.ownerId && participant.tracks.some(track => track.source === TrackSource.SCREEN_SHARE))

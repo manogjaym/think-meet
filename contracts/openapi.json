@@ -5,7 +5,7 @@
     "version": "1.0.0",
     "description": "Canonical REST schemas shared by NestJS, React and KMP. Socket.IO is defined in realtime.json."
   },
-  "x-contract-revision": 17,
+  "x-contract-revision": 18,
   "servers": [
     {
       "url": "/api/v1"
@@ -2862,6 +2862,9 @@
               }
             ],
             "nullable": true
+          },
+          "privateLesson": {
+            "$ref": "#/components/schemas/PrivateLesson"
           }
         },
         "required": [
@@ -2943,6 +2946,7 @@
           "NOT_READY",
           "NO_SHARE",
           "PARTICIPANT_UNAVAILABLE",
+          "PRIVATE_LESSON_ACTIVE",
           "RATE_LIMIT",
           "RECORDING_OFFSET",
           "REQUEST_FAILED",
@@ -4092,6 +4096,57 @@
         },
         "required": [
           "subjectId"
+        ]
+      },
+      "PrivateLesson": {
+        "type": "object",
+        "x-feature": "meeting.private-lesson",
+        "description": "meeting.private-lesson: 선생님이 학생 한 명과만 수업하는 중이면 포함합니다. 값이 없으면 모두 함께 수업합니다. studentId는 선생님과 지정 학생에게만 보내고, 대기 학생에게는 생략합니다. 대기 학생의 스냅숏에서는 공유·판서·학생 화면 보기와 1:1 채팅도 빠집니다.",
+        "properties": {
+          "studentId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "startedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "startedAt"
+        ]
+      },
+      "PrivateLessonSetPayload": {
+        "type": "object",
+        "x-feature": "meeting.private-lesson",
+        "description": "수업 선생님이 1:1 수업을 시작·변경(studentId)하거나 끝냅니다(null). expected 값이 현재 상태와 다르면 LESSON_MODE_CHANGED입니다. 시작·변경·종료하면 진행 중인 공유와 학생 화면 보기 요청을 끝냅니다.",
+        "properties": {
+          "studentId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "expectedStudentId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "expectedShareId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "expectedAssistanceId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          }
+        },
+        "required": [
+          "studentId",
+          "expectedStudentId",
+          "expectedShareId",
+          "expectedAssistanceId"
         ]
       }
     }

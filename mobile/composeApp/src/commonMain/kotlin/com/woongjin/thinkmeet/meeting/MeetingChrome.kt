@@ -122,11 +122,14 @@ private fun RecordingIndicator(compact: Boolean) {
 @Composable
 internal fun MeetingLessonModes(
     activeMode: String?, enabled: Boolean, assistanceSupported: Boolean, onMode: (String) -> Unit,
+    /** meeting.private-lesson: null hides the 1:1 button; true while a private lesson runs. */
+    privateActive: Boolean? = null, privateEnabled: Boolean = enabled, onPrivate: () -> Unit = {},
 ) {
     Row(Modifier.fillMaxWidth().padding(start = Space.S14, end = Space.S14, bottom = Space.S8),
         horizontalArrangement = Arrangement.spacedBy(Space.S8, Alignment.CenterHorizontally)) {
         LessonModeButton(DesignContent.MeetingLessonClassroom, activeMode == "classroom", enabled) { onMode("classroom") }
         LessonModeButton(DesignContent.MeetingLessonMirroring, activeMode == "mirroring", enabled && assistanceSupported) { onMode("mirroring") }
+        if (privateActive != null) LessonModeButton(DesignContent.MeetingLessonPrivate, privateActive, privateEnabled, onPrivate)
     }
 }
 
@@ -164,6 +167,8 @@ internal fun MeetingControls(
     count: Int, panel: Panel?, unread: Int, busy: Boolean, showShare: Boolean, showMaterials: Boolean,
     onMicrophone: () -> Unit, onCamera: () -> Unit, onHand: () -> Unit,
     onPanel: (Panel) -> Unit, onShare: () -> Unit, onExit: () -> Unit,
+    /** meeting.private-lesson: waiting students cannot chat until the private lesson ends. */
+    showChat: Boolean = true,
 ) {
     val width = LocalMeetingViewportWidth.current
     val short = LocalMeetingShort.current
@@ -187,7 +192,7 @@ internal fun MeetingControls(
         Row(horizontalArrangement = Arrangement.spacedBy(innerGap)) {
             if (showShare) MeetingControl("screen", if (sharing) "공유 중지" else "화면 공유", if (sharing) "화면 공유 중지" else "화면 공유", compact, itemWidth, selected = sharing, onClick = onShare)
             MeetingControl("users", DesignContent.MeetingPeopleControl, "${DesignContent.MeetingPeopleControl} ${count}명", compact, itemWidth, selected = panel == Panel.People, badge = count, onClick = { onPanel(Panel.People) })
-            MeetingControl("chat", "채팅", if (unread > 0 && panel != Panel.Chat) "채팅, 읽지 않은 메시지 ${unread}개" else "채팅", compact, itemWidth,
+            if (showChat) MeetingControl("chat", "채팅", if (unread > 0 && panel != Panel.Chat) "채팅, 읽지 않은 메시지 ${unread}개" else "채팅", compact, itemWidth,
                 selected = panel == Panel.Chat, badge = unread.takeIf { panel != Panel.Chat } ?: 0, onClick = { onPanel(Panel.Chat) })
             if (showMaterials) MeetingControl("folder", if (compact) "자료" else "수업 자료", "수업 자료", compact, itemWidth, selected = panel == Panel.Materials, onClick = { onPanel(Panel.Materials) })
             if (!owner) MeetingControl("hand", if (raised) "손 내리기" else "손들기", if (raised) "손 내리기" else "손들기", compact, itemWidth, selected = raised, onClick = onHand)

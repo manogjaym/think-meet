@@ -111,6 +111,9 @@ model Lesson {
   roomName String @unique
   seq Int @default(0)
   share Json?
+  /// meeting.private-lesson: the only student the teacher is teaching now; other members wait. Null when everyone learns together.
+  privateStudentId String? @db.Uuid
+  privateStartedAt DateTime?
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
   members LessonMember[]
@@ -189,6 +192,8 @@ model Message {
   userName String
   clientId String
   text String
+  /// meeting.private-lesson: sent during a private lesson; only the teacher and this student see it.
+  privateStudentId String? @db.Uuid
   createdAt DateTime @default(now())
   lesson Lesson @relation(fields: [lessonId], references: [id], onDelete: Cascade)
   user User @relation(fields: [userId], references: [id], onDelete: Restrict)

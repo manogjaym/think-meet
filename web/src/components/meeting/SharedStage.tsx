@@ -17,6 +17,7 @@ import { useParticipantTrack, useRoomParticipants } from "../../lib/livekitMedia
 
 import { captureSharedFrame } from "./captureSharedFrame"
 import { FEATURE_IDS } from "../../generated/feature-policy"
+import { privateLessonView } from "../../lib/privateLesson"
 
 export type SharedFrame = { capture: () => Promise<Blob> }
 
@@ -325,7 +326,9 @@ export function SharedParticipants({ snapshot, user, room, docked = false, rail 
     narrow.addEventListener("change", update)
     return () => { mobile.removeEventListener("change", update); narrow.removeEventListener("change", update) }
   }, [])
-  const people = snapshot.participants.filter(entry => entry.online && (canControl
+  // meeting.private-lesson: waiting students' tiles stay out of the private lesson.
+  const { hidden } = privateLessonView(snapshot, user.id)
+  const people = snapshot.participants.filter(entry => entry.online && !hidden(entry.user.id) && (canControl
     ? docked || entry.user.id !== snapshot.lesson.teacher.id
     : entry.user.id === snapshot.lesson.teacher.id))
   // The textbook dock lists the owner first; the owner rail lists students first, as in the lesson design.

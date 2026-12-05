@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react"
 import { createRoot } from "react-dom/client"
 import { Track, type Room } from "livekit-client"
-import type { AssistanceGeometry, AssistancePointer, MeetingSnapshot, Stroke, User } from "../../src/generated/contracts"
+import type { AssistanceGeometry, AssistanceInput, AssistancePointer, MeetingSnapshot, Stroke, User } from "../../src/generated/contracts"
 import type { Panel } from "../../src/models"
 import { SharedStage } from "../../src/components/meeting/SharedStage"
 import { SidePanel } from "../../src/components/meeting/SidePanel"
@@ -43,8 +43,9 @@ function Harness() {
   const [commands, setCommands] = useState<string[]>([])
   const [frames, setFrames] = useState<AssistancePointer[]>([])
   const [previewCount, setPreviewCount] = useState(0)
-  // Android apps get `annotation: true`, iOS apps `false`; older servers omit it.
-  const startShare = (annotation?: boolean) => setSnapshot(value => ({ ...value, share: { id: "student-screen", type: "screen", ownerId: student.id, page: 1, playing: false, position: 0, updatedAt: now, assistanceId: "session" }, assistance: { id: "session", teacherId: teacher.id, studentId: student.id, status: "active", expiresAt: null, shareId: "student-screen", geometry: portrait, ...(annotation === undefined ? {} : { annotation }) } }))
+  const [inputs, setInputs] = useState<Partial<AssistanceInput>[]>([])
+  // Android apps get `annotation: true`, iOS apps `false`; older servers omit it. Revision 19 Android apps also get `control: "off"`.
+  const startShare = (annotation?: boolean, control?: "off") => setSnapshot(value => ({ ...value, share: { id: "student-screen", type: "screen", ownerId: student.id, page: 1, playing: false, position: 0, updatedAt: now, assistanceId: "session" }, assistance: { id: "session", teacherId: teacher.id, studentId: student.id, status: "active", expiresAt: null, shareId: "student-screen", geometry: portrait, ...(annotation === undefined ? {} : { annotation }), ...(control ? { control } : {}) } }))
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   const remoteUser = user.id === teacher.id ? student : teacher
   const room = { ...fixtureEvents, localParticipant: participant(user, landscape), remoteParticipants: new Map([[remoteUser.id, participant(remoteUser, landscape)]]) } as unknown as Room
@@ -52,6 +53,8 @@ function Harness() {
     setCommands(value => [...value, type])
     let next = snapshot
     if (type === "assistance.request") next = { ...snapshot, assistance: { id: "session", teacherId: teacher.id, studentId: String(payload.studentId), status: "pending", expiresAt: new Date(Date.now() + 60_000).toISOString() } }
+    else if (type === "assistance.control.request" && snapshot.assistance) next = { ...snapshot, assistance: { ...snapshot.assistance, control: "pending" } }
+    else if (type === "assistance.control.stop" && snapshot.assistance) next = { ...snapshot, assistance: { ...snapshot.assistance, control: "off" } }
     else if (type === "assistance.stop") next = { ...snapshot, assistance: null, share: null }
     else if (type === "stroke.add") next = { ...snapshot, strokes: [...snapshot.strokes, { ...(payload as Omit<Stroke, "authorId" | "deleted">), authorId: user.id, deleted: false }] }
     else if (type === "stroke.erase") next = { ...snapshot, strokes: snapshot.strokes.map(stroke => (payload.ids as string[]).includes(stroke.id) ? { ...stroke, deleted: true } : stroke) }
@@ -69,6 +72,10 @@ function Harness() {
     clearTimeout(timer.current)
     timer.current = setTimeout(() => setPointer(null), REMOTE_POINTER_TTL_MS)
   }
+  const sendInput = (action: AssistanceInput["action"], point?: { x: number; y: number }, time?: number) => {
+    if (snapshot.assistance?.control !== "active" || !connected) return
+    setInputs(value => [...value, { action, ...(point ?? {}), ...(time === undefined ? {} : { time }) }])
+  }
   useEffect(() => { setPointer(null); clearTimeout(timer.current) }, [snapshot.assistance?.id, snapshot.assistance?.geometry?.version, connected])
   useEffect(() => () => clearTimeout(timer.current), [])
   return <main className={`meeting ${panel ? "has-panel" : ""}`}>
@@ -77,6 +84,8 @@ function Harness() {
       <button onClick={() => startShare()}>학생 공유 시작</button>
       <button onClick={() => startShare(true)}>Android 학생 공유 시작</button>
       <button onClick={() => startShare(false)}>iOS 학생 공유 시작</button>
+      <button onClick={() => startShare(true, "off")}>Android 조작 학생 공유 시작</button>
+      <button onClick={() => setSnapshot(value => ({ ...value, assistance: value.assistance ? { ...value.assistance, control: "active" } : null }))}>학생 조작 허용</button>
       <button onClick={() => setPanel(value => value ? null : "people")}>참석자 전환</button>
       <button onClick={() => setPanel("more")}>더보기 열기</button>
       <button onClick={() => setUser(value => value.id === teacher.id ? student : teacher)}>역할 전환</button>
@@ -87,8 +96,8 @@ function Harness() {
       <button onClick={() => { void loadCapabilities({ force: true }) }}>지원 새로고침</button>
     </div></header>
     {error && <p role="alert">{error}</p>}
-    <div className="meeting-body"><div className="meeting-main"><RemoteAssistanceStatus pointingReady={pointingReady} snapshot={snapshot} userId={user.id} command={command} onError={setError} />{snapshot.share && <><div className="share-status-bar">김학생 님의 화면 공유 중</div><section className="stage is-sharing"><SharedStage user={user} snapshot={snapshot} room={room} command={command} previews={{}} sendPreview={() => setPreviewCount(value => value + 1)} remotePointer={pointer} sendAssistancePointer={sendPointer} assistanceConnected={connected} onAssistanceReady={setPointingReady} serverOffset={0} outputDevice="muted" onError={setError} /></section></>}</div>{panel && <div className="meeting-panel-container"><SidePanel panel={panel} setPanel={setPanel} user={user} lesson={snapshot.lesson} room={room} snapshot={snapshot} command={command} onOutputChange={() => {}} /></div>}</div>
-    <output hidden data-testid="commands">{JSON.stringify(commands)}</output><output hidden data-testid="frames">{JSON.stringify(frames)}</output><output hidden data-testid="previews">{previewCount}</output>
+    <div className="meeting-body"><div className="meeting-main"><RemoteAssistanceStatus pointingReady={pointingReady} snapshot={snapshot} userId={user.id} command={command} onError={setError} />{snapshot.share && <><div className="share-status-bar">김학생 님의 화면 공유 중</div><section className="stage is-sharing"><SharedStage user={user} snapshot={snapshot} room={room} command={command} previews={{}} sendPreview={() => setPreviewCount(value => value + 1)} remotePointer={pointer} sendAssistancePointer={sendPointer} sendAssistanceInput={sendInput} assistanceConnected={connected} onAssistanceReady={setPointingReady} serverOffset={0} outputDevice="muted" onError={setError} /></section></>}</div>{panel && <div className="meeting-panel-container"><SidePanel panel={panel} setPanel={setPanel} user={user} lesson={snapshot.lesson} room={room} snapshot={snapshot} command={command} onOutputChange={() => {}} /></div>}</div>
+    <output hidden data-testid="commands">{JSON.stringify(commands)}</output><output hidden data-testid="frames">{JSON.stringify(frames)}</output><output hidden data-testid="previews">{previewCount}</output><output hidden data-testid="inputs">{JSON.stringify(inputs)}</output>
   </main>
 }
 

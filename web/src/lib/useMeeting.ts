@@ -1,15 +1,15 @@
 import { useCallback, useEffect, useRef, useState } from "react"
 import { Room, RoomEvent, ConnectionState, DisconnectReason } from "livekit-client"
 import type { Socket } from "socket.io-client"
-import { createAppSocket, emitVolatile, requestSocket } from "./socket"
-import type { CommandAck as Ack, StrokePreview, RealtimeError, AssistancePointer, ParticipantMediaRequest } from "../generated/contracts"
+import { createAppSocket, emitOrdered, emitVolatile, requestSocket } from "./socket"
+import type { CommandAck as Ack, StrokePreview, RealtimeError, AssistancePointer, AssistanceInput, ParticipantMediaRequest } from "../generated/contracts"
 import { SOCKET_EVENTS as Events } from "../generated/contracts"
 import { call, ApiError, type ApiLesson, type JoinResult, type User } from "./api"
 import type { JoinDevices } from "../screens/Join"
 import { friendlyError, readDevicePreferences, type Command, type MeetingSnapshot, type PreviewStroke } from "./meeting"
 import { useFeature } from "./useFeature"
 import { getCapabilityState, isFeatureEnabled } from "./features"
-import { activeAssistance, matchesAssistancePointer, REMOTE_POINTER_INTERVAL_MS, REMOTE_POINTER_TTL_MS, type RemotePointer } from "./remoteAssistance"
+import { activeAssistance, matchesAssistancePointer, REMOTE_POINTER_INTERVAL_MS, REMOTE_POINTER_TTL_MS, type RemoteControlAction, type RemotePointer } from "./remoteAssistance"
 import { ScreenShareSession } from "./screenShare"
 import { FEATURE_IDS } from "../generated/feature-policy"
 import { designContent } from "../generated/design-content"
@@ -279,7 +279,23 @@ export function useMeeting({ lesson, user, initialDevices, admission, onEnded, o
     setRemotePointer({ ...frame, receivedAt: now })
     remotePointerTimer.current = setTimeout(() => setRemotePointer(null), REMOTE_POINTER_TTL_MS)
   }, [user.id])
+  /** meeting.remote-control: one step of the teacher's gesture or a system button, sent in order to the controlled student. */
+  const sendAssistanceInput = useCallback((action: RemoteControlAction, point?: { x: number; y: number }, time?: number) => {
+    const socket = socketRef.current
+    const current = snapshotRef.current
+    const session = activeAssistance(current)
+    if (!socket?.connected || !session?.geometry || session.teacherId !== user.id || session.control !== "active" || !isFeatureEnabled(FEATURE_IDS.MeetingRemoteControl)) return
+    const input: AssistanceInput = { lessonId: lessonIdRef.current, sessionId: session.id, shareId: session.shareId!, geometryVersion: session.geometry.version, action,
+      ...(point ? { x: point.x, y: point.y } : {}), ...(time !== undefined ? { time: Math.max(0, Math.round(time)) } : {}) }
+    emitOrdered(socket, Events.AssistanceInput, { ...input })
+    if (!point) return
+    // The teacher sees the same mark the student's device shows while it replays the touch.
+    const now = Date.now()
+    clearTimeout(remotePointerTimer.current)
+    setRemotePointer({ lessonId: input.lessonId, sessionId: input.sessionId, shareId: input.shareId, geometryVersion: input.geometryVersion, x: point.x, y: point.y, authorId: user.id, receivedAt: now })
+    remotePointerTimer.current = setTimeout(() => setRemotePointer(null), REMOTE_POINTER_TTL_MS)
+  }, [user.id])
   /** The teacher's own subject change: follow the new lesson without waiting for the ENDED snapshot. */
   const followLesson = useCallback((nextLessonId: string) => followRef.current(nextLessonId), [])
-  return { lessonId, room, snapshot, connection, error, setError, notice, showNotice, appConnected, admissionId, previews, remotePointer, sendAssistancePointer, serverOffset, command, setMic, setCam, startScreen, stopShare, leave, sendPreview, followLesson }
+  return { lessonId, room, snapshot, connection, error, setError, notice, showNotice, appConnected, admissionId, previews, remotePointer, sendAssistancePointer, sendAssistanceInput, serverOffset, command, setMic, setCam, startScreen, stopShare, leave, sendPreview, followLesson }
 }

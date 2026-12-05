@@ -13,7 +13,7 @@ import { socketFeatureClient } from './feature-policy'
 import { FEATURE_IDS } from './generated/feature-policy'
 import type { AssistanceBinding, AssistanceCommandContext } from './assistance'
 import { SOCKET_EVENTS } from './generated/contracts'
-import type { CommandEnvelope, SubscribeInput, StrokePreview, AssistancePointer, ParticipantMediaRequest } from './generated/contracts'
+import type { CommandEnvelope, SubscribeInput, StrokePreview, AssistancePointer, AssistanceInput, ParticipantMediaRequest } from './generated/contracts'
 import { parseParticipantControl } from './lesson/commands'
 import { annotationAllowed } from './lesson/dto'
 import { remoteAnnotationAllowed } from './lesson/annotations'
@@ -29,6 +29,8 @@ export class Gateway implements OnGatewayConnection, OnGatewayDisconnect, OnModu
   private rates = new Map<string, { count: number; at: number }>()
   private subscriptions = new Map<string, string>()
   private pointerOrders = new WeakMap<AssistanceBinding, { received: number; delivered: number }>()
+  /** Remote-control input is relayed strictly in arrival order per teacher socket; a lost `up` would leave a finger down. */
+  private inputQueues = new Map<string, Promise<void>>()
   constructor(readonly auth: Auth, readonly lessons: Lessons, readonly features: FeaturePolicy = new FeaturePolicy()) {}
   /** Gateway is the lesson realtime transport (see realtime-port.ts). */
   onModuleInit() { this.lessons.realtime.attach(this) }
@@ -85,6 +87,7 @@ export class Gateway implements OnGatewayConnection, OnGatewayDisconnect, OnModu
   }
   handleDisconnect(socket: Socket) {
     this.rates.delete(socket.id)
+    this.inputQueues.delete(socket.id)
     for (const [key, socketId] of this.subscriptions) if (socketId === socket.id) this.subscriptions.delete(key)
     void this.lessons.disconnectAssistance?.(socket.id).catch(error => console.error('assistance disconnect cleanup failed', error?.message))
   }
@@ -115,6 +118,11 @@ export class Gateway implements OnGatewayConnection, OnGatewayDisconnect, OnModu
   private annotationRecipient(socket: Socket) {
     return socketFeatureClient(socket.handshake.headers, socket.handshake.auth).platform === 'android'
       && this.features.socketSupports(FEATURE_IDS.MeetingRemoteAnnotation, socket.handshake.headers, socket.handshake.auth)
+  }
+  /** Only the Android app replays the teacher's touches (accessibility gestures); iOS has no public API for it. */
+  private controlRecipient(socket: Socket) {
+    return socketFeatureClient(socket.handshake.headers, socket.handshake.auth).platform === 'android'
+      && this.features.socketSupports(FEATURE_IDS.MeetingRemoteControl, socket.handshake.headers, socket.handshake.auth)
   }
   allowedOrigin(origin: string) { return [process.env.PUBLIC_ORIGIN, 'https://localhost', 'https://127.0.0.1', ...(process.env.DEV_ORIGINS || 'http://localhost:8443,http://127.0.0.1:8443').split(',')].includes(origin) }
   rate(socket: Socket, maximum = 60) {
@@ -166,6 +174,11 @@ export class Gateway implements OnGatewayConnection, OnGatewayDisconnect, OnModu
           this.assertAppRecipient(target)
           context.studentSocketId = target.id
           context.studentAnnotation = this.annotationRecipient(target)
+          context.studentControl = this.controlRecipient(target)
+        }
+        if (command.type === 'assistance.start') {
+          const { sessionId } = z.object({ sessionId: z.string().uuid() }).parse(command.payload)
+          await this.lessons.awaitAssistanceScreen(command.lessonId, sessionId, user)
         }
       }
       const snapshot = await this.lessons.command(user, { ...command, payload: command.payload || {} }, context)
@@ -250,6 +263,48 @@ export class Gateway implements OnGatewayConnection, OnGatewayDisconnect, OnModu
       if (!current() || received <= order.delivered) return
       order.delivered = received
       target.volatile.emit(SOCKET_EVENTS.AssistancePointer, { ...body, authorId: user.id })
+    } catch (error) { socket.emit(SOCKET_EVENTS.RoomError, socketError(error)) }
+  }
+  @SubscribeMessage(SOCKET_EVENTS.AssistanceInput)
+  assistanceInput(@ConnectedSocket() socket: Socket, @MessageBody() input: any) {
+    // Validation awaits session lookups; chaining keeps down → move → up in the order the teacher sent them.
+    const next = (this.inputQueues.get(socket.id) ?? Promise.resolve()).then(() => this.relayInput(socket, input))
+    this.inputQueues.set(socket.id, next)
+    void next.finally(() => { if (this.inputQueues.get(socket.id) === next) this.inputQueues.delete(socket.id) })
+    return next
+  }
+  private async relayInput(socket: Socket, input: any) {
+    try {
+      this.rate(socket)
+      const body: AssistanceInput = z.object({ lessonId: z.string().uuid(), sessionId: z.string().uuid(), shareId: z.string().uuid(),
+        geometryVersion: z.number().int().min(1).max(2147483647), action: z.enum(['down', 'move', 'up', 'cancel', 'back', 'home', 'recents']),
+        x: z.number().min(0).max(1).optional(), y: z.number().min(0).max(1).optional(), time: z.number().int().min(0).max(600000).optional() })
+        .refine(value => !['down', 'move', 'up'].includes(value.action) || (value.x !== undefined && value.y !== undefined), '좌표가 필요합니다.').parse(input)
+      const user = await this.assistanceUser(socket)
+      this.features.assertEvent(SOCKET_EVENTS.AssistanceInput, body, socket.handshake.headers, socket.handshake.auth)
+      const lesson = await this.lessons.access(body.lessonId, user, true, true)
+      const session = this.lessons.requireAssistance(body.lessonId, body.sessionId)
+      this.assertLessonSocket(socket, body.lessonId, user.id)
+      if (session.teacherId !== user.id || session.teacherSocketId !== socket.id) throw new ApiError('FORBIDDEN', '이 요청의 선생님만 학생 기기를 조작할 수 있어요.', 403)
+      const current = () => this.lessons.currentAssistance(body.lessonId) === session && session.status === 'active' && session.control === 'active'
+        && session.shareId === body.shareId && session.geometry?.version === body.geometryVersion && this.assistanceConnected(session)
+      const share = readShare(lesson.share)
+      if (!current() || share?.id !== body.shareId || share.assistanceId !== session.id || share.ownerId !== session.studentId || share.type !== 'screen') return
+      const target = this.server?.sockets.sockets.get(session.studentSocketId)
+      if (!target) return
+      try {
+        const student = await this.auth.userFromCookie(target.handshake.headers.cookie)
+        await this.lessons.access(body.lessonId, student, true)
+        if (student.id !== session.studentId) throw new ApiError('FORBIDDEN', '학생 연결이 변경되었어요.', 403)
+        if (!this.controlRecipient(target)) throw new ApiError('ASSISTANCE_UNAVAILABLE', '학생 앱이 원격 조작을 지원하지 않아요.', 409)
+      } catch (error) {
+        target.emit(SOCKET_EVENTS.RoomError, socketError(error)); target.leave(`lesson:${body.lessonId}`)
+        await this.lessons.disconnectAssistance(target.id)
+        if (error instanceof ApiError && error.getStatus() === 401) target.disconnect(true)
+        throw error
+      }
+      if (!current()) return
+      target.emit(SOCKET_EVENTS.AssistanceInput, { ...body, authorId: user.id })
     } catch (error) { socket.emit(SOCKET_EVENTS.RoomError, socketError(error)) }
   }
 }

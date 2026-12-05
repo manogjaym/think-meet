@@ -21,6 +21,17 @@ export async function requestSocket<T>(socket: Socket, event: string, payload: R
   })
 }
 
+/**
+ * meeting.remote-control input: kept in order (a lost `up` would leave the student's finger down) but never
+ * buffered across a reconnect; the student's device lifts the finger when input stops.
+ */
+export function emitOrdered(socket: Socket, event: string, payload: Record<string, unknown>): void {
+  if (!isKnownEvent(event, payload)) return
+  const feature = featureForEvent(event, payload)
+  if (feature && !isFeatureEnabled(feature)) return
+  if (socket.connected) socket.emit(event, payload)
+}
+
 export function emitVolatile(socket: Socket, event: string, payload: Record<string, unknown>): void {
   // Ephemeral pointer frames must never queue behind a capability lookup or a reconnect.
   if (!isKnownEvent(event, payload)) return

@@ -58,9 +58,10 @@ async function ownMaterial(ctx: CommandContext, materialId: string | undefined, 
   return material
 }
 
+const ASSISTANCE_CLEANUP = new Set(['assistance.stop', 'assistance.control.stop'])
 const assistance: CommandHandler = async ctx => {
   const phase = ctx.lesson.instructionPhase
-  if (ctx.command.type !== 'assistance.stop' && phase && phase !== 'mirroring') throw new ApiError('LESSON_MODE_REQUIRED', '미러링 모드에서 학생 화면 보기를 사용할 수 있어요.', 409)
+  if (!ASSISTANCE_CLEANUP.has(ctx.command.type) && phase && phase !== 'mirroring') throw new ApiError('LESSON_MODE_REQUIRED', '미러링 모드에서 학생 화면 보기를 사용할 수 있어요.', 409)
   await assistanceCommand(ctx)
 }
 
@@ -199,6 +200,9 @@ export const COMMAND_HANDLERS = {
   'assistance.start': assistance,
   'assistance.geometry': assistance,
   'assistance.stop': assistance,
+  'assistance.control.request': assistance,
+  'assistance.control.respond': assistance,
+  'assistance.control.stop': assistance,
 } satisfies Record<CommandType, CommandHandler>
 
 export function commandHandler(type: string): CommandHandler {

@@ -74,6 +74,10 @@ class MeetingRealtime internal constructor(
     val previews: SharedFlow<StrokePreview> = previewEvents.asSharedFlow()
     private val assistanceEvents = MutableSharedFlow<AssistancePointer>(extraBufferCapacity = 1, onBufferOverflow = BufferOverflow.DROP_OLDEST)
     val assistancePointers: SharedFlow<AssistancePointer> = assistanceEvents.asSharedFlow()
+    // A gesture needs every step in order, so remote-control input is buffered instead of keeping only the latest.
+    private val inputEvents = MutableSharedFlow<AssistanceInput>(extraBufferCapacity = 64, onBufferOverflow = BufferOverflow.DROP_OLDEST)
+    /** meeting.remote-control: the teacher's touches for this device; the server sends them only to the approved student. */
+    val assistanceInputs: SharedFlow<AssistanceInput> = inputEvents.asSharedFlow()
     private val mediaRequestEvents = MutableSharedFlow<ParticipantMediaRequest>(extraBufferCapacity = 4, onBufferOverflow = BufferOverflow.DROP_OLDEST)
     /** Teacher requests for this device's microphone/camera; the server sends them only to the target student. */
     val mediaRequests: SharedFlow<ParticipantMediaRequest> = mediaRequestEvents.asSharedFlow()
@@ -204,6 +208,10 @@ class MeetingRealtime internal constructor(
                 ContractProtocol.Events.Snapshot -> if (payload != null) accept(ThinkMeetJson.decodeFromString(payload.toString()))
                 ContractProtocol.Events.StrokePreview -> if (payload != null) previewEvents.tryEmit(ThinkMeetJson.decodeFromString(payload.toString()))
                 ContractProtocol.Events.AssistancePointer -> if (payload != null && api.supportsFeature(ContractProtocol.FeatureIds.MeetingRemoteAssistance)) assistanceEvents.tryEmit(ThinkMeetJson.decodeFromString(payload.toString()))
+                ContractProtocol.Events.AssistanceInput -> if (payload != null && api.supportsFeature(ContractProtocol.FeatureIds.MeetingRemoteControl)) {
+                    val input = ThinkMeetJson.decodeFromString<AssistanceInput>(payload.toString())
+                    if (input.lessonId == lessonId) inputEvents.tryEmit(input)
+                }
                 ContractProtocol.Events.ParticipantMedia -> if (payload != null && api.supportsFeature(ContractProtocol.FeatureIds.MeetingParticipantControls)) {
                     val request = ThinkMeetJson.decodeFromString<ParticipantMediaRequest>(payload.toString())
                     if (request.lessonId == lessonId) mediaRequestEvents.tryEmit(request)
@@ -258,6 +266,18 @@ class MeetingRealtime internal constructor(
         } catch (error: CancellationException) { throw error }
         catch (_: Exception) { /* Transient pulses are not retried. */ }
         finally { transportLock.unlock() }
+    }
+
+    /**
+     * meeting.remote-control: unlike pointer pulses, every step waits its turn so down → move → up stay in order.
+     * Nothing is queued across a reconnect; the student's device lifts the finger when input stops.
+     */
+    suspend fun assistanceInput(input: AssistanceInput) {
+        if (!connection.value || !api.supportsFeature(ContractProtocol.FeatureIds.MeetingRemoteControl)) return
+        api.requireEvent(ContractProtocol.Events.AssistanceInput)
+        try { sendPacket(SocketIoCodec.event(ContractProtocol.Events.AssistanceInput, ThinkMeetJson.encodeToJsonElement(input.copy(authorId = null)))) }
+        catch (error: CancellationException) { throw error }
+        catch (_: Exception) { /* Lost while reconnecting; the student's watchdog ends the gesture. */ }
     }
 
     private suspend fun request(event: String, payload: JsonElement): JsonElement {

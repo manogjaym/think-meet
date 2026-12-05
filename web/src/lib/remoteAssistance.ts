@@ -1,4 +1,4 @@
-import type { AssistanceGeometry, AssistancePointer, AssistanceSession, MeetingSnapshot, Point } from "../generated/contracts"
+import type { AssistanceGeometry, AssistanceInput, AssistancePointer, AssistanceSession, MeetingSnapshot, Point } from "../generated/contracts"
 
 export const REMOTE_POINTER_TTL_MS = 1500
 export const REMOTE_POINTER_INTERVAL_MS = 50
@@ -25,6 +25,23 @@ export function assistancePoint(clientX: number, clientY: number, rect: { left: 
   if (rect.width <= 0 || rect.height <= 0 || !Number.isFinite(clientX) || !Number.isFinite(clientY)) return null
   const x = (clientX - rect.left) / rect.width, y = (clientY - rect.top) / rect.height
   return x >= 0 && x <= 1 && y >= 0 && y <= 1 ? { x, y } : null
+}
+
+/** meeting.remote-control: moves at most ~30/s; a held finger repeats its position every 250ms. */
+export const REMOTE_CONTROL_INTERVAL_MS = 33
+export const REMOTE_CONTROL_HEARTBEAT_MS = 250
+export type RemoteControlAction = AssistanceInput["action"]
+
+/** Unlike the pointer, a drag past the frame stays on its edge: edge swipes are real gestures. */
+export function remoteControlPoint(clientX: number, clientY: number, rect: { left: number; top: number; width: number; height: number }): Point | null {
+  if (rect.width <= 0 || rect.height <= 0 || !Number.isFinite(clientX) || !Number.isFinite(clientY)) return null
+  return { x: Math.min(1, Math.max(0, (clientX - rect.left) / rect.width)), y: Math.min(1, Math.max(0, (clientY - rect.top) / rect.height)) }
+}
+
+/** The teacher's control state for an active session, or null when this session cannot be controlled. */
+export function remoteControlState(session: AssistanceSession | null | undefined): "off" | "pending" | "active" | null {
+  const control = session?.control
+  return control === "off" || control === "pending" || control === "active" ? control : null
 }
 
 export function matchesAssistancePointer(frame: AssistancePointer, snapshot: MeetingSnapshot | null, now = Date.now()): boolean {

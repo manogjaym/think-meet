@@ -227,3 +227,74 @@ test("iOS student session hides annotation tools and keeps only the pointer", as
   expect(await page.getByTestId("commands").textContent()).toBe('["assistance.request"]')
   if (process.env.ASSISTANCE_EVIDENCE_DIR) await page.screenshot({ path: path.join(process.env.ASSISTANCE_EVIDENCE_DIR, `web-${page.viewportSize()!.width}-teacher-ios-pointer-only.png`) })
 })
+
+for (const [name, size] of Object.entries({ phone: { width: 390, height: 844 }, tablet: { width: 1024, height: 1366 } })) test(`${name}: Android student control: request, wait for the student, then replay drags and system buttons in order`, async ({ page }) => {
+  await page.setViewportSize(size)
+  await page.route("**/api/v1/capabilities", route => route.fulfill({ json: { contractRevision: 19, features: { "classroom.core": true, "meeting.remote-assistance": true, "meeting.remote-annotation": true, "meeting.remote-control": true } } }))
+  await page.getByRole("button", { name: "지원 새로고침", exact: true }).click()
+  await page.getByRole("button", { name: "김학생 화면 보기 요청", exact: true }).click()
+  await page.getByRole("button", { name: "학생 승인", exact: true }).click()
+  await page.getByRole("button", { name: "Android 조작 학생 공유 시작", exact: true }).click()
+  await page.getByRole("button", { name: "참석자 전환", exact: true }).click()
+  await expect(page.locator(".annotation-overlay")).toHaveClass(/is-drawing/)
+  const inputs = async () => JSON.parse((await page.getByTestId("inputs").textContent())!) as Array<{ action: string; x?: number; y?: number; time?: number }>
+
+  await page.getByRole("button", { name: "학생 기기 조작 요청", exact: true }).click()
+  await expect(page.locator(".remote-control-bar")).toContainText("학생의 허용을 기다리고 있어요")
+  // Until the student allows it, the stage keeps the pointer and nothing is replayed.
+  await page.locator(".content-surface").click()
+  expect(await inputs()).toEqual([])
+  await page.getByRole("button", { name: "학생 조작 허용", exact: true }).click()
+  const tool = page.getByRole("button", { name: "조작", exact: true })
+  await expect(tool).toHaveAttribute("aria-pressed", "true")
+  await expect(page.locator(".remote-assist-hint")).toHaveText("학생 화면을 누르거나 끌어서 학생 기기를 조작해 주세요")
+  if (process.env.ASSISTANCE_EVIDENCE_DIR) {
+    const hidden = await page.addStyleTag({ content: ".fixture-controls { display:none !important; }" })
+    await page.screenshot({ animations: "disabled", path: path.join(process.env.ASSISTANCE_EVIDENCE_DIR, `web-${name}-teacher-remote-control.png`) })
+    await hidden.evaluate(element => element.remove())
+  }
+
+  const rect = (await page.locator(".content-surface").boundingBox())!
+  const frames = JSON.parse((await page.getByTestId("frames").textContent())!).length
+  await page.mouse.move(rect.x + rect.width * .2, rect.y + rect.height * .5)
+  await page.mouse.down()
+  await page.mouse.move(rect.x + rect.width * .6, rect.y + rect.height * .5, { steps: 6 })
+  await page.waitForTimeout(400)
+  // Dragging past the frame stays on its edge instead of being dropped.
+  await page.mouse.move(rect.x + rect.width + 40, rect.y + rect.height * .5, { steps: 2 })
+  await page.mouse.up()
+  const drag = await inputs()
+  expect(drag[0]).toMatchObject({ action: "down", time: 0 })
+  expect(drag.at(-1)).toMatchObject({ action: "up", x: 1 })
+  expect(drag.slice(1, -1).every(entry => entry.action === "move")).toBe(true)
+  expect(drag.length).toBeGreaterThan(3)
+  const times = drag.map(entry => entry.time!)
+  expect(times).toEqual([...times].sort((a, b) => a - b))
+  // The stationary 400ms hold sent at least one heartbeat at the same position.
+  expect(drag.filter((entry, index) => index > 0 && entry.action === "move" && entry.x === drag[index - 1].x).length).toBeGreaterThan(0)
+  expect(JSON.parse((await page.getByTestId("frames").textContent())!).length).toBe(frames)
+  expect(await page.getByTestId("commands").textContent()).toBe('["assistance.request","assistance.control.request"]')
+
+  for (const [label, action] of [["뒤로", "back"], ["홈", "home"], ["최근 앱", "recents"]]) await page.getByRole("button", { name: label, exact: true }).click()
+  expect((await inputs()).slice(-3).map(entry => entry.action)).toEqual(["back", "home", "recents"])
+
+  // Choosing the pointer pauses control without ending it; the pen still draws.
+  await page.getByRole("button", { name: "포인터", exact: true }).click()
+  const before = (await inputs()).length
+  await page.locator(".content-surface").click()
+  expect((await inputs()).length).toBe(before)
+  await page.getByRole("button", { name: "조작 끝내기", exact: true }).click()
+  await expect(page.getByRole("button", { name: "학생 기기 조작 요청", exact: true })).toBeVisible()
+  expect(JSON.parse((await page.getByTestId("commands").textContent())!).at(-1)).toBe("assistance.control.stop")
+})
+
+test("sessions without remote control (iOS or older apps) show no control bar", async ({ page }) => {
+  await page.route("**/api/v1/capabilities", route => route.fulfill({ json: { contractRevision: 19, features: { "classroom.core": true, "meeting.remote-assistance": true, "meeting.remote-annotation": true, "meeting.remote-control": true } } }))
+  await page.getByRole("button", { name: "지원 새로고침", exact: true }).click()
+  await page.getByRole("button", { name: "김학생 화면 보기 요청", exact: true }).click()
+  await page.getByRole("button", { name: "학생 승인", exact: true }).click()
+  await page.getByRole("button", { name: "Android 학생 공유 시작", exact: true }).click()
+  await page.getByRole("button", { name: "참석자 전환", exact: true }).click()
+  await expect(page.getByRole("button", { name: "포인터", exact: true })).toBeVisible()
+  await expect(page.locator(".remote-control-bar")).toHaveCount(0)
+})

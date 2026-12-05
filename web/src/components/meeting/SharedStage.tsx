@@ -12,7 +12,7 @@ import { useParticipantControlState } from "./ParticipantControls"
 import designLayout from "../../generated/design-layout.json"
 import { designContent } from "../../generated/design-content"
 import { useFeature } from "../../lib/useFeature"
-import { activeAssistance, assistancePoint, geometryMatchesVideo, matchesAssistancePointer, REMOTE_POINTER_TTL_MS, type RemotePointer } from "../../lib/remoteAssistance"
+import { activeAssistance, assistancePoint, geometryMatchesVideo, matchesAssistancePointer, remoteControlPoint, remoteControlState, REMOTE_CONTROL_HEARTBEAT_MS, REMOTE_CONTROL_INTERVAL_MS, REMOTE_POINTER_TTL_MS, type RemoteControlAction, type RemotePointer } from "../../lib/remoteAssistance"
 import { useParticipantTrack, useRoomParticipants } from "../../lib/livekitMedia"
 
 import { captureSharedFrame } from "./captureSharedFrame"
@@ -24,10 +24,10 @@ export type SharedFrame = { capture: () => Promise<Blob> }
 
 const colors = ["#1f2937", "#ef6461", "#f2b84b", "#4f9d76", "#4386d8", "#8b6bc1"]
 const pathFor = (points: Point[]) => points.map((point, index) => `${index ? "L" : "M"}${point.x * 1000},${point.y * 1000}`).join(" ")
-type Props = { user: User; snapshot: MeetingSnapshot; room: Room | null; command: Command; previews: Record<string, PreviewStroke>; sendPreview: (stroke: PreviewStroke) => void; remotePointer?: RemotePointer | null; sendAssistancePointer?: (x: number, y: number) => void; assistanceConnected?: boolean; onAssistanceReady?: (ready: boolean) => void; serverOffset: number; outputDevice: string; onError: (message: string) => void; frameRef?: Ref<SharedFrame>; onFrameReady?: (ready: boolean) => void; textbookLayout?: boolean; dockedParticipants?: boolean; captureControl?: ReactNode }
-export function SharedStage({ user, snapshot, room, command, previews, sendPreview, remotePointer, sendAssistancePointer, assistanceConnected = false, onAssistanceReady, serverOffset, outputDevice, onError, frameRef, onFrameReady, textbookLayout = false, dockedParticipants = false, captureControl }: Props) {
+type Props = { user: User; snapshot: MeetingSnapshot; room: Room | null; command: Command; previews: Record<string, PreviewStroke>; sendPreview: (stroke: PreviewStroke) => void; remotePointer?: RemotePointer | null; sendAssistancePointer?: (x: number, y: number) => void; sendAssistanceInput?: (action: RemoteControlAction, point?: Point, time?: number) => void; assistanceConnected?: boolean; onAssistanceReady?: (ready: boolean) => void; serverOffset: number; outputDevice: string; onError: (message: string) => void; frameRef?: Ref<SharedFrame>; onFrameReady?: (ready: boolean) => void; textbookLayout?: boolean; dockedParticipants?: boolean; captureControl?: ReactNode }
+export function SharedStage({ user, snapshot, room, command, previews, sendPreview, remotePointer, sendAssistancePointer, sendAssistanceInput, assistanceConnected = false, onAssistanceReady, serverOffset, outputDevice, onError, frameRef, onFrameReady, textbookLayout = false, dockedParticipants = false, captureControl }: Props) {
   const share = snapshot.share!
-  const [tool, setTool] = useState<"pointer" | "pen" | "highlighter" | "eraser">("pen")
+  const [tool, setTool] = useState<"pointer" | "control" | "pen" | "highlighter" | "eraser">("pen")
   const [annotating, setAnnotating] = useState(false)
   const [color, setColor] = useState(colors[1])
   // Phones fold the palette into one current-colour button; the list opens above it.
@@ -71,6 +71,17 @@ export function SharedStage({ user, snapshot, room, command, previews, sendPrevi
   const pointingTimer = useRef<ReturnType<typeof setInterval> | undefined>(undefined)
   const pointerSender = useRef(sendAssistancePointer)
   pointerSender.current = sendAssistancePointer
+  // meeting.remote-control: the teacher's gesture in progress (0~1 point, start time and last send).
+  const controlling = useRef<{ pointerId: number; point: Point; sent: Point; startedAt: number; sentAt: number } | null>(null)
+  const controlTimer = useRef<ReturnType<typeof setInterval> | undefined>(undefined)
+  const inputSender = useRef(sendAssistanceInput)
+  inputSender.current = sendAssistanceInput
+  const finishControl = useCallback((action: "up" | "cancel") => {
+    const current = controlling.current
+    clearInterval(controlTimer.current); controlTimer.current = undefined
+    controlling.current = null
+    if (current) inputSender.current?.(action, action === "up" ? current.point : undefined, action === "up" ? Date.now() - current.startedAt : undefined)
+  }, [])
   const stopPointing = useCallback(() => {
     clearInterval(pointingTimer.current)
     pointingTimer.current = undefined
@@ -93,9 +104,12 @@ export function SharedStage({ user, snapshot, room, command, previews, sendPrevi
   const canPoint = Boolean(assistanceEnabled && canControl && assistanceConnected && sendAssistancePointer && assistance && settledGeometryKey === geometryKey && geometryMatchesVideo(assistance.geometry, screenDimensions.w, screenDimensions.h))
   // The server marks sessions whose student app draws strokes over its own screen (Android only, never iOS).
   const remoteDraw = Boolean(remoteAnnotationEnabled && canControl && assistance?.annotation)
+  const controlEnabled = useFeature(FEATURE_IDS.MeetingRemoteControl)
+  const control = canControl && controlEnabled ? remoteControlState(assistance) : null
+  const controlTool = tool === "control" && control === "active"
   // Mirroring without annotation, or with the pointer tool, keeps the press-and-drag pointer.
-  const remotePointing = remoteActive && (!remoteDraw || tool === "pointer")
-  const drawOn = remoteActive ? remoteDraw && tool !== "pointer" && canPoint : annotationOn
+  const remotePointing = remoteActive && !controlTool && (!remoteDraw || tool === "pointer" || tool === "control")
+  const drawOn = remoteActive ? remoteDraw && tool !== "pointer" && tool !== "control" && canPoint : annotationOn
   useEffect(() => {
     stopPointing()
     window.addEventListener("blur", stopPointing)
@@ -136,6 +150,12 @@ export function SharedStage({ user, snapshot, room, command, previews, sendPrevi
     setTool(current => remoteActive ? "pointer" : current === "pointer" ? "pen" : current)
     if (remoteActive) setAnnotating(false)
   }, [remoteActive])
+  // Allowing control selects the control tool; when control ends the teacher falls back to the pointer.
+  useEffect(() => {
+    if (control === "active") setTool("control")
+    else { finishControl("cancel"); setTool(current => current === "control" ? "pointer" : current) }
+  }, [control, finishControl])
+  useEffect(() => () => finishControl("cancel"), [finishControl])
   useEffect(() => {
     setSettledGeometryKey("")
     if (!assistance) return
@@ -221,6 +241,25 @@ export function SharedStage({ user, snapshot, room, command, previews, sendPrevi
     void command("stroke.erase", { ids }).catch(e => onError(friendlyError(e))).finally(() => ids.forEach(id => erasePending.current.delete(id)))
   }
   const begin = (event: ReactPointerEvent<SVGSVGElement>) => {
+    if (controlTool) {
+      if (!canPoint || event.button !== 0 || controlling.current) return
+      event.preventDefault()
+      const point = remoteControlPoint(event.clientX, event.clientY, event.currentTarget.getBoundingClientRect())
+      if (!point) return
+      event.currentTarget.setPointerCapture(event.pointerId)
+      const now = Date.now()
+      controlling.current = { pointerId: event.pointerId, point, sent: point, startedAt: now, sentAt: now }
+      inputSender.current?.("down", point, 0)
+      // Sends the latest position a move was throttled away from, and keeps a held, stationary finger alive
+      // (the device lifts it after 1s of silence).
+      controlTimer.current = setInterval(() => {
+        const current = controlling.current
+        if (!current || Date.now() - current.sentAt < (current.point !== current.sent ? REMOTE_CONTROL_INTERVAL_MS : REMOTE_CONTROL_HEARTBEAT_MS)) return
+        current.sentAt = Date.now(); current.sent = current.point
+        inputSender.current?.("move", current.point, current.sentAt - current.startedAt)
+      }, REMOTE_CONTROL_INTERVAL_MS)
+      return
+    }
     if (remotePointing) {
       if (!canPoint || event.button !== 0 || pointing.current) return
       event.preventDefault()
@@ -240,11 +279,23 @@ export function SharedStage({ user, snapshot, room, command, previews, sendPrevi
     event.preventDefault(); event.currentTarget.setPointerCapture(event.pointerId)
     const point = pointAt(event)
     if (tool === "eraser") { eraseAt(point); return }
-    if (tool === "pointer") return
+    if (tool === "pointer" || tool === "control") return
     drawing.current = { shareId: share.id, page: share.page, tool, color, points: [point] }
     setDraft({ ...drawing.current })
   }
   const move = (event: ReactPointerEvent<SVGSVGElement>) => {
+    const steering = controlling.current
+    if (steering) {
+      if (steering.pointerId !== event.pointerId) return
+      if (!canPoint || !(event.buttons & 1)) { finishControl("cancel"); return }
+      event.preventDefault()
+      steering.point = remoteControlPoint(event.clientX, event.clientY, event.currentTarget.getBoundingClientRect()) ?? steering.point
+      const now = Date.now()
+      if (now - steering.sentAt < REMOTE_CONTROL_INTERVAL_MS) return
+      steering.sentAt = now; steering.sent = steering.point
+      inputSender.current?.("move", steering.point, now - steering.startedAt)
+      return
+    }
     if (remotePointing) {
       const current = pointing.current
       if (!current || current.pointerId !== event.pointerId) return
@@ -265,6 +316,13 @@ export function SharedStage({ user, snapshot, room, command, previews, sendPrevi
     if (Date.now() - previewAt.current > 80) { sendPreview({ ...current, points: current.points.slice(-256) }); previewAt.current = Date.now() }
   }
   const end = (event: ReactPointerEvent<SVGSVGElement>) => {
+    const steering = controlling.current
+    if (steering?.pointerId === event.pointerId) {
+      // Only a real release lifts the finger where it is; a cancelled browser gesture is cancelled on the device too.
+      if (event.type === "pointerup") steering.point = remoteControlPoint(event.clientX, event.clientY, event.currentTarget.getBoundingClientRect()) ?? steering.point
+      finishControl(event.type === "pointerup" ? "up" : "cancel")
+      return
+    }
     if (pointing.current?.pointerId === event.pointerId) stopPointing()
     const current = drawing.current
     drawing.current = null
@@ -278,10 +336,19 @@ export function SharedStage({ user, snapshot, room, command, previews, sendPrevi
   const tools = remoteActive ? (["pointer", "pen", "highlighter", "eraser"] as const) : (["pen", "highlighter", "eraser"] as const)
   const annotationControls = (remoteActive ? remoteDraw : canAnnotate) && (annotationOn || remoteActive ? <div className={`annotation-bar ${remoteActive ? "is-remote" : ""}`}><div className="annotation-tools">{tools.map(item => <button key={item} className={`annotation-tool ${tool === item ? "active" : ""}`} onClick={() => setTool(item)} aria-label={toolLabel[item]} aria-pressed={tool === item} title={toolLabel[item]}><Icon name={item} size={20} /><span>{toolLabel[item]}</span></button>)}</div><div ref={colorsRef} className={`annotation-colors ${colorsOpen ? "open" : ""}`} aria-label="판서 색상"><button className="color-toggle" aria-label="판서 색상 선택" aria-expanded={colorsOpen} onClick={() => setColorsOpen(open => !open)}><i style={{ backgroundColor: color }} /></button><div className="color-grid">{colors.map(item => <button key={item} className={color === item ? "selected" : ""} style={{ backgroundColor: item }} onClick={() => { setColor(item); setColorsOpen(false) }} aria-label={`색상 ${item}`}>{color === item && <Icon name="check" size={12} />}</button>)}</div></div><div className="annotation-history"><button aria-label="실행 취소" title="실행 취소" disabled={controlPending} onClick={() => void execute("annotation.undo")}><Icon name="undo" size={20} /><span>실행 취소</span></button><button aria-label="다시 실행" title="다시 실행" disabled={controlPending} onClick={() => void execute("annotation.redo")}><Icon name="redo" size={20} /><span>다시 실행</span></button></div><button className="annotation-clear" disabled={!strokes.some(stroke => canControl || stroke.authorId === user.id)} onClick={() => setClearConfirm(true)} aria-label={canControl ? "전체 지우기" : "내 판서 지우기"} title={canControl ? "전체 지우기" : "내 판서 지우기"}><Icon name="trash" size={18} /><span>{canControl ? "전체 지우기" : "내 판서 지우기"}</span></button>{!alwaysAnnotate && !remoteActive && <button className="annotation-exit" onClick={() => setAnnotating(false)}><Icon name="close" size={18} />판서 종료</button>}</div> : <button className="annotate-entry" onClick={() => setAnnotating(true)}><Icon name="pen" />판서 시작</button>)
 
+  const controlBar = control && assistance && <div className="remote-control-bar" aria-label={designContent.remoteControlTool}>{control === "off"
+    ? <button disabled={controlPending || !canPoint} onClick={() => void execute("assistance.control.request", { sessionId: assistance.id })}><Icon name="touch" size={17} />{designContent.remoteControlRequest}</button>
+    : control === "pending"
+      ? <><span role="status">{designContent.remoteControlWaiting}</span><button disabled={controlPending} onClick={() => void execute("assistance.control.stop", { sessionId: assistance.id })}>{designContent.remoteControlCancel}</button></>
+      : <>
+        <button className={`is-icon ${tool === "control" ? "active" : ""}`} aria-pressed={tool === "control"} aria-label={designContent.remoteControlTool} title={designContent.remoteControlTool} disabled={!canPoint} onClick={() => setTool("control")}><Icon name="touch" size={20} /></button>
+        {(["back", "home", "recents"] as const).map(action => <button key={action} className="is-icon" disabled={!canPoint} aria-label={{ back: designContent.remoteControlBack, home: designContent.remoteControlHome, recents: designContent.remoteControlRecents }[action]} title={{ back: designContent.remoteControlBack, home: designContent.remoteControlHome, recents: designContent.remoteControlRecents }[action]} onClick={() => inputSender.current?.(action)}><Icon name={action} size={20} /></button>)}
+        <button disabled={controlPending} onClick={() => void execute("assistance.control.stop", { sessionId: assistance.id })}><Icon name="close" size={17} />{designContent.remoteControlEnd}</button>
+      </>}</div>
   const mediaControls = <div className="media-controls"><button aria-label="영상 재생" className={share.playing ? "active" : ""} disabled={!canControl || controlPending} onClick={() => void execute("media.update", { playing: true, position: videoRef.current?.currentTime || 0 })}><Icon name="play" size={17} />재생</button><button aria-label="영상 정지" className={!share.playing ? "active" : ""} disabled={!canControl || controlPending} onClick={() => void execute("media.update", { playing: false, position: videoRef.current?.currentTime || 0 })}><Icon name="pause" size={17} />정지</button><input aria-label="영상 재생 위치" type="range" min={0} max={Number.isFinite(duration) ? duration : 0} step={.1} value={Math.min(position, Number.isFinite(duration) ? duration : 0)} disabled={!canControl || controlPending} onChange={event => void execute("media.update", { playing: share.playing, position: Number(event.target.value) })} /><span>{formatDuration(position)} / {formatDuration(duration)}</span></div>
   return <div className={`shared-stage ${textbookLayout ? "textbook-stage" : ""} ${dockedParticipants ? "textbook-stage-docked" : ""}`}>
     <div ref={contentRef} className="shared-content live-shared-content">
-      {remoteActive && canControl && <p className="remote-assist-hint" role="status">{!canPoint ? designContent.remoteAssistGeometryWaiting : remoteDraw ? designContent.remoteAssistActiveAnnotate : remoteAnnotationEnabled && assistance?.annotation === false ? designContent.remoteAssistAnnotationUnavailable : designContent.remoteAssistActive}</p>}
+      {remoteActive && canControl && <p className="remote-assist-hint" role="status">{!canPoint ? designContent.remoteAssistGeometryWaiting : controlTool ? designContent.remoteControlActive : remoteDraw ? designContent.remoteAssistActiveAnnotate : remoteAnnotationEnabled && assistance?.annotation === false ? designContent.remoteAssistAnnotationUnavailable : designContent.remoteAssistActive}</p>}
       {loading && <p className="live-stage-message">문서를 불러오는 중이에요.</p>}
       {share.type === "screen" && !screenTrack && <p className="live-stage-message">공유 화면 연결을 기다리고 있어요.</p>}
       <div ref={surfaceRef} className="content-surface" style={{ width, height, maxWidth: "none", display: loading || share.type === "screen" && !screenTrack ? "none" : undefined }}>
@@ -298,7 +365,7 @@ export function SharedStage({ user, snapshot, room, command, previews, sendPrevi
 
     {!dockedParticipants && <SharedParticipants snapshot={snapshot} user={user} room={room} textbook={textbookLayout} />}
     {/* Page or playback controls on the left and annotation tools on the right, always under the shared content. */}
-    <div className="stage-footer">{share.type === "document" && documentControls}{share.type === "media" && mediaControls}{annotationControls}</div>
+    <div className="stage-footer">{share.type === "document" && documentControls}{share.type === "media" && mediaControls}{controlBar}{annotationControls}</div>
 
     <AnimatedPresence show={clearConfirm}><Confirm title={canControl ? "판서를 모두 지울까요?" : "내 판서를 지울까요?"} copy="현재 페이지의 판서를 삭제합니다. 이 작업은 되돌릴 수 없습니다." cancel={() => setClearConfirm(false)} confirm={() => { setClearConfirm(false); void execute("annotation.clear") }} confirmText="지우기" /></AnimatedPresence>
   </div>

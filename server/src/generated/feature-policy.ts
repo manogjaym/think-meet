@@ -180,6 +180,17 @@ export const FEATURE_DEFINITIONS = [
     ]
   },
   {
+    "id": "meeting.remote-control",
+    "stage": "in-progress",
+    "requiresRevision": 19,
+    "defaultEnabled": true,
+    "platforms": [
+      "web",
+      "android",
+      "ios"
+    ]
+  },
+  {
     "id": "meeting.observer",
     "stage": "in-progress",
     "requiresRevision": 20,
@@ -209,6 +220,7 @@ export const FEATURE_IDS = {
   "ClassroomRepeatSchedule": "classroom.repeat-schedule",
   "ClassroomSubjectSwitch": "classroom.subject-switch",
   "MeetingPrivateLesson": "meeting.private-lesson",
+  "MeetingRemoteControl": "meeting.remote-control",
   "MeetingObserver": "meeting.observer"
 } as const satisfies Record<string, FeatureId>;
 export const HTTP_OPERATIONS: readonly { id: string; method: string; path: string; feature?: string; cleanup?: boolean }[] = [
@@ -477,8 +489,8 @@ export const HTTP_OPERATIONS: readonly { id: string; method: string; path: strin
     "feature": "meeting.observer"
   }
 ];
-const COMMAND_FEATURES: Record<string, string | undefined> = {"lesson.start":"classroom.lesson-modes","lesson.mode.set":"classroom.lesson-modes","lesson.private.set":"meeting.private-lesson","chat.send":"classroom.core","hand.set":"classroom.core","share.start":"classroom.core","share.stop":undefined,"media.update":"classroom.core","document.page":"classroom.core","document.open":"classroom.textbook-picker","stroke.add":"classroom.core","stroke.erase":"classroom.core","annotation.undo":"classroom.core","annotation.redo":"classroom.core","annotation.clear":"classroom.core","assistance.request":"meeting.remote-assistance","assistance.respond":"meeting.remote-assistance","assistance.start":"meeting.remote-assistance","assistance.geometry":"meeting.remote-assistance","assistance.stop":undefined,"participant.control":"meeting.participant-controls"};
-const EVENT_FEATURES: Record<string, string | undefined> = {"subscribe":"classroom.core","command":undefined,"stroke.preview":"classroom.core","snapshot":undefined,"lessons:changed":undefined,"room:error":undefined,"session:replaced":undefined,"assistance.pointer":"meeting.remote-assistance","participant.media":"meeting.participant-controls"};
+const COMMAND_FEATURES: Record<string, string | undefined> = {"lesson.start":"classroom.lesson-modes","lesson.mode.set":"classroom.lesson-modes","lesson.private.set":"meeting.private-lesson","chat.send":"classroom.core","hand.set":"classroom.core","share.start":"classroom.core","share.stop":undefined,"media.update":"classroom.core","document.page":"classroom.core","document.open":"classroom.textbook-picker","stroke.add":"classroom.core","stroke.erase":"classroom.core","annotation.undo":"classroom.core","annotation.redo":"classroom.core","annotation.clear":"classroom.core","assistance.request":"meeting.remote-assistance","assistance.respond":"meeting.remote-assistance","assistance.start":"meeting.remote-assistance","assistance.geometry":"meeting.remote-assistance","assistance.stop":undefined,"assistance.control.request":"meeting.remote-control","assistance.control.respond":"meeting.remote-control","assistance.control.stop":undefined,"participant.control":"meeting.participant-controls"};
+const EVENT_FEATURES: Record<string, string | undefined> = {"subscribe":"classroom.core","command":undefined,"stroke.preview":"classroom.core","snapshot":undefined,"lessons:changed":undefined,"room:error":undefined,"session:replaced":undefined,"assistance.pointer":"meeting.remote-assistance","assistance.input":"meeting.remote-control","participant.media":"meeting.participant-controls"};
 
 function matchingOperation(method: string, input: string) {
   const route = input.split("?")[0].replace(/\/$/, "");

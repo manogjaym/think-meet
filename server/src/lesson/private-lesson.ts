@@ -17,7 +17,7 @@ export function privateExcluded(lesson: PrivateState, userId: string) {
   return Boolean(lesson.privateStudentId) && userId !== lesson.teacherId && userId !== lesson.privateStudentId
 }
 
-const WAITING_COMMANDS = new Set(['hand.set', 'share.stop', 'assistance.stop'])
+const WAITING_COMMANDS = new Set(['hand.set', 'share.stop', 'assistance.stop', 'assistance.control.stop'])
 const waitingMessage = '선생님이 다른 학생과 수업하고 있어요. 잠시만 기다려 주세요.'
 
 /** Waiting students may raise a hand and run cleanup; other commands wait for the shared lesson. */

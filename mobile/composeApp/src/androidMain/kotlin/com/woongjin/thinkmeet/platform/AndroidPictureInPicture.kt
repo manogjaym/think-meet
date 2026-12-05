@@ -109,6 +109,9 @@ internal class AndroidPictureInPictureController(
         raiseActionBar()
     }
 
+    /** The text action bar's area on screen, so the teacher's remote touches cannot press it (meeting.remote-control). */
+    internal fun actionBarBounds(): android.graphics.Rect? = actionBar?.screenBounds()
+
     /** Re-adds the bar so it stays above a touchable annotation overlay added after it. */
     internal fun raiseActionBar() {
         if (actionBar == null) return

@@ -375,6 +375,8 @@ data class AssistanceSession(
     val geometry: AssistanceGeometry? = null,
     @EncodeDefault(EncodeDefault.Mode.NEVER)
     val annotation: Boolean? = null,
+    @EncodeDefault(EncodeDefault.Mode.NEVER)
+    val control: String? = null,
 )
 
 @Serializable
@@ -385,6 +387,23 @@ data class AssistancePointer(
     val geometryVersion: Int,
     val x: Double,
     val y: Double,
+    @EncodeDefault(EncodeDefault.Mode.NEVER)
+    val authorId: String? = null,
+)
+
+@Serializable
+data class AssistanceInput(
+    val lessonId: String,
+    val sessionId: String,
+    val shareId: String,
+    val geometryVersion: Int,
+    val action: String,
+    @EncodeDefault(EncodeDefault.Mode.NEVER)
+    val x: Double? = null,
+    @EncodeDefault(EncodeDefault.Mode.NEVER)
+    val y: Double? = null,
+    @EncodeDefault(EncodeDefault.Mode.NEVER)
+    val time: Int? = null,
     @EncodeDefault(EncodeDefault.Mode.NEVER)
     val authorId: String? = null,
 )
@@ -415,6 +434,17 @@ data class AssistanceGeometryPayload(
 @Serializable
 data class AssistanceStopPayload(
     val sessionId: String,
+)
+
+@Serializable
+data class AssistanceControlPayload(
+    val sessionId: String,
+)
+
+@Serializable
+data class AssistanceControlRespondPayload(
+    val sessionId: String,
+    val approved: Boolean,
 )
 
 @Serializable

@@ -164,6 +164,14 @@
 .stage-footer .annotation-bar button span { display: none; }
 .stage-footer .annotation-bar .color-grid button { min-width: 0; padding: 0; }
 .stage-footer .annotate-entry, .stage-footer .annotation-bar { margin-inline-start: auto; }
+/* meeting.remote-control: request, waiting or control tool with system buttons; sits before the annotation tools (app: RemoteControlBar). */
+.stage-footer .remote-control-bar { display: flex; align-items: center; gap: var(--space-1); padding: var(--space-1); margin-inline-start: auto; background: var(--tile-bg); border-radius: 9px; }
+.remote-control-bar button { min-height: var(--tm-spacing-s44); display: flex; align-items: center; justify-content: center; gap: 5px; padding: 0 var(--space-2); border: 0; border-radius: 6px; background: var(--meeting-control); color: var(--meeting-text); font-size: var(--type-caption); line-height: 1.5; font-weight: var(--weight-medium); }
+.remote-control-bar button.is-icon { min-width: var(--tm-spacing-s44); }
+.remote-control-bar button.active { background: var(--accent-subdued); color: var(--accent-ink); }
+.remote-control-bar button:disabled { opacity: .4; }
+.remote-control-bar button:focus-visible { outline-color: var(--accent-on-dark); }
+.remote-control-bar span { padding: 0 var(--space-2); color: var(--meeting-muted); font-size: var(--type-caption); }
 .textbook-stage .share-save { white-space: nowrap; }
 /* Wide textbook screens keep 화면 저장 with the page controls; phones move it to the share bar so the page controls fit one row. */
 .share-status-bar.is-textbook .share-save { display: none; }
@@ -180,6 +188,8 @@
   .annotation-colors .color-grid button { width: var(--tm-spacing-s32); min-height: var(--tm-spacing-s32); }
   /* Mirroring adds the pointer tool; 40px targets keep its eight buttons on one phone line (app: Space.S40). */
   .stage-footer .annotation-bar.is-remote button { min-width: var(--tm-spacing-s40); }
+  .remote-control-bar button { min-height: var(--tm-spacing-s36); }
+  .remote-control-bar button.is-icon { min-width: var(--tm-spacing-s40); }
   /* The participant strip takes only its content height (tiles, plus the pager when needed) so the shared content gets the rest. */
   .meeting .shared-stage { grid-template-columns: 1fr; grid-template-rows: minmax(0, 1fr) auto auto; }
   .meeting .shared-stage.textbook-stage { grid-template-rows: minmax(0, 1fr) auto auto; }

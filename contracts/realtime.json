@@ -39,6 +39,11 @@
       "schema": "AssistancePointer",
       "feature": "meeting.remote-assistance"
     },
+    "assistance.input": {
+      "direction": "bidirectional",
+      "schema": "AssistanceInput",
+      "feature": "meeting.remote-control"
+    },
     "participant.media": {
       "direction": "server",
       "schema": "ParticipantMediaRequest",
@@ -126,6 +131,19 @@
     "assistance.stop": {
       "payload": "AssistanceStopPayload",
       "feature": "meeting.remote-assistance",
+      "cleanup": true
+    },
+    "assistance.control.request": {
+      "payload": "AssistanceControlPayload",
+      "feature": "meeting.remote-control"
+    },
+    "assistance.control.respond": {
+      "payload": "AssistanceControlRespondPayload",
+      "feature": "meeting.remote-control"
+    },
+    "assistance.control.stop": {
+      "payload": "AssistanceControlPayload",
+      "feature": "meeting.remote-control",
       "cleanup": true
     },
     "participant.control": {

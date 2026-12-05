@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- meeting.remote-control: shown in the OS accessibility settings (design/system.json copy remoteControlSetup names this label). -->
+    <string name="remote_control_service_label">씽크빅 클래스 원격 조작</string>
+    <string name="remote_control_service_summary">미러링 수업 중 허용한 경우에만 선생님이 화면을 조작해요.</string>
+    <string name="remote_control_service_description">미러링 수업에서 선생님이 학생 기기의 화면을 대신 누르고 끌 수 있게 합니다. 수업 중 선생님이 요청하고 학생이 허용 버튼을 누른 경우에만 동작하며, 학생이 \'조작 멈추기\'를 누르거나 수업 화면 공유가 끝나면 즉시 멈춥니다. 설정·앱 설치·결제 화면과 알림창은 조작할 수 없습니다. 화면 내용은 수집하지 않고, 선생님이 누른 위치의 앱 이름만 확인해 조작이 막힌 화면인지 판단합니다.</string>
+</resources>

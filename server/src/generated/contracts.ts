@@ -11,6 +11,7 @@ export const SOCKET_EVENTS = {
   "RoomError": "room:error",
   "SessionReplaced": "session:replaced",
   "AssistancePointer": "assistance.pointer",
+  "AssistanceInput": "assistance.input",
   "ParticipantMedia": "participant.media"
 } as const;
 export const REALTIME_EVENTS = SOCKET_EVENTS;
@@ -58,13 +59,16 @@ export type StrokeErasePayload = { ids: Array<string> };
 export type ParticipantControlPayload = { userId: string; microphone?: boolean; camera?: boolean; annotation?: boolean };
 export type ParticipantMediaRequest = { lessonId: string; userId: string; requestedBy: string; microphone?: boolean; camera?: boolean };
 export type AssistanceGeometry = { width: number; height: number; rotation: 0 | 90 | 180 | 270; version: number };
-export type AssistanceSession = { id: string; teacherId: string; studentId: string; status: "pending" | "approved" | "active"; expiresAt: (string) | null; shareId?: string; geometry?: AssistanceGeometry; annotation?: boolean };
+export type AssistanceSession = { id: string; teacherId: string; studentId: string; status: "pending" | "approved" | "active"; expiresAt: (string) | null; shareId?: string; geometry?: AssistanceGeometry; annotation?: boolean; control?: "unavailable" | "off" | "pending" | "active" };
 export type AssistancePointer = { lessonId: string; sessionId: string; shareId: string; geometryVersion: number; x: number; y: number; authorId?: string };
+export type AssistanceInput = { lessonId: string; sessionId: string; shareId: string; geometryVersion: number; action: "down" | "move" | "up" | "cancel" | "back" | "home" | "recents"; x?: number; y?: number; time?: number; authorId?: string };
 export type AssistanceRequestPayload = { studentId: string };
 export type AssistanceRespondPayload = { sessionId: string; approved: boolean };
 export type AssistanceStartPayload = { sessionId: string; geometry: AssistanceGeometry };
 export type AssistanceGeometryPayload = { sessionId: string; geometry: AssistanceGeometry };
 export type AssistanceStopPayload = { sessionId: string };
+export type AssistanceControlPayload = { sessionId: string };
+export type AssistanceControlRespondPayload = { sessionId: string; approved: boolean };
 export type ClassNoteLesson = { id: string; title: string; startsAt: string; teacherName: string; subject?: TeacherSubject };
 export type ClassNoteTarget = { lesson: (ClassNoteLesson) | null };
 export type ClassNoteImage = { id: string; createdAt: string };
@@ -322,5 +326,5 @@ export const API_OPERATIONS = {
     "path": "/lessons/{id}/observe"
   }
 } as const satisfies Record<ApiOperationId, { method: string; path: string }>;
-export type CommandType = "lesson.start" | "lesson.mode.set" | "lesson.private.set" | "chat.send" | "hand.set" | "share.start" | "share.stop" | "media.update" | "document.page" | "document.open" | "stroke.add" | "stroke.erase" | "annotation.undo" | "annotation.redo" | "annotation.clear" | "assistance.request" | "assistance.respond" | "assistance.start" | "assistance.geometry" | "assistance.stop" | "participant.control";
-export type CommandPayloads = { "lesson.start": EmptyPayload; "lesson.mode.set": LessonModeSetPayload; "lesson.private.set": PrivateLessonSetPayload; "chat.send": ChatSendPayload; "hand.set": HandSetPayload; "share.start": ShareStartPayload; "share.stop": EmptyPayload; "media.update": MediaUpdatePayload; "document.page": DocumentPagePayload; "document.open": DocumentOpenPayload; "stroke.add": StrokeAddPayload; "stroke.erase": StrokeErasePayload; "annotation.undo": EmptyPayload; "annotation.redo": EmptyPayload; "annotation.clear": EmptyPayload; "assistance.request": AssistanceRequestPayload; "assistance.respond": AssistanceRespondPayload; "assistance.start": AssistanceStartPayload; "assistance.geometry": AssistanceGeometryPayload; "assistance.stop": AssistanceStopPayload; "participant.control": ParticipantControlPayload };
+export type CommandType = "lesson.start" | "lesson.mode.set" | "lesson.private.set" | "chat.send" | "hand.set" | "share.start" | "share.stop" | "media.update" | "document.page" | "document.open" | "stroke.add" | "stroke.erase" | "annotation.undo" | "annotation.redo" | "annotation.clear" | "assistance.request" | "assistance.respond" | "assistance.start" | "assistance.geometry" | "assistance.stop" | "assistance.control.request" | "assistance.control.respond" | "assistance.control.stop" | "participant.control";
+export type CommandPayloads = { "lesson.start": EmptyPayload; "lesson.mode.set": LessonModeSetPayload; "lesson.private.set": PrivateLessonSetPayload; "chat.send": ChatSendPayload; "hand.set": HandSetPayload; "share.start": ShareStartPayload; "share.stop": EmptyPayload; "media.update": MediaUpdatePayload; "document.page": DocumentPagePayload; "document.open": DocumentOpenPayload; "stroke.add": StrokeAddPayload; "stroke.erase": StrokeErasePayload; "annotation.undo": EmptyPayload; "annotation.redo": EmptyPayload; "annotation.clear": EmptyPayload; "assistance.request": AssistanceRequestPayload; "assistance.respond": AssistanceRespondPayload; "assistance.start": AssistanceStartPayload; "assistance.geometry": AssistanceGeometryPayload; "assistance.stop": AssistanceStopPayload; "assistance.control.request": AssistanceControlPayload; "assistance.control.respond": AssistanceControlRespondPayload; "assistance.control.stop": AssistanceControlPayload; "participant.control": ParticipantControlPayload };

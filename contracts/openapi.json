@@ -3532,6 +3532,16 @@
           "annotation": {
             "type": "boolean",
             "description": "meeting.remote-annotation: 승인한 학생 앱이 선생님 판서를 학생 기기 화면 위에 표시할 수 있으면 true입니다. 서버가 학생 연결의 플랫폼·계약 revision으로 정하며 현재 Android 앱만 true입니다. false이거나 값이 없으면 선생님은 이 공유에 판서할 수 없고 포인터만 사용합니다."
+          },
+          "control": {
+            "type": "string",
+            "enum": [
+              "unavailable",
+              "off",
+              "pending",
+              "active"
+            ],
+            "description": "meeting.remote-control: 선생님의 학생 기기 원격 조작 상태입니다. 서버가 학생 연결의 플랫폼·계약 revision으로 정하며 Android 앱만 unavailable이 아닙니다. off(꺼짐) → pending(선생님 요청, 학생 허용 대기) → active(학생이 허용해 선생님 입력 전달). 이전 서버는 이 필드를 보내지 않습니다."
           }
         },
         "required": [
@@ -3583,6 +3593,66 @@
           "geometryVersion",
           "x",
           "y"
+        ]
+      },
+      "AssistanceInput": {
+        "type": "object",
+        "x-feature": "meeting.remote-control",
+        "description": "선생님의 원격 조작 입력입니다. down·move·up·cancel은 공유 화면의 정규화 좌표(0~1)로 한 손가락 동작을 만들고, back·home·recents는 시스템 버튼입니다. 누른 채 멈춰 있어도 move를 250ms마다 다시 보내며, 학생 앱은 1초 동안 입력이 없으면 동작을 취소합니다.",
+        "properties": {
+          "lessonId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "sessionId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "shareId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "geometryVersion": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "action": {
+            "type": "string",
+            "enum": [
+              "down",
+              "move",
+              "up",
+              "cancel",
+              "back",
+              "home",
+              "recents"
+            ]
+          },
+          "x": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "y": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "time": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "down 이후 경과 시간(ms). 학생 앱이 동작 속도를 재현하는 데 씁니다."
+          },
+          "authorId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "lessonId",
+          "sessionId",
+          "shareId",
+          "geometryVersion",
+          "action"
         ]
       },
       "AssistanceRequestPayload": {
@@ -3660,6 +3730,36 @@
         },
         "required": [
           "sessionId"
+        ]
+      },
+      "AssistanceControlPayload": {
+        "type": "object",
+        "x-feature": "meeting.remote-control",
+        "properties": {
+          "sessionId": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "required": [
+          "sessionId"
+        ]
+      },
+      "AssistanceControlRespondPayload": {
+        "type": "object",
+        "x-feature": "meeting.remote-control",
+        "properties": {
+          "sessionId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "approved": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "sessionId",
+          "approved"
         ]
       },
       "ClassNoteLesson": {

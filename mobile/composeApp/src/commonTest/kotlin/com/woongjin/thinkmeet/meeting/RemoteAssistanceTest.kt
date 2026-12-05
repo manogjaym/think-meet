@@ -37,6 +37,20 @@ class RemoteAssistanceTest {
         assertFalse(acceptsAssistancePointer(pulse, snapshot.copy(lesson = lesson.copy(status = "ENDED")), student.id, geometry))
     }
 
+    @Test fun remoteControlKeepsEdgeDragsAndAcceptsOnlyActiveControlInput() {
+        // Unlike the pointer, a drag past the frame stays on its edge (edge swipes are real gestures).
+        assertEquals(0.0 to 1.0, remoteControlPosition(-5f, 250f, 100, 200))
+        assertNull(remoteControlPosition(10f, 10f, 100, 0))
+        val controlled = snapshot.copy(assistance = session.copy(control = "active"))
+        val down = AssistanceInput(lesson.id, session.id, "share", geometry.version, "down", .5, .5, 0, teacher.id)
+        assertTrue(acceptsAssistanceInput(down, controlled, student.id, geometry))
+        assertTrue(acceptsAssistanceInput(down.copy(action = "home", x = null, y = null), controlled, student.id, geometry))
+        for (state in listOf(null, "off", "pending", "unavailable"))
+            assertFalse(acceptsAssistanceInput(down, snapshot.copy(assistance = session.copy(control = state)), student.id, geometry), "control=$state")
+        for (invalid in listOf(down.copy(action = "tap"), down.copy(y = null), down.copy(x = 1.2), down.copy(authorId = student.id), down.copy(sessionId = "old")))
+            assertFalse(acceptsAssistanceInput(invalid, controlled, student.id, geometry), invalid.toString())
+    }
+
     @Test fun rotationAndUnsettledGeometryRejectOldCoordinatesEvenWithTheSameAspect() {
         assertFalse(acceptsAssistancePointer(pulse, snapshot, student.id, null))
         val rotated = geometry.copy(rotation = 180, version = 4)

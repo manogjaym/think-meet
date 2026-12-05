@@ -192,14 +192,16 @@ private fun ColumnScope.InvitePanel(api: ThinkMeetApi, lesson: Lesson, report: (
 }
 
 @Composable
-private fun ColumnScope.ChatPanel(snapshot: MeetingSnapshot?, user: User, realtime: MeetingRealtime, report: (Throwable) -> Unit, draftState: MeetingChatDraft) {
+internal fun ColumnScope.ChatPanel(snapshot: MeetingSnapshot?, user: User, realtime: MeetingRealtime, report: (Throwable) -> Unit, draftState: MeetingChatDraft,
+    /** meeting.observer: messages only, without the input row. */
+    readOnly: Boolean = false) {
     var sending by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val messages = snapshot?.messages.orEmpty()
     val listState = androidx.compose.foundation.lazy.rememberLazyListState()
     LaunchedEffect(messages.lastOrNull()?.id) { if (messages.isNotEmpty()) listState.animateScrollToItem(messages.lastIndex) }
     Column(Modifier.weight(1f).fillMaxWidth().padding(start = Space.S24, top = Space.S16, end = Space.S24, bottom = Space.S24), verticalArrangement = Arrangement.spacedBy(Space.S24)) {
-        Text(if (snapshot?.privateLesson != null) DesignContent.MeetingPrivateChatNotice else DesignContent.MeetingChatNotice, Modifier.fillMaxWidth().background(Palette.MeetingSubtle, RoundedCornerShape(Corner.R8)).padding(horizontal = Space.S16, vertical = Space.S12),
+        Text(if (readOnly) DesignContent.ObserverChatReadOnly else if (snapshot?.privateLesson != null) DesignContent.MeetingPrivateChatNotice else DesignContent.MeetingChatNotice, Modifier.fillMaxWidth().background(Palette.MeetingSubtle, RoundedCornerShape(Corner.R8)).padding(horizontal = Space.S16, vertical = Space.S12),
             style = MaterialTheme.typography.bodySmall.copy(fontSize = Type.Caption, lineHeight = Type.Caption * 1.5f), color = Palette.Muted)
         LazyColumn(Modifier.weight(1f).fillMaxWidth(), state = listState, verticalArrangement = Arrangement.spacedBy(Space.S24)) {
             items(messages, key = { it.id }) { message ->
@@ -216,7 +218,7 @@ private fun ColumnScope.ChatPanel(snapshot: MeetingSnapshot?, user: User, realti
                 }
             }
         }
-        Row(Modifier.fillMaxWidth().imePadding().heightIn(min = Space.S52).background(Palette.MeetingSubtle, RoundedCornerShape(Corner.R8))
+        if (!readOnly) Row(Modifier.fillMaxWidth().imePadding().heightIn(min = Space.S52).background(Palette.MeetingSubtle, RoundedCornerShape(Corner.R8))
             .padding(start = Space.S16, top = Space.S4, end = Space.S4, bottom = Space.S4), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.S8)) {
             BasicTextField(value = draftState.text, onValueChange = { if (it.length <= 2000) { draftState.text = it; draftState.pendingId = null } },
                 modifier = Modifier.weight(1f).heightIn(min = Space.S44).semantics { contentDescription = "채팅 메시지" }, enabled = !sending,
@@ -310,7 +312,7 @@ internal fun MirroringStudentDialog(
 }
 
 @Composable
-private fun ColumnScope.PeoplePanel(api: ThinkMeetApi, lesson: Lesson, user: User, snapshot: MeetingSnapshot?, media: MediaState, realtime: MeetingRealtime, report: (Throwable) -> Unit) {
+internal fun ColumnScope.PeoplePanel(api: ThinkMeetApi, lesson: Lesson, user: User, snapshot: MeetingSnapshot?, media: MediaState, realtime: MeetingRealtime, report: (Throwable) -> Unit) {
     val owner = lesson.teacher.id == user.id
     val scope = rememberCoroutineScope()
     val capabilities by api.capabilities.collectAsState()

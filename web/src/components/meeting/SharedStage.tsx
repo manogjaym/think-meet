@@ -18,6 +18,7 @@ import { useParticipantTrack, useRoomParticipants } from "../../lib/livekitMedia
 import { captureSharedFrame } from "./captureSharedFrame"
 import { FEATURE_IDS } from "../../generated/feature-policy"
 import { privateLessonView } from "../../lib/privateLesson"
+import { isObserverRole } from "../../lib/observer"
 
 export type SharedFrame = { capture: () => Promise<Blob> }
 
@@ -88,8 +89,10 @@ export function SharedStage({ user, snapshot, room, command, previews, sendPrevi
   }, [])
   const strokes = snapshot.strokes.filter(stroke => stroke.shareId === share.id && stroke.page === share.page && !stroke.deleted)
   const canControl = snapshot.lesson.teacher.id === user.id
+  // meeting.observer: observers only watch; they get no annotation, page or playback control.
+  const observer = isObserverRole(user.role)
   // Missing value means an older server, which allows everyone to annotate.
-  const canAnnotate = canControl || (snapshot.participants.find(entry => entry.user.id === user.id)?.annotationAllowed ?? true)
+  const canAnnotate = !observer && (canControl || (snapshot.participants.find(entry => entry.user.id === user.id)?.annotationAllowed ?? true))
   useEffect(() => { if (!canAnnotate) { setAnnotating(false); drawing.current = null; setDraft(null) } }, [canAnnotate])
   const assistance = activeAssistance(snapshot)
   const remoteActive = Boolean(assistance)
@@ -394,7 +397,7 @@ export function SharedParticipants({ snapshot, user, room, docked = false, rail 
     return () => { mobile.removeEventListener("change", update); narrow.removeEventListener("change", update) }
   }, [])
   // meeting.private-lesson: waiting students' tiles stay out of the private lesson.
-  const { hidden } = privateLessonView(snapshot, user.id)
+  const { hidden } = privateLessonView(snapshot, user.id, isObserverRole(user.role))
   const people = snapshot.participants.filter(entry => entry.online && !hidden(entry.user.id) && (canControl
     ? docked || entry.user.id !== snapshot.lesson.teacher.id
     : entry.user.id === snapshot.lesson.teacher.id))

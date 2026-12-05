@@ -32,11 +32,29 @@ test('backward compatibility accepts new optional fields but rejects removal, ne
     s => { delete s.openapi.components.schemas.User.properties.name },
     s => { s.openapi.components.schemas.User.properties.nickname = { type: 'string' }; s.openapi.components.schemas.User.required.push('nickname') },
     s => { s.openapi.components.schemas.User.properties.name.nullable = true },
-    s => { s.openapi.components.schemas.Role.enum.push('admin') },
+    s => { s.openapi.components.schemas.LessonAccessMode.enum.push('PRIVATE') },
     s => { delete s.realtime.commands['chat.send'] },
   ]) {
     const changed = clone(prior); mutate(changed)
     assert.throws(() => assertCompatible(prior, changed), /Backward compatibility failed/)
+  }
+})
+
+test('an enum marked x-additive-enum may only gain values at the end', () => {
+  const unmarked = clone(prior)
+  delete unmarked.openapi.components.schemas.Role['x-additive-enum']
+  unmarked.openapi.components.schemas.Role.enum = ['teacher', 'student']
+  const appended = clone(prior)
+  appended.openapi.components.schemas.Role.enum.push('guest')
+  assert.doesNotThrow(() => assertCompatible(unmarked, appended))
+  for (const mutate of [
+    s => { delete s.openapi.components.schemas.Role['x-additive-enum']; s.openapi.components.schemas.Role.enum.push('guest') },
+    s => { s.openapi.components.schemas.Role.enum.reverse() },
+    s => { s.openapi.components.schemas.Role.enum.shift() },
+    s => { s.openapi.components.schemas.Role.type = 'integer' },
+  ]) {
+    const changed = clone(prior); mutate(changed)
+    assert.throws(() => assertCompatible(unmarked, changed), /Backward compatibility failed/)
   }
 })
 

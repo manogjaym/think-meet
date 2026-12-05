@@ -54,6 +54,7 @@ Nest Swagger는 같은 생성 문서를 `/api/docs`, `/api/openapi.json`에 제�
 | optional 필드·query, 새 경로·명령 추가 | 허용. 새 기능 카탈로그에도 연결 |
 | 기존 필드·경로·명령 삭제 | 거부 |
 | 타입·enum·nullable·기본값·제약·handshake 변경 | 거부 |
+| `x-additive-enum: true`인 enum 끝에 값 추가 | 허용. 응답 전용이고 클라이언트가 문자열로 읽는 enum에만 표시합니다(현재 `Role`, meeting.observer). 순서 변경·삭제는 거부 |
 | 필수 필드·파라미터 추가 | 거부 |
 | 호환성을 깨는 변경 | 별도 버전과 마이그레이션 설계 |
 

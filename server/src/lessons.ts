@@ -8,7 +8,7 @@ import { ApiError } from './errors'
 import type { PublicUser, Command } from './types'
 import { AssistanceSessions, type AssistanceBinding, type AssistanceCommandContext } from './assistance'
 import { LessonRealtime } from './realtime-port'
-import { assertLessonAccess } from './lesson/access'
+import { assertLessonAccess, assertObserverAccess, isObserver, observedChildren, observerIdentity, observerUserId } from './lesson/access'
 import { commandContext, commandHandler } from './lesson/commands'
 import { lessonDto, materialDto, meetingSnapshot, subjectSelect } from './lesson/dto'
 import { admissionMetadata, LiveKitAdapter } from './lesson/livekit'
@@ -158,7 +158,67 @@ export class Lessons implements OnModuleInit, OnModuleDestroy {
     return assertLessonAccess(await this.get(id), user, requireLive, teacherOnly)
   }
   dto(lesson: any) { return lessonDto(this.db, lesson) }
+  /** meeting.observer: the students linked to a parent account; empty for every other role. */
+  async childIds(user: PublicUser) {
+    if (user.role !== 'parent') return []
+    const rows = await this.db.parentStudent.findMany({ where: { parentId: user.id }, select: { studentId: true } })
+    return rows.map(row => row.studentId)
+  }
+  async observerAccess(id: string, user: PublicUser, requireLive = false) {
+    return assertObserverAccess(await this.get(id), user, await this.childIds(user), requireLive)
+  }
+  /** Read-only lesson access: members and owners through `access`, observers through `observerAccess`. */
+  viewAccess(id: string, user: PublicUser, requireLive = false) {
+    return isObserver(user) ? this.observerAccess(id, user, requireLive) : this.access(id, user, requireLive)
+  }
+  /**
+   * meeting.observer: lessons an admin (all) or a parent (their children's) may watch. Scheduled lessons whose start
+   * passed more than a day ago are left out, as they were never held.
+   */
+  async observations(user: PublicUser) {
+    if (!isObserver(user)) throw new ApiError('FORBIDDEN', '참관 계정에서만 이용할 수 있어요.', 403)
+    const childIds = await this.childIds(user)
+    if (user.role === 'parent' && !childIds.length) return []
+    const lessons = await this.db.lesson.findMany({
+      where: {
+        OR: [{ status: 'LIVE' }, { status: 'SCHEDULED', startsAt: { gte: new Date(Date.now() - 86_400_000) } }],
+        ...(user.role === 'parent' ? { members: { some: { userId: { in: childIds }, banned: false } } } : {}),
+      },
+      include: { members: true, subject: { select: subjectSelect } },
+      orderBy: [{ status: 'desc' }, { startsAt: 'asc' }],
+      take: 100,
+    })
+    const children = new Map((await this.db.user.findMany({ where: { id: { in: childIds } } })).map(child => [child.id, publicUser(child)]))
+    return Promise.all(lessons.map(async lesson => ({
+      lesson: await this.dto(lesson),
+      children: observedChildren(lesson, childIds).map(id => children.get(id)!).filter(Boolean),
+    })))
+  }
+  /** meeting.observer: a hidden, subscribe-only LiveKit admission. Observers never join the lesson's members. */
+  async observe(id: string, user: PublicUser) {
+    const lesson = await this.observerAccess(id, user, true)
+    // Observers never create the room: the teacher's admission does.
+    const rooms = await this.livekit.listRooms([lesson.roomName])
+    if (!rooms.length) throw new ApiError('NOT_READY', '수업 영상이 아직 연결되지 않았어요. 잠시 후 다시 시도해 주세요.', 409)
+    const token = await this.livekit.observerToken(lesson.roomName, user, observerIdentity(user.id))
+    return { lesson: await this.dto(lesson), token, livekitUrl: this.livekit.publicUrl() }
+  }
+  /** Whether this LiveKit participant is a still-authorized observer of the live lesson. */
+  async observerAllowed(lesson: any, participant: { identity: string; metadata?: string | null }) {
+    const userId = observerUserId(participant.identity)
+    const metadata = admissionMetadata(participant.metadata)
+    if (!userId || !z.string().uuid().safeParse(userId).success || metadata.role !== 'observer' || metadata.userId !== userId) return false
+    const row = await this.db.user.findUnique({ where: { id: userId } })
+    if (!row) return false
+    const user = publicUser(row)
+    try { assertObserverAccess(lesson, user, await this.childIds(user), true); return true } catch { return false }
+  }
+  /** Observers add no attendance or presence; an unauthorized one is removed from the room. */
+  async applyObserver(lesson: any, participant: { identity: string; metadata?: string | null }) {
+    if (!await this.observerAllowed(lesson, participant)) await this.livekit.removeParticipant(lesson.roomName, participant.identity).catch(() => {})
+  }
   async list(user: PublicUser) {
+    if (isObserver(user)) throw new ApiError('FORBIDDEN', '참관 계정은 참관 목록에서 수업을 확인해 주세요.', 403)
     const lessons = await this.db.lesson.findMany({ where: { OR: [{ teacherId: user.id }, { members: { some: { userId: user.id } } }, { accessMode: 'OPEN', status: { in: ['SCHEDULED', 'LIVE'] } }] }, include: { members: true, subject: { select: subjectSelect } }, orderBy: { startsAt: 'asc' } })
     return Promise.all(lessons.map(lesson => this.dto(lesson)))
   }
@@ -301,6 +361,7 @@ export class Lessons implements OnModuleInit, OnModuleDestroy {
     })
   }
   async applyParticipant(lesson: any, participant: any) {
+    if (observerUserId(participant.identity) !== undefined) return this.applyObserver(lesson, participant)
     const member = await this.db.lessonMember.findUnique({ where: { lessonId_userId: { lessonId: lesson.id, userId: participant.identity } } })
     if (!member || member.banned || member.admissionId !== admissionMetadata(participant.metadata).admissionId || ['ENDED','CANCELLED'].includes(lesson.status)) {
       await this.livekit.removeParticipant(lesson.roomName, participant.identity).catch(() => {})
@@ -475,10 +536,10 @@ export class Lessons implements OnModuleInit, OnModuleDestroy {
   async snapshot(id: string, user?: PublicUser) { return this.locked(id, () => this.snapshotUnlocked(id, user)) }
   /** Caller must hold the lesson lock. With `user`, this is that user's view; without it, the full internal snapshot. */
   async snapshotUnlocked(id: string, user?: PublicUser) {
-    const lesson = user ? await this.access(id, user) : await this.get(id)
+    const lesson = user ? await this.viewAccess(id, user) : await this.get(id)
     await this.validateAssistance(lesson)
     const snapshot = await meetingSnapshot(this.db, lesson, readShare(lesson.share), await this.dto(lesson), this.assistance.publicState(id))
-    return user ? viewSnapshot(snapshot, user.id) : snapshot
+    return user ? viewSnapshot(snapshot, user.id, isObserver(user)) : snapshot
   }
   async broadcast(id: string) {
     await this.db.lesson.update({ where: { id }, data: { seq: { increment: 1 } } })
@@ -490,6 +551,7 @@ export class Lessons implements OnModuleInit, OnModuleDestroy {
   materialDto(material: any) { return materialDto(material) }
   /** Runs one contract command under the lesson lock; see ./lesson/commands.ts for the handlers. */
   async command(user: PublicUser, command: Command, context?: AssistanceCommandContext) {
+    if (isObserver(user)) throw new ApiError('FORBIDDEN', '참관 중에는 수업을 조작할 수 없어요.', 403)
     return this.locked(command.lessonId, async () => {
       const handler = commandHandler(command.type)
       const lesson = await this.access(command.lessonId, user, command.type !== 'assistance.stop' && command.type !== 'assistance.control.stop')
@@ -510,6 +572,12 @@ export class Lessons implements OnModuleInit, OnModuleDestroy {
     if (!token) throw new ApiError('UNAUTHENTICATED', '입장 토큰이 필요합니다.', 401)
     const claims = await this.livekit.verifyToken(token)
     if (!claims) throw new ApiError('UNAUTHENTICATED', '입장 토큰이 유효하지 않습니다.', 401)
+    // meeting.observer: the observer must still be allowed to watch this live lesson.
+    if (observerUserId(claims.sub ?? '') !== undefined) {
+      const watched = claims.video?.room ? await this.db.lesson.findUnique({ where: { roomName: claims.video.room }, include: { members: true } }) : null
+      if (!watched || !await this.observerAllowed(watched, { identity: claims.sub!, metadata: claims.metadata })) throw new ApiError('FORBIDDEN', '수업을 참관할 권한이 없습니다.', 403)
+      return { ok: true }
+    }
     const lesson = await this.db.lesson.findUnique({ where: { roomName: claims.video?.room }, include: { members: true } })
     const member = lesson?.members.find(member => member.userId === claims.sub)
     if (!lesson || !member || member.banned || member.admissionId !== admissionMetadata(claims.metadata).admissionId || !['LIVE','SCHEDULED'].includes(lesson.status) || (lesson.status === 'SCHEDULED' && lesson.teacherId !== member.userId)) throw new ApiError('FORBIDDEN', '수업에 참여할 권한이 없습니다.', 403)
@@ -519,7 +587,10 @@ export class Lessons implements OnModuleInit, OnModuleDestroy {
     const event = await this.receiver.receive(body, authorization).catch(() => { throw new ApiError('INVALID_SIGNATURE', '유효하지 않은 webhook입니다.', 401) })
     if (event.id && await this.db.webhookEvent.findUnique({ where: { id: event.id } })) return { ok: true }
     const lesson = event.room?.name ? await this.db.lesson.findUnique({ where: { roomName: event.room.name }, include: { members: true } }) : null
-    if (lesson) await this.locked(lesson.id, async () => {
+    // meeting.observer: observers change no lesson state, so their joins and leaves are not broadcast.
+    const observer = !!event.participant && observerUserId(event.participant.identity) !== undefined
+    if (lesson && observer && event.event === 'participant_joined') await this.locked(lesson.id, async () => { await this.applyObserver(await this.get(lesson.id), event.participant!) })
+    else if (lesson && !observer) await this.locked(lesson.id, async () => {
       if (event.event === 'participant_joined' && event.participant) await this.applyParticipant(await this.get(lesson.id), event.participant)
       if (event.event === 'participant_left' && event.participant) await this.offline(lesson.id, event.participant.identity, event.participant.sid)
       // A waiting student's new camera or microphone track must not reach the private lesson.

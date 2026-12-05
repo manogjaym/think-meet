@@ -34,7 +34,7 @@ async function main() {
     console.log(JSON.stringify(result))
   } else if (command === 'user:add') {
     const [username, role, name] = args
-    if (!username || !name || (role !== 'teacher' && role !== 'student')) throw new Error('Usage: USER_PASSWORD=... npm run cli -- user:add <username> <teacher|student> <name>; password 7 to 200 chars')
+    if (!username || !name || (role !== 'teacher' && role !== 'student' && role !== 'admin' && role !== 'parent')) throw new Error('Usage: USER_PASSWORD=... npm run cli -- user:add <username> <teacher|student|admin|parent> <name>; password 7 to 200 chars')
     const password = accountPassword(process.env.USER_PASSWORD, 'USER_PASSWORD')
     await db.user.create({ data: { username, role, name, passwordHash: await argon2.hash(password, { type: argon2.argon2id }) } })
     console.log('Account created.')
@@ -54,8 +54,17 @@ async function main() {
     if (!teacher || teacher.role !== 'teacher' || !student || student.role !== 'student') throw new Error('Usage: npm run cli -- roster:add <teacher username> <student username>')
     await db.teacherStudent.upsert({ where: { teacherId_studentId: { teacherId: teacher.id, studentId: student.id } }, create: { teacherId: teacher.id, studentId: student.id }, update: {} })
     console.log('Roster linked.')
+  } else if (command === 'guardian:add' || command === 'guardian:remove') {
+    // meeting.observer: a parent account watches the lessons of its linked students.
+    const [parentName, studentName] = args
+    const parent = await db.user.findUnique({ where: { username: parentName || '' } }); const student = await db.user.findUnique({ where: { username: studentName || '' } })
+    if (!parent || parent.role !== 'parent' || !student || student.role !== 'student') throw new Error(`Usage: npm run cli -- ${command} <parent username> <student username>`)
+    const key = { parentId: parent.id, studentId: student.id }
+    if (command === 'guardian:add') await db.parentStudent.upsert({ where: { parentId_studentId: key }, create: key, update: {} })
+    else await db.parentStudent.deleteMany({ where: key })
+    console.log(command === 'guardian:add' ? 'Parent linked.' : 'Parent link removed.')
   } else if (command === 'users') {
     console.log(JSON.stringify(await db.user.findMany({ select: { id: true, username: true, name: true, role: true } }), null, 2))
-  } else throw new Error('Commands: seed, load:prepare [count], user:add, user:reset, user:reset-all, roster:add, users')
+  } else throw new Error('Commands: seed, load:prepare [count], user:add, user:reset, user:reset-all, roster:add, guardian:add, guardian:remove, users')
 }
 main().catch(error => { console.error(error.message); process.exitCode = 1 }).finally(() => db.$disconnect())

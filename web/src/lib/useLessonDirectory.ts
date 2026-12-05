@@ -25,7 +25,8 @@ export function useLessonDirectory(
 ) {
   const id = user?.id
   const role = user?.role
-  const account = useMemo(() => (id && role ? { id, role } : null), [id, role])
+  // meeting.observer: observers are not lesson members and load their own observation list.
+  const account = useMemo(() => (id && role && role !== "admin" && role !== "parent" ? { id, role } : null), [id, role])
   const activeAccount = useRef<Account | null>(null)
   const request = useRef<AbortController | null>(null)
   const [result, setResult] = useState<{

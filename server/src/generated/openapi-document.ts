@@ -6,7 +6,7 @@ export const OPENAPI_DOCUMENT = {
     "version": "1.0.0",
     "description": "Canonical REST schemas shared by NestJS, React and KMP. Socket.IO is defined in realtime.json."
   },
-  "x-contract-revision": 19,
+  "x-contract-revision": 20,
   "servers": [
     {
       "url": "/api/v1"
@@ -2193,6 +2193,93 @@ export const OPENAPI_DOCUMENT = {
         ],
         "x-feature": "classroom.recording"
       }
+    },
+    "/observations": {
+      "get": {
+        "operationId": "listObservations",
+        "tags": [
+          "lessons"
+        ],
+        "description": "참관 계정이 볼 수 있는 예정·진행 중 수업입니다. 관리자는 모든 수업, 학부모는 자녀가 참여하는 수업을 받습니다.",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ObservationLesson"
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "API error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "x-feature": "meeting.observer"
+      }
+    },
+    "/lessons/{id}/observe": {
+      "post": {
+        "operationId": "observeLesson",
+        "tags": [
+          "lessons"
+        ],
+        "description": "진행 중인 수업에 숨김 참관자로 들어가는 LiveKit 토큰을 받습니다. 참관자는 영상·음성·데이터를 보내지 않습니다.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ObserveResult"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "API error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "x-feature": "meeting.observer"
+      }
     }
   },
   "components": {
@@ -2208,8 +2295,12 @@ export const OPENAPI_DOCUMENT = {
         "type": "string",
         "enum": [
           "teacher",
-          "student"
-        ]
+          "student",
+          "admin",
+          "parent"
+        ],
+        "x-additive-enum": true,
+        "description": "admin·parent는 수업을 보기만 하는 참관 계정입니다(meeting.observer). 참관자는 다른 참여자에게 보이지 않습니다."
       },
       "LessonAccessMode": {
         "type": "string",
@@ -4248,6 +4339,48 @@ export const OPENAPI_DOCUMENT = {
           "expectedStudentId",
           "expectedShareId",
           "expectedAssistanceId"
+        ]
+      },
+      "ObservationLesson": {
+        "type": "object",
+        "x-feature": "meeting.observer",
+        "properties": {
+          "lesson": {
+            "$ref": "#/components/schemas/Lesson"
+          },
+          "children": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/User"
+            },
+            "default": [],
+            "description": "학부모 계정이면 이 수업에 참여하는 자녀. 관리자는 빈 배열입니다."
+          }
+        },
+        "required": [
+          "lesson",
+          "children"
+        ]
+      },
+      "ObserveResult": {
+        "type": "object",
+        "x-feature": "meeting.observer",
+        "properties": {
+          "lesson": {
+            "$ref": "#/components/schemas/Lesson"
+          },
+          "token": {
+            "type": "string",
+            "description": "송출 권한 없이 숨김 참여자로 들어가는 LiveKit 입장 토큰"
+          },
+          "livekitUrl": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "lesson",
+          "token",
+          "livekitUrl"
         ]
       }
     }

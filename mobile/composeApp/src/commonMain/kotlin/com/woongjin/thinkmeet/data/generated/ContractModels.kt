@@ -18,6 +18,8 @@ data class User(
     val role: Role,
 ) {
     val isTeacher: Boolean get() = role == "teacher"
+    /** meeting.observer: admin and parent accounts only watch lessons. */
+    val isObserver: Boolean get() = role == "admin" || role == "parent"
 }
 
 @Serializable
@@ -607,4 +609,17 @@ data class PrivateLessonSetPayload(
     val expectedStudentId: String?,
     val expectedShareId: String?,
     val expectedAssistanceId: String?,
+)
+
+@Serializable
+data class ObservationLesson(
+    val lesson: Lesson,
+    val children: List<User> = emptyList(),
+)
+
+@Serializable
+data class ObserveResult(
+    val lesson: Lesson,
+    val token: String,
+    val livekitUrl: String,
 )

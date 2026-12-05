@@ -28,10 +28,16 @@ model User {
   authoredNoteImages ClassNoteImage[] @relation("ClassNoteAuthor")
   studentNoteImages ClassNoteImage[] @relation("ClassNoteStudent")
   lessonRecordings LessonRecording[]
+  // meeting.observer: a parent watches the lessons of these students.
+  children ParentStudent[] @relation("parent")
+  parents ParentStudent[] @relation("child")
 }
+// admin and parent accounts only watch lessons (meeting.observer); they never become lesson members.
 enum UserRole {
   teacher
   student
+  admin
+  parent
 }
 enum LessonStatus {
   SCHEDULED
@@ -70,6 +76,15 @@ model TeacherStudent {
   teacher User @relation("teacher", fields: [teacherId], references: [id], onDelete: Cascade)
   student User @relation("student", fields: [studentId], references: [id], onDelete: Cascade)
   @@id([teacherId, studentId])
+}
+model ParentStudent {
+  parentId String @db.Uuid
+  studentId String @db.Uuid
+  createdAt DateTime @default(now())
+  parent User @relation("parent", fields: [parentId], references: [id], onDelete: Cascade)
+  student User @relation("child", fields: [studentId], references: [id], onDelete: Cascade)
+  @@id([parentId, studentId])
+  @@index([studentId])
 }
 model TeacherSubject {
   id String @id @default(uuid()) @db.Uuid

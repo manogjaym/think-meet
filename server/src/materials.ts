@@ -13,6 +13,7 @@ import { ApiError } from './errors'
 import type { PublicUser, Share } from './types'
 import { readShare } from './lesson/share'
 import { assertPrivateViewer } from './lesson/private-lesson'
+import { isObserver } from './lesson/access'
 import { subjectSelect } from './lesson/dto'
 const run = promisify(execFile)
 const withSubject = { subject: { select: subjectSelect } } as const
@@ -111,8 +112,9 @@ export class Materials {
     if (!material) throw new ApiError('NOT_FOUND', '파일을 찾을 수 없습니다.', 404)
     if (material.ownerId !== user.id) {
       if (!lessonId) throw new ApiError('FORBIDDEN', '수업에 참여해야 파일을 볼 수 있습니다.', 403)
-      const lesson = await this.lessons.access(lessonId, user, true)
-      assertPrivateViewer(lesson, user.id)
+      // meeting.observer: observers may open the file being shared, also during a private lesson.
+      const lesson = await this.lessons.viewAccess(lessonId, user, true)
+      if (!isObserver(user)) assertPrivateViewer(lesson, user.id)
       if (readShare(lesson.share)?.materialId !== id) throw new ApiError('FORBIDDEN', '현재 공유 중인 파일만 열 수 있습니다.', 403)
     }
     await sendStoredObject(this.s3, this.bucket, { key: material.objectKey, size: material.size, contentType: material.contentType, name: material.name }, req, res)

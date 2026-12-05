@@ -3,6 +3,7 @@ import { ApiError } from '../errors'
 import type { ChatMessage } from '../generated/contracts'
 import type { MeetingSnapshotDto } from './dto'
 import type { LiveKitAdapter } from './livekit'
+import { observerUserId } from './access'
 
 /**
  * meeting.private-lesson: the teacher teaches one student while every other member waits.
@@ -37,14 +38,15 @@ export function messageVisible(message: { privateStudentId?: string | null }, te
 /**
  * The snapshot one viewer may receive. Every snapshot sent to a client goes through here: it removes the internal
  * chat audience and, for waiting students, the share, strokes, mirroring session and the private student's id.
+ * meeting.observer: observers see the whole lesson, including the private lesson and its chat.
  */
-export function viewSnapshot(snapshot: MeetingSnapshotDto, viewerId: string) {
+export function viewSnapshot(snapshot: MeetingSnapshotDto, viewerId: string, observer = false) {
   const teacherId: string = snapshot.lesson?.teacher?.id
   type InternalMessage = ChatMessage & { privateStudentId?: string | null }
-  const messages: ChatMessage[] = ((snapshot.messages ?? []) as InternalMessage[]).filter(message => messageVisible(message, teacherId, viewerId))
+  const messages: ChatMessage[] = ((snapshot.messages ?? []) as InternalMessage[]).filter(message => observer || messageVisible(message, teacherId, viewerId))
     .map(({ privateStudentId: _, ...message }) => message)
   const privateLesson = snapshot.privateLesson
-  if (!privateLesson || !privateExcluded({ teacherId, privateStudentId: privateLesson.studentId }, viewerId)) return { ...snapshot, messages }
+  if (observer || !privateLesson || !privateExcluded({ teacherId, privateStudentId: privateLesson.studentId }, viewerId)) return { ...snapshot, messages }
   return { ...snapshot, messages, share: null, strokes: [], assistance: null, privateLesson: { startedAt: privateLesson.startedAt } }
 }
 
@@ -59,12 +61,14 @@ const trackSids = (participants: ParticipantInfo[]) => participants.flatMap(part
  * granted permission or a former waiting student's tracks are not re-subscribed automatically. Clients never manage
  * subscriptions themselves (auto-subscribe), so this does not undo a client choice.
  * Failures are logged: the reconciler and participant joins apply it again.
+ * meeting.observer: hidden observers are left alone; they cannot publish and keep receiving every track.
  */
 export async function syncPrivateMedia(livekit: LiveKitAdapter, lesson: MediaLesson, participants?: ParticipantInfo[], restore = false) {
   let list = participants
   if (!list) {
     try { list = await livekit.listParticipants(lesson.roomName) } catch { return }
   }
+  list = list.filter(participant => observerUserId(participant.identity) === undefined)
   const waiting = list.filter(participant => privateExcluded(lesson, participant.identity))
   const watching = list.filter(participant => !privateExcluded(lesson, participant.identity))
   const waitingTracks = trackSids(waiting)

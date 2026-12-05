@@ -44,5 +44,8 @@ export class LessonsController {
   @Post('lessons/:id/subject-switch') switchSubject(@CurrentUser() user: PublicUser, @Param('id') id: string, @Body() body: unknown) { return this.lessons.switchSubject(id, user, body) }
   @Post('lessons/:id/kick') kick(@CurrentUser() user: PublicUser, @Param('id') id: string, @Body() body: KickInput) { return this.lessons.kick(id, user, body) }
   @Post('lessons/:id/invites') invite(@CurrentUser() user: PublicUser, @Param('id') id: string, @Body() body: InviteInput) { return this.lessons.invite(id, user, body) }
+  // meeting.observer (route feature gating runs in HttpFeatureGuard).
+  @Get('observations') observations(@CurrentUser() user: PublicUser) { return this.lessons.observations(user) }
+  @Post('lessons/:id/observe') observe(@CurrentUser() user: PublicUser, @Param('id') id: string) { return this.lessons.observe(id, user) }
   @Get('lessons/:id/snapshot') snapshot(@CurrentUser() user: PublicUser, @Param('id') id: string) { return this.lessons.snapshot(id, user) }
 }

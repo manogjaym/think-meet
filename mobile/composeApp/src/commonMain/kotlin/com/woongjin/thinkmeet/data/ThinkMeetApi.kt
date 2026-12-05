@@ -189,6 +189,9 @@ class ThinkMeetApi(internal val client: HttpClient, origin: String) {
         json("switchLessonSubject", mapOf("id" to id), ThinkMeetJson.encodeToString(LessonSubjectSwitchInput(subjectId)))
     suspend fun cancel(id: String): Lesson = json("cancelLesson", mapOf("id" to id))
     suspend fun join(id: String): JoinResult = json("joinLesson", mapOf("id" to id))
+    /** meeting.observer: lessons an admin or parent may watch, and a hidden subscribe-only admission. */
+    suspend fun observations(): List<ObservationLesson> = json("listObservations")
+    suspend fun observe(id: String): ObserveResult = json("observeLesson", mapOf("id" to id))
     suspend fun prejoinStatus(id: String): PrejoinStatus = json("getPrejoinStatus", mapOf("id" to id))
     suspend fun setPrejoinWait(id: String, clientId: String, active: Boolean) {
         operationResponse(if (active) "renewPrejoinWait" else "clearPrejoinWait", mapOf("id" to id, "clientId" to clientId))

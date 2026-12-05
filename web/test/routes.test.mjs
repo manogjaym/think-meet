@@ -10,7 +10,7 @@ test('every app URL maps to one screen and unknown URLs are reported instead of 
     ['/lessons/new', { page: 'screen', screen: 'form', lessonId: undefined }],
     ['/lessons/abc', { page: 'screen', screen: 'detail', lessonId: 'abc' }],
     ['/lessons/abc/edit', { page: 'screen', screen: 'form', lessonId: 'abc' }],
-    ...['created', 'prejoin', 'waiting', 'meeting', 'ended'].map(screen => [`/lessons/abc/${screen}`, { page: 'screen', screen, lessonId: 'abc' }]),
+    ...['created', 'prejoin', 'waiting', 'meeting', 'ended', 'observe'].map(screen => [`/lessons/abc/${screen}`, { page: 'screen', screen, lessonId: 'abc' }]),
     ['/class-notes', { page: 'screen', screen: 'class-notes', lessonId: undefined }],
     ['/students', { page: 'screen', screen: 'students', lessonId: undefined }],
     ['/students/s1/attendance', { page: 'screen', screen: 'attendance', lessonId: undefined }],

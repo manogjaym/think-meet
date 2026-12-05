@@ -93,8 +93,8 @@ internal fun SharedStage(
 ) {
     val share = snapshot.share ?: return
     val owner = snapshot.lesson.teacher.id == user.id
-    // A missing value comes from an older server, which lets everyone annotate.
-    val canAnnotate = owner || snapshot.participants.firstOrNull { it.user.id == user.id }?.annotationAllowed != false
+    // A missing value comes from an older server, which lets everyone annotate. meeting.observer: observers only watch.
+    val canAnnotate = !user.isObserver && (owner || snapshot.participants.firstOrNull { it.user.id == user.id }?.annotationAllowed != false)
     val noteFrame = remember(share.id, share.page) { NoteFrameSource() }
     val captureSource = noteFrame.takeIf { captureEnabled && share.assistanceId == null }
     var captureSize by remember(share.id) { mutableStateOf(IntSize.Zero) }
@@ -586,7 +586,7 @@ private fun StageButton(label: String?, icon: String? = null, description: Strin
 internal fun SharedParticipants(snapshot: MeetingSnapshot, user: User, media: MediaController, state: MediaState, modifier: Modifier, horizontal: Boolean, docked: Boolean = false, rail: Boolean = false) {
     val owner = snapshot.lesson.teacher.id == user.id
     // meeting.private-lesson: waiting students' tiles stay out of the private lesson.
-    val privateView = privateLessonView(snapshot, user.id)
+    val privateView = privateLessonView(snapshot, user.id, user.isObserver)
     val participants = snapshot.participants.filter { it.online && !privateView.hidden(it.user.id) && if (owner) docked || it.user.id != snapshot.lesson.teacher.id else it.user.id == snapshot.lesson.teacher.id }
     // The textbook dock lists the owner first; the owner rail lists students first, as in the lesson design.
     val people = if (docked && rail) participants.sortedBy { it.user.id == user.id } else if (docked) participants.sortedByDescending { it.user.id == user.id } else participants

@@ -32,6 +32,8 @@ import com.woongjin.thinkmeet.design.generated.DesignTokens.Layout as LayoutToke
 import com.woongjin.thinkmeet.design.generated.DesignTokens.Typography as Type
 import com.woongjin.thinkmeet.design.generated.DesignTokens.LineHeight as Leading
 import com.woongjin.thinkmeet.meeting.MeetingScreen
+import com.woongjin.thinkmeet.meeting.ObserverMeetingScreen
+import com.woongjin.thinkmeet.data.CapabilitySource
 import com.woongjin.thinkmeet.meeting.MeetingLightTheme
 import com.woongjin.thinkmeet.platform.*
 import com.woongjin.thinkmeet.ui.*
@@ -63,7 +65,7 @@ fun App() {
             worksheetLesson = lesson.id
             worksheetLabel = lesson.description()
         }
-        val inMeeting = route is Route.Meeting
+        val inMeeting = route is Route.Meeting || route is Route.Observe
         val pendingLink = AppLinks.code.collectAsState().value
         val snackbar = remember { SnackbarHostState() }
         val savedScreens = rememberSaveableStateHolder()
@@ -97,6 +99,19 @@ fun App() {
                     worksheetLessons, notesEnabled, ::closeWorksheetCamera) {
                     closeWorksheetCamera()
                     controller.notes(NotesTab.Worksheets)
+                }
+                // meeting.observer: admin and parent accounts only have the observation list and the read-only lesson.
+                user.isObserver -> if (route is Route.Observe) key(route.lesson.id) {
+                    ObserverMeetingScreen(api, route.lesson, user, controller::observerExit)
+                } else BoxWithConstraints(Modifier.fillMaxSize()) {
+                    val unavailable = capabilities.source != CapabilitySource.Baseline && !capabilities.supports(ContractProtocol.FeatureIds.MeetingObserver)
+                    Scaffold(containerColor = Canvas, contentWindowInsets = WindowInsets(0, 0, 0, 0), snackbarHost = { SnackbarHost(snackbar) },
+                        topBar = { ObserverHeader(user, maxWidth <= LayoutToken.RootHeaderCompact, state.busy, controller::logout) }) { padding ->
+                        Box(Modifier.fillMaxSize().padding(padding).navigationBarsPadding()) {
+                            if (unavailable) PageColumn { ErrorCard(DesignContent.ObserverUnavailable) } else ObserverHomeScreen(state, controller)
+                            if (state.busy) LinearProgressIndicator(Modifier.fillMaxWidth().align(Alignment.TopCenter))
+                        }
+                    }
                 }
                 // Keyed by lesson: after a subject change the old screen's recorder finishes and enqueues for the old lesson.
                 // Keyed by the admitted lesson: continuing in place after a subject change keeps the screen and media,
@@ -138,7 +153,7 @@ fun App() {
                                 is Route.Prejoin -> PrejoinScreen(route.lesson, user, state, controller)
                                 is Route.Waiting -> WaitingScreen(route.lesson, user, state, controller)
                                 is Route.Ended -> EndedScreen(route.lesson, user, state, controller)
-                                is Route.Meeting -> Unit
+                                is Route.Meeting, is Route.Observe -> Unit
                             }
                             if (state.busy) LinearProgressIndicator(Modifier.fillMaxWidth().align(Alignment.TopCenter))
                         }
@@ -251,7 +266,7 @@ private fun AccountMenu(state: AppUiState, mobile: Boolean, logout: () -> Unit) 
         Row(Modifier.heightIn(min = 48.dp).semantics { contentDescription = "계정 메뉴" }.clickable { expanded = !expanded }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
             DesignAvatar(state.user!!.name, state.user.id, size = 30.dp)
             if (!mobile) {
-                Text("${state.user.name} ${if (state.user.isTeacher) "선생님" else "학생"}", fontSize = Type.Support, lineHeight = 22.5.sp, color = Palette.TextSecondary)
+                Text("${state.user.name} ${if (state.user.isTeacher) "선생님" else if (state.user.isObserver) observerRoleLabel(state.user) else "학생"}", fontSize = Type.Support, lineHeight = 22.5.sp, color = Palette.TextSecondary)
                 DesignIcon("chevron", Modifier.size(16.dp).rotate(90f), Muted)
             }
         }

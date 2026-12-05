@@ -3,7 +3,8 @@ import type { Screen } from "./models"
 
 export type ExceptionType = "invalid" | "account" | "cancelled" | "ended" | "failed" | "kicked" | "moved"
 export const EXCEPTION_TYPES: readonly ExceptionType[] = ["invalid", "account", "cancelled", "ended", "failed", "kicked", "moved"]
-const lessonScreens = ["created", "prejoin", "waiting", "meeting", "ended"] as const
+// "observe" is the read-only lesson of admin and parent accounts (meeting.observer).
+const lessonScreens = ["created", "prejoin", "waiting", "meeting", "ended", "observe"] as const
 
 export type Route = {
   /** "login" and "join" are transitional pages that render a status while redirecting. */

@@ -1,0 +1,31 @@
+{
+  "id": "meeting-observer",
+  "summary": "관리자(admin)·학부모(parent) 계정이 진행 중인 수업을 숨김 참관자로 보기만 합니다(revision 20, listObservations·observeLesson, Role에 admin·parent 추가). 관리자는 모든 수업, 학부모는 CLI guardian:add로 연결한 자녀의 수업을 봅니다. LiveKit 토큰은 canPublish·canPublishData 없이 hidden으로 발급하고, 참관자는 LessonMember·Attendance를 만들지 않습니다. 스냅숏·판서 미리보기·공유 자료는 1:1 수업 내용까지 받으며 모든 명령은 FORBIDDEN입니다. 웹·앱에 참관 목록과 읽기 전용 수업 화면을 추가했습니다. 호환성 검사는 x-additive-enum이 표시된 enum의 값 추가만 허용합니다.",
+  "scope": "shared",
+  "featureIds": [
+    "meeting.observer"
+  ],
+  "platforms": {
+    "server": {
+      "status": "implemented"
+    },
+    "web": {
+      "status": "implemented"
+    },
+    "android": {
+      "status": "implemented"
+    },
+    "ios": {
+      "status": "implemented",
+      "reason": "Android와 같은 공통 Compose 코드(ObserverScreens.kt, ObserverMeetingScreen.kt, AppState.kt, App.kt)를 사용합니다. 참관자는 카메라·마이크를 켜지 않고 connect(camera=false, microphone=false)만 호출하므로 Swift 변경은 없습니다."
+    }
+  },
+  "verification": [
+    "2026-12-05 Asia/Seoul, 저장소 루트: npm run shared:generate 후 npm run shared:check, npm run verify 통과(서버 87개 중 server/test/observer.test.ts 4개, contracts/test/shared.test.mjs 9개, 웹 타입 검사·빌드).",
+    "web/: npm run typecheck, npm run test:features, node --experimental-strip-types --test test/routes.test.mjs 통과.",
+    "mobile/: JDK 17, THINK_MEET_SERVER_ORIGIN=https://10.0.2.2:8444로 ./gradlew :composeApp:testPlayStoreDebugUnitTest(60개, ObserverTest 3개) :composeApp:compileKotlinIosSimulatorArm64 :composeApp:checkDesignTokens :composeApp:checkContracts --offline 통과. 같은 주소와 Caddy 공개 루트 CA로 :composeApp:assemblePlayStoreDebug.",
+    "격리 환경(복제 DB think_meet_observer, 임시 API·Caddy https://10.0.2.2:8444, 공용 LiveKit·MinIO)에서 웹 관리자 390×844·학부모 820×1180, Android 학부모 420·180dpi로 목록·참관·채팅·1:1 수업·종료를 확인. LiveKit 서버에서 참관자 hidden=true·canPublish=false, 선생님 화면 참가자 3명. 증거: features/evidence/meeting-observer.md.",
+    "정리: 업로드 PDF 2개·LiveKit 방·복제 DB·임시 컨테이너·이미지 삭제, 에뮬레이터 밀도 420과 원래 설치본·teacher1 로그인 복원.",
+    "미실행: iOS Swift 빌드와 iPhone·iPad 실행, LiveKit 웹훅 경로(격리 API), 자녀 연결 해제 중 끊김, 과목 변경 중 참관 이어가기, Android 실기기, 원격 CI."
+  ]
+}

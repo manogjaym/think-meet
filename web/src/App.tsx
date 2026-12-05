@@ -1,4 +1,4 @@
-import { Suspense, useCallback, useEffect, useState } from "react"
+import { lazy, Suspense, useCallback, useEffect, useState } from "react"
 import { BrowserRouter, useLocation, useNavigate } from "react-router-dom"
 import { AppScreen, meetingKey } from "./app/AppScreen"
 import { Status } from "./app/Status"
@@ -21,6 +21,9 @@ import { exceptionType, parseRoute, screenPath } from "./routes"
 import type { HomeView } from "./screens/Home"
 import { initialJoinDevices, type JoinDevices } from "./screens/Join"
 import { attendanceFeature } from "./screens/StudentAttendance"
+import { isObserverRole } from "./lib/observer"
+
+const ObserverApp = lazy(() => import("./screens/Observe").then(m => ({ default: m.ObserverApp })))
 import "./service.css"
 
 export default function App() {
@@ -48,7 +51,8 @@ function Application() {
     prejoin: useFeature(prejoinFeature),
   }
   const directory = useLessonDirectory(user, screen !== "meeting" && screen !== "waiting")
-  const detail = useLessonDetail(user?.id, route, location.pathname, directory.lessons, navigate)
+  // meeting.observer: observers load lessons through their own screens, never as members.
+  const detail = useLessonDetail(isObserverRole(user?.role) ? undefined : user?.id, route, location.pathname, directory.lessons, navigate)
   const [homeView, setHomeView] = useState<HomeView>({ tab: "upcoming", search: "" })
   const [devices, setDevices] = useState<JoinDevices>(initialJoinDevices)
   const [admission, setAdmission] = useState<JoinResult>()
@@ -93,6 +97,8 @@ function Application() {
   if (auth.error) return <Status error={auth.error} retry={auth.retry} />
   if (!user) return <Login />
   if (route.page === "login") return <Status />
+  // meeting.observer: admin and parent accounts have their own list and read-only lesson screen.
+  if (isObserverRole(user.role)) return <Suspense fallback={<Status />}><ObserverApp user={user} route={route} navigate={navigate} onLogout={() => void auth.logout()} /></Suspense>
   const rootScreen = screen === "home" || (screen === "students" && features.attendance) || (screen === "form" && !lessonId && user.role === "teacher") || (screen === "class-notes" && features.notes)
   const rootTabs = rootScreen && (user.role === "teacher" || features.notes)
   return (

@@ -27,6 +27,15 @@ export class LiveKitAdapter {
     token.addGrant({ roomJoin: true, room, canPublish: true, canSubscribe, canPublishData: false })
     return token.toJwt()
   }
+  /**
+   * meeting.observer: a hidden, subscribe-only participant. Other participants never see it, and it cannot publish
+   * media or data. The identity is `observer:<userId>`, so it never collides with a lesson member.
+   */
+  async observerToken(room: string, user: { id: string; name: string }, identity: string) {
+    const token = new AccessToken(process.env.LIVEKIT_API_KEY, process.env.LIVEKIT_API_SECRET, { identity, name: user.name, ttl: '2m', metadata: JSON.stringify({ userId: user.id, role: 'observer' }) })
+    token.addGrant({ roomJoin: true, room, canPublish: false, canSubscribe: true, canPublishData: false, hidden: true, canUpdateOwnMetadata: false })
+    return token.toJwt()
+  }
   publicUrl() { return process.env.LIVEKIT_PUBLIC_URL || `${process.env.PUBLIC_ORIGIN?.replace(/^http/, 'ws')}/livekit` }
   /** Verifies a join token presented to the signalling proxy; returns undefined when it is invalid. */
   async verifyToken(token: string): Promise<{ sub?: string; video?: { room?: string }; metadata?: string } | undefined> {
@@ -35,6 +44,6 @@ export class LiveKitAdapter {
 }
 
 /** Parses participant/token metadata written by admissionToken; unreadable metadata matches no admission. */
-export function admissionMetadata(raw?: string | null): { admissionId?: string } {
+export function admissionMetadata(raw?: string | null): { admissionId?: string; role?: string; userId?: string } {
   try { return JSON.parse(raw || '{}') } catch { return {} }
 }

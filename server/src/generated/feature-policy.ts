@@ -1,5 +1,5 @@
 // Generated from features/catalog.json and contracts/. Do not edit.
-export const CONTRACT_REVISION = 18 as const;
+export const CONTRACT_REVISION = 20 as const;
 export const CAPABILITY_HEADERS = {"platform":"X-ThinkMeet-Platform","revision":"X-ThinkMeet-Contract-Revision"} as const;
 export type ClientPlatform = "web" | "android" | "ios";
 export type FeatureDefinition = { readonly id: string; readonly stage: "baseline" | "planned" | "in-progress" | "ready"; readonly requiresRevision: number; readonly defaultEnabled: boolean; readonly platforms: readonly ClientPlatform[] };
@@ -178,6 +178,17 @@ export const FEATURE_DEFINITIONS = [
       "android",
       "ios"
     ]
+  },
+  {
+    "id": "meeting.observer",
+    "stage": "in-progress",
+    "requiresRevision": 20,
+    "defaultEnabled": true,
+    "platforms": [
+      "web",
+      "android",
+      "ios"
+    ]
   }
 ] as const satisfies readonly FeatureDefinition[];
 export type FeatureId = typeof FEATURE_DEFINITIONS[number]["id"];
@@ -197,7 +208,8 @@ export const FEATURE_IDS = {
   "MeetingRemoteAnnotation": "meeting.remote-annotation",
   "ClassroomRepeatSchedule": "classroom.repeat-schedule",
   "ClassroomSubjectSwitch": "classroom.subject-switch",
-  "MeetingPrivateLesson": "meeting.private-lesson"
+  "MeetingPrivateLesson": "meeting.private-lesson",
+  "MeetingObserver": "meeting.observer"
 } as const satisfies Record<string, FeatureId>;
 export const HTTP_OPERATIONS: readonly { id: string; method: string; path: string; feature?: string; cleanup?: boolean }[] = [
   {
@@ -451,6 +463,18 @@ export const HTTP_OPERATIONS: readonly { id: string; method: string; path: strin
     "method": "GET",
     "path": "/api/v1/recordings/{id}/content",
     "feature": "classroom.recording"
+  },
+  {
+    "id": "listObservations",
+    "method": "GET",
+    "path": "/api/v1/observations",
+    "feature": "meeting.observer"
+  },
+  {
+    "id": "observeLesson",
+    "method": "POST",
+    "path": "/api/v1/lessons/{id}/observe",
+    "feature": "meeting.observer"
   }
 ];
 const COMMAND_FEATURES: Record<string, string | undefined> = {"lesson.start":"classroom.lesson-modes","lesson.mode.set":"classroom.lesson-modes","lesson.private.set":"meeting.private-lesson","chat.send":"classroom.core","hand.set":"classroom.core","share.start":"classroom.core","share.stop":undefined,"media.update":"classroom.core","document.page":"classroom.core","document.open":"classroom.textbook-picker","stroke.add":"classroom.core","stroke.erase":"classroom.core","annotation.undo":"classroom.core","annotation.redo":"classroom.core","annotation.clear":"classroom.core","assistance.request":"meeting.remote-assistance","assistance.respond":"meeting.remote-assistance","assistance.start":"meeting.remote-assistance","assistance.geometry":"meeting.remote-assistance","assistance.stop":undefined,"participant.control":"meeting.participant-controls"};

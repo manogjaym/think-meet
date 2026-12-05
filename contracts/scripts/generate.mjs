@@ -130,7 +130,7 @@ function kotlinModels(schemas) {
       if (optional && !hasDefault && !prop.nullable) lines.push('    @EncodeDefault(EncodeDefault.Mode.NEVER)')
       lines.push(`    val ${key}: ${type}${value === undefined ? '' : ` = ${value}`},`)
     }
-    if (s['x-kotlin-helper'] === 'user') lines.push(') {', '    val isTeacher: Boolean get() = role == "teacher"', '}')
+    if (s['x-kotlin-helper'] === 'user') lines.push(') {', '    val isTeacher: Boolean get() = role == "teacher"', '    /** meeting.observer: admin and parent accounts only watch lessons. */', '    val isObserver: Boolean get() = role == "admin" || role == "parent"', '}')
     else if (s['x-kotlin-helper'] === 'lesson') lines.push(') {', '    val canJoin: Boolean get() = status == "SCHEDULED" || status == "LIVE"', '    val isOpen: Boolean get() = accessMode == "OPEN"', '    fun isOwner(user: User): Boolean = teacher.id == user.id', '}')
     else lines.push(')')
     lines.push('')

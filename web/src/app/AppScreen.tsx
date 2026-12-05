@@ -174,6 +174,9 @@ export function AppScreen(props: AppScreenProps) {
           }}
         />
       )
+    case "observe":
+      // meeting.observer: only admin and parent accounts watch lessons (ObserverApp in App.tsx).
+      return <Exception type="account" setScreen={setScreen} />
     default:
       return <Ended lesson={lesson} user={user} role={lessonRole} setScreen={setScreen} onRecords={() => navigate("/class-notes?tab=records")} />
   }

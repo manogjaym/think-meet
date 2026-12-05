@@ -12,6 +12,12 @@ function comparable(value) {
   return value
 }
 const equal = (a, b) => JSON.stringify(comparable(a)) === JSON.stringify(comparable(b))
+/** Only appending values to an enum marked `x-additive-enum` is compatible; removing or changing any other key is not. */
+function additiveEnum(before, after) {
+  if (after?.['x-additive-enum'] !== true || !Array.isArray(before.enum) || !Array.isArray(after.enum)) return false
+  const { enum: oldValues, ...rest } = before, { enum: newValues, ...nextRest } = after
+  return equal(rest, nextRest) && oldValues.every((value, index) => newValues[index] === value)
+}
 
 /** Existing wire fields stay invariant; only optional properties and new operations are additive. */
 export function assertCompatible(previous, current) {
@@ -28,6 +34,8 @@ export function assertCompatible(previous, current) {
       const { properties: _p, required: _r, ...rest } = before
       const { properties: _np, required: _nr, ...nextRest } = after
       if (!equal(rest, nextRest)) issues.push(`${location}: changed object wire constraints`)
+    } else if (additiveEnum(before, after)) {
+      // Response-only enums marked x-additive-enum may gain values; clients read them as plain strings.
     } else if (!equal(before, after)) issues.push(`${location}: changed wire type/default/enum/constraints`)
   }
   for (const [name, model] of Object.entries(previous.openapi.components.schemas)) schema(model, current.openapi.components.schemas[name], `model ${name}`)

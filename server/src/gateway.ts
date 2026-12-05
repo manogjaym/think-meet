@@ -5,7 +5,7 @@ import { z } from 'zod'
 import { Auth } from './auth'
 import { Lessons } from './lessons'
 import { ApiError, toErrorBody, type ErrorCode } from './errors'
-import { assertLessonAccess } from './lesson/access'
+import { assertLessonAccess, assertObserverAccess, isObserver } from './lesson/access'
 import { readShare } from './lesson/share'
 import type { LessonRealtimeSink } from './realtime-port'
 import { FeaturePolicy } from './features'
@@ -34,7 +34,7 @@ export class Gateway implements OnGatewayConnection, OnGatewayDisconnect, OnModu
   onModuleInit() { this.lessons.realtime.attach(this) }
   /** Each socket receives its own view (meeting.private-lesson hides content from waiting students). */
   publishSnapshot(id: string, snapshot: MeetingSnapshotDto) {
-    return this.emitAuthorized(id, SOCKET_EVENTS.Snapshot, snapshot, new Set(snapshot.participants.map((member: { user: { id: string } }) => member.user.id)), undefined, user => viewSnapshot(snapshot, user.id))
+    return this.emitAuthorized(id, SOCKET_EVENTS.Snapshot, snapshot, new Set(snapshot.participants.map((member: { user: { id: string } }) => member.user.id)), undefined, user => viewSnapshot(snapshot, user.id, isObserver(user)))
   }
   notifyUsers(ids: string[]) { for (const id of ids) this.server?.to(`user:${id}`).emit(SOCKET_EVENTS.LessonsChanged) }
   notifyAllUsers() { this.server?.emit(SOCKET_EVENTS.LessonsChanged) }
@@ -53,6 +53,8 @@ export class Gateway implements OnGatewayConnection, OnGatewayDisconnect, OnModu
    * Every delivery re-checks each socket's session, so a revoked session or kicked member stops
    * receiving immediately. Within one delivery the session lookup is shared per cookie and, when no
    * participant set is given, the lesson is read once and checked in memory.
+   * meeting.observer: observers are never in the participant set; they are checked against the lesson instead
+   * (without requiring LIVE, so the ENDED snapshot that ends or continues the lesson still reaches them).
    */
   async emitAuthorized(id: string, event: string, payload: any, allowed?: Set<string>, exceptSocketId?: string, view?: (user: PublicUser) => unknown) {
     if (!this.server) return
@@ -64,7 +66,8 @@ export class Gateway implements OnGatewayConnection, OnGatewayDisconnect, OnModu
     await Promise.all(sockets.map(async socket => {
       try {
         const user = await userFor(socket.handshake.headers.cookie)
-        if (allowed) { if (!allowed.has(user.id)) throw new ApiError('ACCOUNT', '이 수업의 초대 대상이 아닙니다.', 403) }
+        if (isObserver(user)) assertObserverAccess(await (lesson ??= this.lessons.get(id)), user, await this.lessons.childIds(user))
+        else if (allowed) { if (!allowed.has(user.id)) throw new ApiError('ACCOUNT', '이 수업의 초대 대상이 아닙니다.', 403) }
         else assertLessonAccess(await (lesson ??= this.lessons.get(id)), user, true)
         const delivered = view ? view(user) : payload
         if (delivered !== undefined) socket.emit(event, delivered)
@@ -149,6 +152,7 @@ export class Gateway implements OnGatewayConnection, OnGatewayDisconnect, OnModu
       this.rate(socket)
       const command: CommandEnvelope = commandSchema.parse(input)
       const user = command.type.startsWith('assistance.') ? await this.assistanceUser(socket) : await this.auth.userFromCookie(socket.handshake.headers.cookie)
+      if (isObserver(user)) throw new ApiError('FORBIDDEN', '참관 중에는 수업을 조작할 수 없어요.', 403)
       this.features.assertEvent(SOCKET_EVENTS.Command, command, socket.handshake.headers, socket.handshake.auth)
       if (command.type === 'lesson.start' || command.type === 'lesson.mode.set' || command.type === 'lesson.private.set' || command.type === 'document.open' || command.type === 'participant.control') this.assertLessonSocket(socket, command.lessonId, user.id)
       if (command.type === 'participant.control') return await this.participantControl(user, command)
@@ -207,8 +211,8 @@ export class Gateway implements OnGatewayConnection, OnGatewayDisconnect, OnModu
       if (!share || share.id !== body.shareId || share.page !== body.page || !annotationAllowed(lesson, user.id)) return
       if (!remoteAnnotationAllowed(this.lessons.currentAssistance(body.lessonId), share, user.id, lesson) || privateExcluded(lesson, user.id)) return
       const preview = { ...body, authorId: user.id }
-      // Waiting students of a private lesson never receive its strokes.
-      await this.emitAuthorized(body.lessonId, SOCKET_EVENTS.StrokePreview, preview, undefined, socket.id, viewer => privateExcluded(lesson, viewer.id) ? undefined : preview)
+      // Waiting students of a private lesson never receive its strokes; observers do (meeting.observer).
+      await this.emitAuthorized(body.lessonId, SOCKET_EVENTS.StrokePreview, preview, undefined, socket.id, viewer => !isObserver(viewer) && privateExcluded(lesson, viewer.id) ? undefined : preview)
     } catch (error) {
       if (error instanceof ApiError && ['FEATURE_UNAVAILABLE', 'CLIENT_UPDATE_REQUIRED'].includes((error.getResponse() as { code: string }).code)) socket.emit(SOCKET_EVENTS.RoomError, socketError(error))
     }

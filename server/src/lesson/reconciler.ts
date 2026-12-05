@@ -3,6 +3,7 @@ import { TrackSource } from 'livekit-server-sdk'
 import type { Lessons } from '../lessons'
 import { readShare } from './share'
 import { syncPrivateMedia } from './private-lesson'
+import { observerUserId } from './access'
 
 const screenShareRecoveryMs = 30_000
 
@@ -37,6 +38,8 @@ export class LessonReconciler {
     try { participants = await lessons.livekit.listParticipants(lesson.roomName) } catch (error: any) { if (error.status !== 404 && error.code !== 'not_found') return; participants = [] }
     let changed = false
     for (const participant of participants) {
+      // meeting.observer: re-checks the observer's permission (e.g. a removed parent link) without a broadcast.
+      if (observerUserId(participant.identity) !== undefined) { await lessons.applyObserver(lesson, participant); continue }
       const member = lesson.members.find(member => member.userId === participant.identity)
       if (!member?.online || member.banned) { await lessons.applyParticipant(lesson, participant); changed = true }
     }

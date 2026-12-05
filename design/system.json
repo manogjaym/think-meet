@@ -75,6 +75,27 @@
     "notesPrivateNotice": "1:1 수업 중인 학생에게만 보여요.",
     "meetingChatNotice": "이 수업의 참여자 모두에게 메시지가 전달됩니다.",
     "meetingPrivateChatNotice": "1:1 수업 중에는 선생님과 학생 두 사람에게만 메시지가 전달돼요.",
+    "observerRoleAdmin": "관리자",
+    "observerRoleParent": "학부모",
+    "observerHomeTitle": "참관할 수 있는 수업",
+    "observerHomeAdminCopy": "진행 중인 수업을 보기만 할 수 있어요. 참관자는 다른 참여자에게 보이지 않아요.",
+    "observerHomeParentCopy": "자녀가 참여하는 수업을 보기만 할 수 있어요. 참관자는 다른 참여자에게 보이지 않아요.",
+    "observerLiveSection": "진행 중",
+    "observerScheduledSection": "예정",
+    "observerEmptyLive": "지금 진행 중인 수업이 없어요.",
+    "observerEmptyScheduled": "예정된 수업이 없어요.",
+    "observerNoChildren": "자녀가 참여하는 수업이 없어요. 자녀 연결이 필요하면 관리자에게 문의해 주세요.",
+    "observerChildren": "자녀 {names}",
+    "observerWatch": "참관하기",
+    "observerNotStarted": "수업이 시작되면 참관할 수 있어요.",
+    "observerUnavailable": "참관 기능을 이용할 수 없어요. 앱을 업데이트하거나 잠시 후 다시 시도해 주세요.",
+    "observerBadge": "참관 중",
+    "observerLeave": "참관 종료",
+    "observerEnded": "수업이 종료되어 참관을 마쳤어요.",
+    "observerWaitingVideo": "참여자의 영상을 기다리고 있어요.",
+    "observerChatReadOnly": "참관 중에는 채팅을 볼 수만 있어요.",
+    "observerSoundOn": "소리 켜기",
+    "observerSoundOff": "소리 끄기",
     "participantMicOn": "마이크 켜기",
     "participantMicOff": "마이크 끄기",
     "participantCameraOn": "카메라 켜기",
@@ -500,6 +521,41 @@
         "layout.attendanceMaxWidth",
         "layout.attendanceDialogWidth"
       ]
+    },
+    "observerHome": {
+      "web": "web/src/screens/Observe.tsx",
+      "native": "mobile/composeApp/src/commonMain/kotlin/com/woongjin/thinkmeet/ui/ObserverScreens.kt",
+      "sections": [
+        "brand-and-account-header",
+        "role-greeting-and-title",
+        "hidden-observer-copy",
+        "ended-notice",
+        "live-lessons-with-watch-button",
+        "scheduled-lessons-not-started"
+      ],
+      "layout": [
+        "layout.dashboardMaxWidth",
+        "layout.dashboardFeatureWide",
+        "layout.dashboardCompact"
+      ],
+      "interaction": "meeting.observer: 관리자·학부모 계정의 홈입니다. 루트 탭 없이 브랜드와 계정(이름·역할, 로그아웃)만 둡니다. 진행 중 수업 카드는 참관하기 버튼, 예정 수업 카드는 '수업이 시작되면 참관할 수 있어요.'를 표시하고 학부모에게는 자녀 이름을 함께 보여 줍니다. 휴대폰 폭에서는 카드 내용 아래에 버튼을 둡니다. 목록은 15초마다 새로 고칩니다."
+    },
+    "observerMeeting": {
+      "web": "web/src/screens/Observe.tsx",
+      "native": "mobile/composeApp/src/commonMain/kotlin/com/woongjin/thinkmeet/meeting/ObserverMeetingScreen.kt",
+      "sections": [
+        "dark-header-with-observer-badge",
+        "private-lesson-status",
+        "gallery-or-read-only-shared-stage",
+        "white-side-panel-people-or-read-only-chat",
+        "observer-call-controls"
+      ],
+      "layout": [
+        "layout.meetingOverlayBreakpoint",
+        "layout.meetingCompactBreakpoint",
+        "layout.meetingPanelWidth"
+      ],
+      "interaction": "meeting.observer: 수업 화면과 같은 어두운 머리글·무대·흰 옆 패널을 쓰되 머리글에 '참관 중'을 표시합니다. 판서 도구·페이지 이동·재생 제어·화면 저장·채팅 입력·손들기·마이크·카메라·공유·더보기는 없습니다. 하단 바는 소리 끄기/켜기, 참석자, 채팅, 참관 종료만 둡니다. 1:1 수업 중에도 대기 화면 없이 모든 참여자와 1:1 채팅을 봅니다. 참여자 영상이 없으면 무대에 '참여자의 영상을 기다리고 있어요.'를 표시합니다."
     }
   },
   "nativeAdaptations": [

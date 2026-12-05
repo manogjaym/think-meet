@@ -175,12 +175,16 @@ Snapshot의 `messages`는 최신 100개를 시간순으로 담습니다. 각 메
 서비스 컨테이너 또는 서비스 환경변수가 설정된 환경에서 실행합니다.
 
 ```sh
-USER_PASSWORD=… npm run cli -- user:add <username> <teacher|student> <name>
+USER_PASSWORD=… npm run cli -- user:add <username> <teacher|student|admin|parent> <name>
 USER_PASSWORD=… npm run cli -- user:reset <username>
 USER_PASSWORD=… npm run cli -- user:reset-all
 npm run cli -- roster:add <teacher username> <student username>
+npm run cli -- guardian:add <parent username> <student username>
+npm run cli -- guardian:remove <parent username> <student username>
 npm run cli -- users
 ```
+
+`admin`(관리자)·`parent`(학부모)는 수업을 보기만 하는 참관 계정입니다. 학부모는 `guardian:add`로 연결한 자녀의 수업만 참관합니다([meeting.observer](../features/meeting-observer.md)).
 
 `user:reset`은 해당 계정의 로그인 세션도 폐기합니다. `user:reset-all`은 모든 비밀번호 변경·세션 폐기를 원자적으로 처리합니다. `users`는 공개 계정 필드만 출력합니다.
 

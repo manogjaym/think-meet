@@ -43,14 +43,15 @@ import kotlinx.coroutines.launch
  * meeting.private-lesson as seen by one viewer (web: lib/privateLesson.ts). The server hides content from waiting
  * students (they get no `studentId`) and stops their media; [hidden] keeps their tiles out of the private lesson.
  */
-internal data class PrivateLessonView(val active: Boolean, val waiting: Boolean, val studentId: String?, private val teacherId: String?) {
-    fun hidden(identity: String) = active && !waiting && identity != teacherId && identity != studentId
+internal data class PrivateLessonView(val active: Boolean, val waiting: Boolean, val studentId: String?, private val teacherId: String?, private val observer: Boolean = false) {
+    fun hidden(identity: String) = active && !observer && !waiting && identity != teacherId && identity != studentId
 }
 
-internal fun privateLessonView(snapshot: MeetingSnapshot?, userId: String): PrivateLessonView {
+/** meeting.observer: [observer] viewers watch everyone and never wait. */
+internal fun privateLessonView(snapshot: MeetingSnapshot?, userId: String, observer: Boolean = false): PrivateLessonView {
     val privateLesson = snapshot?.privateLesson ?: return PrivateLessonView(false, false, null, null)
     val teacherId = snapshot.lesson.teacher.id
-    return PrivateLessonView(true, userId != teacherId && privateLesson.studentId != userId, privateLesson.studentId, teacherId)
+    return PrivateLessonView(true, !observer && userId != teacherId && privateLesson.studentId != userId, privateLesson.studentId, teacherId, observer)
 }
 
 /** The owner picks the one student to teach; during a private lesson the same dialog changes the student or ends it. */

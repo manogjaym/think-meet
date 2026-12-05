@@ -850,6 +850,40 @@
           }},
         "ios": {"status": "pending", "checks": [], "evidence": []}
       }
+    },
+    {
+      "id": "meeting.observer",
+      "title": "관리자·학부모 수업 참관",
+      "stage": "in-progress",
+      "requiresRevision": 20,
+      "defaultEnabled": true,
+      "platforms": ["web", "android", "ios"],
+      "spec": "meeting-observer.md",
+      "contracts": {
+        "operations": ["listObservations", "observeLesson"],
+        "events": [],
+        "commands": []
+      },
+      "implementation": {
+        "server": {"status": "done", "files": ["server/src/lesson/access.ts", "server/src/lessons.ts", "server/src/gateway.ts", "server/src/lesson/livekit.ts", "server/src/lesson/private-lesson.ts", "server/src/http/lessons.controller.ts", "server/src/cli.ts"]},
+        "web": {"status": "done", "files": ["web/src/screens/Observe.tsx", "web/src/lib/observer.ts", "web/src/App.tsx", "web/src/components/meeting/SharedStage.tsx"]},
+        "android": {"status": "done", "files": ["mobile/composeApp/src/commonMain/kotlin/com/woongjin/thinkmeet/ui/ObserverScreens.kt", "mobile/composeApp/src/commonMain/kotlin/com/woongjin/thinkmeet/meeting/ObserverMeetingScreen.kt", "mobile/composeApp/src/commonMain/kotlin/com/woongjin/thinkmeet/ui/AppState.kt", "mobile/composeApp/src/commonMain/kotlin/com/woongjin/thinkmeet/App.kt"]},
+        "ios": {"status": "done", "files": ["mobile/composeApp/src/commonMain/kotlin/com/woongjin/thinkmeet/ui/ObserverScreens.kt", "mobile/composeApp/src/commonMain/kotlin/com/woongjin/thinkmeet/meeting/ObserverMeetingScreen.kt", "mobile/composeApp/src/commonMain/kotlin/com/woongjin/thinkmeet/ui/AppState.kt", "mobile/composeApp/src/commonMain/kotlin/com/woongjin/thinkmeet/App.kt"]}
+      },
+      "verification": {
+        "server": {"status": "passed", "checks": ["server/test/observer.test.ts"], "evidence": ["features/evidence/meeting-observer.md"]},
+        "web": {"status": "passed", "checks": ["web/test/routes.test.mjs"], "evidence": ["features/evidence/meeting-observer.md"],
+          "screens": {
+            "phone": {"status": "passed", "evidence": ["features/evidence/meeting-observer/web-admin-phone-home.png", "features/evidence/meeting-observer/web-admin-phone-meeting.png", "features/evidence/meeting-observer/web-admin-phone-chat.png"]},
+            "tablet": {"status": "passed", "evidence": ["features/evidence/meeting-observer/web-parent-tablet-home.png", "features/evidence/meeting-observer/web-parent-tablet-meeting.png", "features/evidence/meeting-observer/web-parent-tablet-private-chat.png"]}
+          }},
+        "android": {"status": "passed", "checks": ["mobile/composeApp/src/commonTest/kotlin/com/woongjin/thinkmeet/meeting/ObserverTest.kt"], "evidence": ["features/evidence/meeting-observer.md"],
+          "screens": {
+            "phone": {"status": "passed", "evidence": ["features/evidence/meeting-observer/android-parent-phone-home.png", "features/evidence/meeting-observer/android-parent-phone-meeting.png", "features/evidence/meeting-observer/android-parent-phone-chat.png"]},
+            "tablet": {"status": "passed", "evidence": ["features/evidence/meeting-observer/android-parent-tablet-private.png", "features/evidence/meeting-observer/android-parent-tablet-ended.png"]}
+          }},
+        "ios": {"status": "pending", "checks": [], "evidence": []}
+      }
     }
   ]
 }

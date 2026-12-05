@@ -34,6 +34,8 @@ sealed interface Route {
         override val lesson: Lesson get() = continued ?: admission.lesson
     }
     data class Ended(override val lesson: Lesson) : ForLesson
+    /** meeting.observer: the read-only lesson of an admin or parent account. */
+    data class Observe(override val lesson: Lesson) : ForLesson
 }
 
 private fun Route.refreshFrom(lessons: List<Lesson>): Route {
@@ -47,6 +49,7 @@ private fun Route.refreshFrom(lessons: List<Lesson>): Route {
         is Route.Waiting -> copy(lesson = current)
         is Route.Meeting -> if (continued != null) copy(continued = current) else copy(admission = admission.copy(lesson = current))
         is Route.Ended -> copy(lesson = current)
+        is Route.Observe -> this
     }
 }
 
@@ -56,6 +59,10 @@ data class AppUiState(
     val user: User? = null,
     val lessons: List<Lesson> = emptyList(),
     val students: List<User> = emptyList(),
+    /** meeting.observer: lessons an admin or parent account may watch (empty for members). */
+    val observations: List<ObservationLesson> = emptyList(),
+    /** meeting.observer: why the last observation ended, shown on the observation list. */
+    val observerNotice: String? = null,
     val route: Route = Route.Home,
     val error: String? = null,
     val camera: Boolean = true,
@@ -189,6 +196,17 @@ class AppState(val api: ThinkMeetApi, private val scope: CoroutineScope) {
         try {
             val user = state.value.user ?: return
             val version = sessionVersion
+            if (user.isObserver) {
+                // meeting.observer: observers are not lesson members; an unsupported server leaves the list empty.
+                val feature = ContractProtocol.FeatureIds.MeetingObserver
+                // Right after sign-in the capability answer may still be loading; ask once before giving up.
+                val rows = if (supportsFeature(feature) || api.refreshCapabilities().supports(feature)) api.observations() else emptyList()
+                currentCoroutineContext().ensureActive()
+                mutable.update { old ->
+                    if (version != sessionVersion || old.user?.id != user.id || closed) old else old.copy(observations = rows, error = null)
+                }
+                return
+            }
             coroutineScope {
                 val lessons = async { api.lessons() }
                 val students = async { if (user.role == "teacher") api.students() else emptyList() }
@@ -215,6 +233,17 @@ class AppState(val api: ThinkMeetApi, private val scope: CoroutineScope) {
         reload()
     }
     fun open(lesson: Lesson) = openLesson(lesson) { Route.Detail(it) }
+    /** meeting.observer: opens the read-only lesson; the screen requests its own hidden admission. */
+    fun observe(lesson: Lesson) {
+        cancelWork(); cancelWaiting()
+        mutable.update { it.copy(route = Route.Observe(lesson), error = null, observerNotice = null) }
+    }
+    /** meeting.observer: back to the observation list, with [notice] when the lesson ended or access was lost. */
+    fun observerExit(notice: String?) {
+        if (state.value.route !is Route.Observe) return
+        mutable.update { it.copy(route = Route.Home, observerNotice = notice) }
+        reload()
+    }
     fun prejoin(lesson: Lesson) {
         chooseRecording(false)
         openLesson(lesson) { Route.Prejoin(it) }

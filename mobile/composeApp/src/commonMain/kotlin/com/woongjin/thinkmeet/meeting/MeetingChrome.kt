@@ -2,6 +2,7 @@ package com.woongjin.thinkmeet.meeting
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -69,7 +70,9 @@ internal fun MeetingLightPanel(modifier: Modifier, overlay: Boolean = false, con
 @Composable
 internal fun MeetingHeader(
     lesson: Lesson, state: MediaState, socketConnected: Boolean, serverTime: String?, grid: Boolean,
-    compact: Boolean, width: Dp, instructionPhase: String? = null, instructionStartedAt: String? = null, subjectName: String? = null, showLayout: Boolean = true, recording: Boolean = false, onLayout: () -> Unit,
+    compact: Boolean, width: Dp, instructionPhase: String? = null, instructionStartedAt: String? = null, subjectName: String? = null, showLayout: Boolean = true, recording: Boolean = false,
+    /** meeting.observer: the "참관 중" badge of the read-only lesson. */
+    observer: Boolean = false, onLayout: () -> Unit,
 ) {
     val short = LocalMeetingShort.current
     val height = if (short) 62.dp else if (compact) LayoutToken.MeetingHeaderCompact else if (width <= LayoutToken.MeetingOverlayBreakpoint) LayoutToken.MeetingHeaderMedium else LayoutToken.MeetingHeader
@@ -93,6 +96,7 @@ internal fun MeetingHeader(
         }
         if (width > LayoutToken.MeetingOverlayBreakpoint) Spacer(Modifier.width(if (width <= LayoutToken.MeetingMediumBreakpoint) Space.S2 else Space.S12))
         if (recording) RecordingIndicator(compact)
+        if (observer) ObserverBadge()
         if (instructionPhase != "preparing") MeetingElapsed(instructionStartedAt ?: lesson.startedAt, serverTime)
         if (!compact) Spacer(Modifier.width(if (width <= LayoutToken.MeetingMediumBreakpoint) Space.S2 else Space.S12))
         if (showLayout) Surface(onClick = onLayout, modifier = if (compact) Modifier.widthIn(min = 42.dp) else Modifier, shape = RoundedCornerShape(Corner.R8), color = Color.Transparent,
@@ -210,8 +214,18 @@ internal fun MeetingControls(
     }
 }
 
+/** meeting.observer: marks the read-only lesson in the header (web: .observer-badge). */
 @Composable
-private fun MeetingControl(
+private fun ObserverBadge() {
+    Row(Modifier.border(Space.S1, Palette.MeetingBorder, RoundedCornerShape(Corner.R5)).padding(horizontal = Space.S8, vertical = Space.S4),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.S6)) {
+        DesignIcon("user", Modifier.size(Space.S14), Palette.MeetingText)
+        Text(DesignContent.ObserverBadge, style = MaterialTheme.typography.labelSmall.copy(fontSize = Type.Caption, lineHeight = Type.Caption * 1.5f), fontWeight = DesignWeight.SemiBold, color = Palette.MeetingText, maxLines = 1)
+    }
+}
+
+@Composable
+internal fun MeetingControl(
     icon: String, label: String, description: String, compact: Boolean, width: Dp,
     selected: Boolean = false, muted: Boolean = false, badge: Int = 0, onClick: () -> Unit,
 ) {

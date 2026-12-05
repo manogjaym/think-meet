@@ -47,6 +47,7 @@ import kotlinx.coroutines.flow.asSharedFlow
 import androidx.core.view.doOnPreDraw
 import com.woongjin.thinkmeet.data.AssistanceGeometry
 import com.woongjin.thinkmeet.data.AssistancePointer
+import com.woongjin.thinkmeet.data.AssistanceInput
 import com.woongjin.thinkmeet.design.generated.DesignTokens
 import io.livekit.android.room.track.LocalVideoTrack
 import kotlinx.coroutines.CancellationException
@@ -115,8 +116,22 @@ internal class AndroidRemoteAssistanceController(
     private var draftPreviewAt = 0L
     private val inputs = MutableSharedFlow<StudentAnnotationInput>(extraBufferCapacity = 64, onBufferOverflow = BufferOverflow.DROP_OLDEST)
     override val studentInput = inputs.asSharedFlow()
+    // meeting.remote-control: the request card or control bar over other apps, and the gesture replay.
+    private var controlMode = RemoteControlMode.Off
+    private val serviceReady = mutableStateOf(RemoteControlBridge.service.value != null)
+    private val controlBlocked = mutableStateOf(false)
+    private var controlCard: OverlayWindow? = null
+    private var controlBar: OverlayWindow? = null
+    private val decisions = MutableSharedFlow<RemoteControlDecision>(extraBufferCapacity = 8, onBufferOverflow = BufferOverflow.DROP_OLDEST)
+    override val remoteControlDecisions = decisions.asSharedFlow()
+    private val unblock = Runnable { controlBlocked.value = false }
+    private val player = RemoteGesturePlayer(handler, { RemoteControlBridge.service.value },
+        { service, x, y -> ownTouchableAt(x, y) || remoteControlBlockedAt(service, context.packageName, x, y) },
+        { controlBlocked.value = true; handler.removeCallbacks(unblock); handler.postDelayed(unblock, 2_000) })
     /** Hosts the toolbar's Compose view; set by [rememberRemoteAssistanceController]. */
     internal var toolbarHost: MainActivity? = null
+    /** The PiP action bar's bounds; set by [rememberRemoteAssistanceController]. */
+    internal var companionBounds: (() -> Rect?)? = null
     /** Raises other app overlays (the PiP action bar) above a newly added overlay window. */
     internal var raiseCompanions: (() -> Unit)? = null
     internal var permissionRequest: ((CompletableDeferred<Unit>) -> Unit)? = null
@@ -142,6 +157,13 @@ internal class AndroidRemoteAssistanceController(
     }
 
     init {
+        scope.launch {
+            RemoteControlBridge.service.collect { service ->
+                serviceReady.value = service != null
+                // Turning the service off in the OS settings ends control like the student's stop button.
+                if (service == null && controlMode == RemoteControlMode.Active) { player.release(); decisions.tryEmit(RemoteControlDecision.Stop) }
+            }
+        }
         if (media != null) scope.launch {
             media.state.collect { value ->
                 if (ownsCapture && !starting && (!value.screenSharing || !value.connected)) captureStopped(null)
@@ -296,12 +318,14 @@ internal class AndroidRemoteAssistanceController(
         view.draft = draft?.let { RemoteStroke("pen", studentColor.value, it.toList()) }
         view.onTouch = ::studentTouch
         // Only an active pen or eraser takes touches; otherwise they pass through to the app underneath.
-        val touchable = studentMode && studentTool.value != null
+        // While the teacher controls the device, the student's drawing input stays off so replayed touches reach the app.
+        val touchable = studentMode && studentTool.value != null && controlMode != RemoteControlMode.Active
         val flags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
             WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS or if (touchable) 0 else WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
         val params = overlayParams ?: WindowManager.LayoutParams(geometry.width, geometry.height, WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
             flags, PixelFormat.TRANSLUCENT).apply {
             gravity = Gravity.TOP or Gravity.LEFT
+            title = RemoteControlPassThroughTitles.first()
             alpha = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S)
                 min(.8f, context.getSystemService(InputManager::class.java).maximumObscuringOpacityForTouch) else .8f
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) { setFitInsetsTypes(0); layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS }
@@ -348,6 +372,84 @@ internal class AndroidRemoteAssistanceController(
         pointerAt = null; annotations = emptyList(); studentMode = false; draft = null
         removeOverlay()
         removeToolbar()
+        controlMode = RemoteControlMode.Off
+        syncControl()
+    }
+
+    override fun setRemoteControl(mode: RemoteControlMode) {
+        if (Looper.myLooper() != Looper.getMainLooper()) { handler.post { setRemoteControl(mode) }; return }
+        val next = if (closed || !ownsCapture) RemoteControlMode.Off else mode
+        if (controlMode == next) return
+        controlMode = next
+        controlBlocked.value = false
+        syncControl()
+        // Pen input pauses while the teacher controls the device and resumes afterwards.
+        if (studentMode) renderOverlay()
+    }
+
+    override fun performRemoteInput(input: AssistanceInput) {
+        if (Looper.myLooper() != Looper.getMainLooper()) { handler.post { performRemoteInput(input) }; return }
+        val geometry = mutable.value.geometry ?: return
+        if (closed || !ownsCapture || controlMode != RemoteControlMode.Active || input.geometryVersion != geometry.version) return
+        val x = ((input.x ?: 0.0).coerceIn(0.0, 1.0) * (geometry.width - 1)).toFloat()
+        val y = ((input.y ?: 0.0).coerceIn(0.0, 1.0) * (geometry.height - 1)).toFloat()
+        when (input.action) {
+            "down" -> player.down(x, y)
+            "move" -> player.move(x, y, input.time?.toLong())
+            "up" -> player.up(x, y, input.time?.toLong())
+            "cancel" -> player.release()
+            "back" -> player.global(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_BACK)
+            "home" -> player.global(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_HOME)
+            "recents" -> player.global(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_RECENTS)
+        }
+        // The student (and the teacher, through the capture) sees where the teacher is touching.
+        if (input.x != null && input.y != null && input.action in setOf("down", "move", "up"))
+            showPointer(AssistancePointer("", input.sessionId, input.shareId, input.geometryVersion, input.x!!, input.y!!))
+    }
+
+    /** This app's own buttons over other apps (control bar, request card, student toolbar, PiP action bar). */
+    private fun ownTouchableAt(x: Float, y: Float): Boolean =
+        listOfNotNull(controlBar?.view?.screenBounds(), controlCard?.view?.screenBounds(), toolbar?.screenBounds(), companionBounds?.invoke())
+            .any { it.contains(x.toInt(), y.toInt()) }
+
+    /** Shows the request card or the control bar for [controlMode]; Off lifts a held finger and removes both. */
+    private fun syncControl() {
+        if (controlMode != RemoteControlMode.Active) player.release()
+        if (controlMode != RemoteControlMode.Requested) controlCard = controlCard?.let { it.remove(); null }
+        if (controlMode != RemoteControlMode.Active) controlBar = controlBar?.let { it.remove(); null }
+        when (controlMode) {
+            RemoteControlMode.Requested -> if (controlCard == null) controlCard = addComposeOverlay("ThinkMeetRemoteControlRequest",
+                WindowManager.LayoutParams.MATCH_PARENT, Gravity.CENTER, 0) {
+                RemoteControlRequestCard(serviceReady.value, Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU,
+                    onOpenSettings = { RemoteControlBridge.openSettings(context) }, onOpenAppInfo = { RemoteControlBridge.openAppInfo(context) },
+                    onDecline = { decisions.tryEmit(RemoteControlDecision.Decline) },
+                    onAllow = { if (RemoteControlBridge.service.value != null) decisions.tryEmit(RemoteControlDecision.Allow) })
+            }
+            RemoteControlMode.Active -> if (controlBar == null) controlBar = addComposeOverlay("ThinkMeetRemoteControlBar",
+                WindowManager.LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.CENTER_HORIZONTAL, 0) {
+                RemoteControlActiveBar(controlBlocked.value) { player.release(); decisions.tryEmit(RemoteControlDecision.Stop) }
+            }
+            RemoteControlMode.Off -> Unit
+        }
+    }
+
+    /** A small Compose window over other apps, hosted by the meeting Activity like the student toolbar. */
+    private fun addComposeOverlay(title: String, width: Int, gravity: Int, y: Int, content: @Composable () -> Unit): OverlayWindow? {
+        val host = toolbarHost
+        if (closed || host == null || host.isDestroyed || !Settings.canDrawOverlays(context)) return null
+        val windowContext = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R)
+            host.applicationContext.createWindowContext(host.display ?: return null, WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY, null)
+        else host.applicationContext
+        val manager = windowContext.getSystemService(WindowManager::class.java)
+        val view = ComposeView(windowContext).apply {
+            setViewTreeLifecycleOwner(host); setViewTreeViewModelStoreOwner(host); setViewTreeSavedStateRegistryOwner(host)
+            setContent(content)
+        }
+        val params = WindowManager.LayoutParams(width, WindowManager.LayoutParams.WRAP_CONTENT,
+            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY, WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE, PixelFormat.TRANSLUCENT).apply {
+            this.gravity = gravity; this.y = y; this.title = title
+        }
+        return try { manager.addView(view, params); OverlayWindow(view, manager) } catch (_: RuntimeException) { null }
     }
 
     /** Pen strokes and eraser touches in display pixels, sent as 0~1 points like the teacher's. */
@@ -504,6 +606,11 @@ internal class AndroidRemoteAssistanceController(
     }
 }
 
+/** One Compose overlay window and the manager that added it. */
+private class OverlayWindow(val view: View, val manager: WindowManager) {
+    fun remove() { runCatching { manager.removeViewImmediate(view) } }
+}
+
 /** Full-display canvas in screen pixels: the teacher's strokes, then the pointer on top. Never touchable. */
 private class AssistanceOverlayView(context: Context) : View(context) {
     var pointer: android.graphics.PointF? = null
@@ -564,6 +671,7 @@ actual fun rememberRemoteAssistanceController(media: MediaController): RemoteAss
         val host = context.findMainActivity()
         controller.toolbarHost = host
         controller.raiseCompanions = { host?.pictureInPictureController?.raiseActionBar() }
+        controller.companionBounds = { host?.pictureInPictureController?.actionBarBounds() }
         controller.permissionRequest = { result ->
             pending?.cancel(); pending = result
             permissionPip?.endTransientInteraction()

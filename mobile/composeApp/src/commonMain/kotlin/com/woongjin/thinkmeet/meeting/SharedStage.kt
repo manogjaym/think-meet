@@ -61,6 +61,8 @@ import androidx.compose.ui.window.PopupProperties
 import com.woongjin.thinkmeet.data.*
 import com.woongjin.thinkmeet.platform.*
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.*
 import kotlin.math.min
@@ -107,6 +109,8 @@ internal fun SharedStage(
     // The server marks sessions whose student app draws strokes over its own screen (Android only, never iOS).
     val remoteAnnotationEnabled = capabilities.supports(ContractProtocol.FeatureIds.MeetingRemoteAnnotation)
     val remoteDraw = remoteAnnotationEnabled && owner && assistance?.annotation == true
+    // meeting.remote-control: the server marks sessions whose student app can replay touches (Android only).
+    val control = assistance?.control?.takeIf { owner && it != "unavailable" && capabilities.supports(ContractProtocol.FeatureIds.MeetingRemoteControl) }
     val scope = rememberCoroutineScope()
     var annotating by remember(share.id) { mutableStateOf(false) }
     // Classroom and mirroring modes keep annotation on; legacy rooms still start and stop it explicitly.
@@ -138,6 +142,13 @@ internal fun SharedStage(
         draft = null
         // A mirroring session starts with the pointer; ordinary shares never offer it.
         if (assistance != null) { annotating = false; tool = "pointer" } else if (tool == "pointer") tool = "pen"
+    }
+    // Allowing control selects the control tool; when control ends the teacher falls back to the pointer.
+    LaunchedEffect(control) { if (control == "active") tool = "control" else if (tool == "control") tool = "pointer" }
+    // One sender keeps down → move → up in order; each gesture's steps are queued, never dropped.
+    val controlInputs = remember(assistance?.id) { Channel<AssistanceInput>(Channel.UNLIMITED) }
+    LaunchedEffect(controlInputs) {
+        for (input in controlInputs) try { realtime.assistanceInput(input) } catch (error: CancellationException) { throw error } catch (_: Throwable) {}
     }
     LaunchedEffect(canAnnotate) { if (!canAnnotate) { annotating = false; draft = null } }
     LaunchedEffect(pulse) { if (pulse != null) { delay(1_500); pulse = null } }
@@ -351,8 +362,47 @@ internal fun SharedStage(
                         }
                     }
                 }
+                val controlModifier = if (!guideReady || assistance == null || control != "active") Modifier else Modifier.pointerInput(assistance.id, assistance.geometry?.version) {
+                    awaitEachGesture {
+                        val down = awaitFirstDown(requireUnconsumed = false)
+                        down.consume()
+                        val geometry = assistance.geometry ?: return@awaitEachGesture
+                        val startedAt = Clock.System.now().toEpochMilliseconds()
+                        var sentAt = 0L
+                        var at = remoteControlPosition(down.position.x, down.position.y, size.width, size.height) ?: return@awaitEachGesture
+                        var sent = at
+                        fun emit(action: String) {
+                            val now = Clock.System.now().toEpochMilliseconds()
+                            sentAt = now; sent = at
+                            controlInputs.trySend(AssistanceInput(snapshot.lessonId, assistance.id, share.id, geometry.version, action, at.first, at.second, (now - startedAt).toInt()))
+                            pulse = AssistancePointer(snapshot.lessonId, assistance.id, share.id, geometry.version, at.first, at.second)
+                        }
+                        emit("down")
+                        // Sends the latest position a move was throttled away from, and keeps a held, stationary finger alive.
+                        val heartbeat = scope.launch {
+                            while (true) {
+                                delay(RemoteControlIntervalMs)
+                                val due = if (at != sent) RemoteControlIntervalMs else RemoteControlHeartbeatMs
+                                if (Clock.System.now().toEpochMilliseconds() - sentAt >= due) emit("move")
+                            }
+                        }
+                        var ended = false
+                        try {
+                            while (true) {
+                                val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
+                                change.consume()
+                                remoteControlPosition(change.position.x, change.position.y, size.width, size.height)?.let { at = it }
+                                if (!change.pressed) { emit("up"); ended = true; break }
+                                if (Clock.System.now().toEpochMilliseconds() - sentAt >= RemoteControlIntervalMs) emit("move")
+                            }
+                        } finally {
+                            heartbeat.cancel()
+                            if (!ended) controlInputs.trySend(AssistanceInput(snapshot.lessonId, assistance.id, share.id, geometry.version, "cancel"))
+                        }
+                    }
+                }
                 // Mirroring draws only after the student's screen layout is confirmed, like the pointer.
-                val drawEnabled = if (assistance != null) remoteDraw && tool != "pointer" && guideReady else annotationOn
+                val drawEnabled = if (assistance != null) remoteDraw && tool != "pointer" && tool != "control" && guideReady else annotationOn
                 val drawModifier = if (!drawEnabled) Modifier else Modifier.pointerInput(share.id, share.page, tool, color) {
                     fun pointAt(offset: Offset): Point = Point((offset.x / size.width).toDouble().coerceIn(0.0, 1.0), (offset.y / size.height).toDouble().coerceIn(0.0, 1.0))
                     fun erase(point: Point) {
@@ -397,7 +447,7 @@ internal fun SharedStage(
                         } finally { draft = null }
                     }
                 }
-                Canvas(Modifier.fillMaxSize().onSizeChanged { surfaceSize = it; captureSize = it }.then(if (assistance != null && (!remoteDraw || tool == "pointer")) guideModifier else drawModifier).semantics { contentDescription = if (guideReady) DesignContent.RemoteAssistActive else "수업 판서 영역" }) {
+                Canvas(Modifier.fillMaxSize().onSizeChanged { surfaceSize = it; captureSize = it }.then(if (tool == "control" && control == "active") controlModifier else if (assistance != null && (!remoteDraw || tool == "pointer" || tool == "control")) guideModifier else drawModifier).semantics { contentDescription = if (guideReady) DesignContent.RemoteAssistActive else "수업 판서 영역" }) {
                     cachedStrokes.forEach { drawAnnotationPath(it.tool, it.color, it.path) }
                     previews.values.forEach { (preview, _) -> drawAnnotation(preview.tool, preview.color, preview.points) }
                     optimistic.values.forEach { drawAnnotation(it.tool, it.color, it.points) }
@@ -412,7 +462,8 @@ internal fun SharedStage(
                 }
             }
             if (assistance != null) Surface(Modifier.align(Alignment.TopStart).padding(Space.S12), color = Palette.MeetingTile, shape = RoundedCornerShape(Corner.R8)) {
-                Text(if (guideReady) remoteGuideText(remoteDraw, remoteAnnotationEnabled && assistance.annotation == false) else if (owner) DesignContent.RemoteAssistGeometryWaiting else DesignContent.RemoteAssistActiveStudent,
+                Text(if (guideReady && tool == "control" && control == "active") DesignContent.RemoteControlActive
+                    else if (guideReady) remoteGuideText(remoteDraw, remoteAnnotationEnabled && assistance.annotation == false) else if (owner) DesignContent.RemoteAssistGeometryWaiting else DesignContent.RemoteAssistActiveStudent,
                     Modifier.padding(Space.S10), style = MaterialTheme.typography.bodySmall, color = Palette.MeetingText)
             }
         }
@@ -443,6 +494,15 @@ internal fun SharedStage(
                         MediaTransport(share, snapshot.serverTime, owner, pending) { command(ContractProtocol.Commands.MediaUpdate, it) }
                     }
                     // Fills the rest of its line so the tools stay right-aligned even after wrapping (web: margin-inline-start:auto).
+                    // Phones give the control bar its own right-aligned line; wider screens keep its natural width so the annotation tools keep theirs.
+                    if (control != null && assistance != null) Box((if (compact) Modifier.fillMaxWidth() else Modifier).align(Alignment.CenterVertically), contentAlignment = Alignment.CenterEnd) {
+                        RemoteControlBar(control, tool == "control", enabled = !pending && guideReady,
+                            onRequest = { command(ContractProtocol.Commands.AssistanceControlRequest, AssistanceControlPayload(assistance.id)) },
+                            onStop = { command(ContractProtocol.Commands.AssistanceControlStop, AssistanceControlPayload(assistance.id)) },
+                            onSelect = { tool = "control" },
+                            onSystem = { action -> assistance.geometry?.let { geometry ->
+                                controlInputs.trySend(AssistanceInput(snapshot.lessonId, assistance.id, share.id, geometry.version, action)) } })
+                    }
                     if (if (assistance != null) remoteDraw && share.ownerId != user.id else canAnnotate) Box(Modifier.weight(1f).align(Alignment.CenterVertically), contentAlignment = Alignment.CenterEnd) {
                         annotationControls(Modifier)
                     }
@@ -469,6 +529,31 @@ internal fun SharedStage(
             text = { Text("현재 페이지의 판서를 삭제합니다. 이 작업은 되돌릴 수 없습니다.", color = Palette.Muted) },
             confirmButton = { DesignButton("지우기", onClick = { clearConfirm = false; command(ContractProtocol.Commands.AnnotationClear, EmptyPayload()) }) },
             dismissButton = { DesignButton("취소", onClick = { clearConfirm = false }, secondary = true) })
+    }
+}
+
+/** meeting.remote-control on the teacher's stage: request, wait, or control tool with system buttons and end. */
+@Composable
+private fun RemoteControlBar(control: String, selected: Boolean, enabled: Boolean, onRequest: () -> Unit, onStop: () -> Unit, onSelect: () -> Unit, onSystem: (String) -> Unit) {
+    val compact = LocalMeetingCompact.current
+    val height = if (compact) Space.S36 else Space.S44
+    Surface(shape = RoundedCornerShape(Corner.R9), color = Palette.MeetingTile) {
+        Row(Modifier.padding(Space.S4), horizontalArrangement = Arrangement.spacedBy(if (compact) Space.S2 else Space.S4), verticalAlignment = Alignment.CenterVertically) {
+            when (control) {
+                "off" -> StageButton(DesignContent.RemoteControlRequest, icon = "touch", enabled = enabled, minHeight = height, onClick = onRequest)
+                "pending" -> {
+                    Text(DesignContent.RemoteControlWaiting, Modifier.padding(horizontal = Space.S8), style = MaterialTheme.typography.labelMedium.copy(fontSize = Type.Caption, lineHeight = Type.Caption * 1.5f), color = Palette.MeetingMuted)
+                    StageButton(DesignContent.RemoteControlCancel, minHeight = height, onClick = onStop)
+                }
+                "active" -> {
+                    StageButton(null, icon = "touch", description = DesignContent.RemoteControlTool, selected = selected, enabled = enabled, minHeight = height, onClick = onSelect)
+                    StageButton(null, icon = "back", description = DesignContent.RemoteControlBack, enabled = enabled, minHeight = height) { onSystem("back") }
+                    StageButton(null, icon = "home", description = DesignContent.RemoteControlHome, enabled = enabled, minHeight = height) { onSystem("home") }
+                    StageButton(null, icon = "recents", description = DesignContent.RemoteControlRecents, enabled = enabled, minHeight = height) { onSystem("recents") }
+                    StageButton(DesignContent.RemoteControlEnd, icon = "close", minHeight = height, onClick = onStop)
+                }
+            }
+        }
     }
 }
 

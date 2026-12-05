@@ -850,6 +850,27 @@
           }},
         "ios": {"status": "pending", "checks": [], "evidence": []}
       }
+    },
+    {
+      "id": "meeting.remote-control",
+      "title": "미러링 중 Android 학생 기기 원격 조작",
+      "stage": "in-progress",
+      "requiresRevision": 19,
+      "defaultEnabled": true,
+      "platforms": ["web", "android", "ios"],
+      "spec": "meeting-remote-control.md",
+      "contracts": {
+        "operations": [],
+        "events": ["assistance.input"],
+        "commands": ["assistance.control.request", "assistance.control.respond", "assistance.control.stop"]
+      },
+      "implementation": {
+        "server": {"status": "done", "files": ["server/src/assistance.ts", "server/src/lesson/assistance-commands.ts", "server/src/gateway.ts"]},
+        "web": {"status": "done", "files": ["web/src/components/meeting/SharedStage.tsx", "web/src/lib/remoteAssistance.ts", "web/src/lib/useMeeting.ts", "web/src/lib/socket.ts"]},
+        "android": {"status": "done", "files": ["mobile/composeApp/src/androidMain/kotlin/com/woongjin/thinkmeet/platform/AndroidRemoteControl.kt", "mobile/composeApp/src/androidMain/kotlin/com/woongjin/thinkmeet/platform/AndroidRemoteAssistance.kt", "mobile/composeApp/src/commonMain/kotlin/com/woongjin/thinkmeet/platform/RemoteControlOverlay.kt", "mobile/composeApp/src/commonMain/kotlin/com/woongjin/thinkmeet/meeting/RemoteAssistanceSession.kt", "mobile/composeApp/src/commonMain/kotlin/com/woongjin/thinkmeet/meeting/SharedStage.kt", "mobile/composeApp/src/commonMain/kotlin/com/woongjin/thinkmeet/data/MeetingRealtime.kt"]},
+        "ios": {"status": "done", "files": ["mobile/composeApp/src/commonMain/kotlin/com/woongjin/thinkmeet/meeting/SharedStage.kt", "mobile/composeApp/src/commonMain/kotlin/com/woongjin/thinkmeet/data/MeetingRealtime.kt"]}
+      },
+      "verification": {}
     }
   ]
 }

@@ -1,0 +1,36 @@
+{
+  "id": "mirroring-remote-control",
+  "summary": "미러링 중 선생님이 학생 화면을 누르고 끌면 Android 학생 기기에서 같은 위치·속도로 터치·드래그가 실행됩니다(meeting.remote-control, revision 19). 서버가 학생 연결(Android 앱, revision 19 이상)로 AssistanceSession.control을 정하고, 선생님의 assistance.control.request → 학생 기기의 다른 앱 위 요청 카드에서 허용(assistance.control.respond) → active 상태에서만 assistance.input(down·move·up·cancel·back·home·recents)을 선생님 Socket별 수신 순서대로 그 학생 Socket 하나에 전달합니다. 학생 앱은 접근성 서비스(ThinkMeetControlService)의 dispatchGesture·continueStroke로 재현하고, 이 앱·시스템 UI·설정·권한/설치 창·앱 스토어·Google 계정/결제 창은 막습니다. 학생의 조작 멈추기·거절, 선생님의 요청 취소·조작 끝내기, 접근성 서비스 끄기, 미러링 종료에서 꺼집니다. 선생님 웹·Android·iOS(공통 Compose)는 공유 화면 아래 조작 막대(요청·대기·조작 도구·뒤로/홈/최근 앱·조작 끝내기)를 표시합니다. 같은 작업에서 미러링 재시작 실패(meeting.remote-assistance)도 고쳤습니다. 학생 앱은 자기 캡처의 첫 프레임을 확인하자마자 assistance.start를 보내지만 LiveKit은 영상이 서버에 도착한 뒤에야 트랙을 보고하므로, 서버의 단일 확인이 SCREEN_NOT_PUBLISHED로 거부하고 학생 앱이 캡처를 정리하는 경우가 있었습니다. 서버가 승인된 학생의 시작 요청에 한해 수업 잠금 밖에서 최대 5초 동안 화면 트랙을 기다린 뒤 기존 확인을 그대로 수행합니다(Lessons.awaitAssistanceScreen). 이미 설치된 앱에도 적용됩니다.",
+  "scope": "shared",
+  "featureIds": [
+    "meeting.remote-control",
+    "meeting.remote-assistance"
+  ],
+  "platforms": {
+    "server": {
+      "status": "implemented"
+    },
+    "web": {
+      "status": "implemented"
+    },
+    "android": {
+      "status": "implemented"
+    },
+    "ios": {
+      "status": "implemented",
+      "reason": "선생님 조작 화면은 Android와 같은 공통 Compose 코드(SharedStage.kt, MeetingRealtime.kt)입니다. iOS 학생 기기 조작은 일반 앱이 다른 앱에 터치를 넣는 공개 API가 없어 지원하지 않으며, 서버가 iOS 세션을 control: unavailable로 표시합니다. Swift 변경은 없습니다."
+    }
+  },
+  "verification": [
+    "2026-12-05 UTC, 저장소 루트: npm run shared:generate 후 npm run shared:check 통과, npm run verify 통과(공통 13, 서버 85, 웹 19, 타입 검사, 웹 빌드). node design/scripts/generate.mjs --check 통과.",
+    "server/: npx tsx --test test/remote-assistance.test.ts 17개 통과. 새 테스트 2개: revision 18 Android·revision 19 iOS 세션은 control: unavailable, 공유 전·학생·다른 학생의 요청 거부, 요청받은 학생만 허용·거절, 허용 전·대기 중 입력 미전달, 인증 조회 지연에도 down→move→up 순서 유지(순서 큐를 빼면 이 테스트가 실패하는 것을 확인), 학생·다른 학생의 입력 거부, 공유·화면 버전 불일치 무시, 기능 꺼짐에서도 control.stop 허용, 새 세션은 off로 시작.",
+    "web/: Vite 개발 서버(127.0.0.1:8443)와 e2e/fixtures/remote-assistance.tsx로 ASSISTANCE_BASE_URL=http://127.0.0.1:8443 npx playwright test e2e/remote-assistance.spec.ts 전체 15개 중 14개 통과. 이후 조작 테스트를 휴대폰·태블릿 반복으로 바꿔 -g control로 3개(휴대폰·태블릿 조작, 조작 불가 세션) 재실행 통과. 새 테스트: 휴대폰(390×844)·태블릿(1024×1366)에서 요청→대기 문구→허용 시 조작 도구 자동 선택, 드래그가 down·move…·up 순서와 증가하는 시간, 화면 밖 드래그는 가장자리(x=1)로 유지, 정지 중 같은 위치 재전송, 뒤로·홈·최근 앱, 포인터 선택 시 입력 중단, 조작 끝내기. 조작 불가 세션은 막대 없음. 기존 실패 1개('web student gets Android guidance…')는 이번 변경 전부터 문구 기대값이 달라 실패하던 항목입니다. 설치된 Playwright 브라우저가 1255라 PLAYWRIGHT_BROWSERS_PATH에 1254 이름의 임시 링크를 두고 실행했습니다. 화면: features/evidence/remote-control/web-*.png.",
+    "mobile/: JDK 17, THINK_MEET_SERVER_ORIGIN=https://115.68.2.13, THINK_MEET_SERVER_CA_FILE=<Caddy 공개 루트 CA>로 ./gradlew :composeApp:checkDesignTokens :composeApp:checkContracts :composeApp:testPlayStoreDebugUnitTest :composeApp:assemblePlayStoreDebug :composeApp:assembleBookpadDebug :composeApp:assemblePlayStoreDebugAndroidTest :composeApp:compileKotlinIosSimulatorArm64 --offline 통과(단위 테스트 59개, 실패 0. 새 테스트: RemoteAssistanceTest 1개, RemoteAssistanceLifecycleTest 1개).",
+    "기존 Android 15(API 35) test_device: adb shell am instrument -e class com.woongjin.thinkmeet.RemoteControlGestureTest 통과. 접근성 서비스를 secure settings로 켜고(UiAutomation은 FLAG_DONT_SUPPRESS_ACCESSIBILITY_SERVICES) 다른 UID 앱에 재현한 탭이 버튼을 누르고, 50ms 간격 11단계 드래그가 한 동작(이동 5회 이상)으로 전달되고, 입력이 끊긴 손가락은 1초 뒤 떼어지고, 상태 표시줄과 학생의 조작 멈추기 버튼은 거부되며, 서비스를 끄면 Stop이 전달됨을 확인. 실행 후 서비스 설정을 원래 값(null)으로 복원.",
+    "격리 환경 실제 흐름: 공용 DB 복제 think_meet_rc + 이 작업 트리로 빌드한 API·웹 이미지 + 임시 Caddy(https://10.0.2.2:8444). LiveKit은 공용 서비스. 임시 계정(선생님·학생)과 수업을 만들어 확인. 웹 선생님(헤드리스 Chromium 1280×600) → test_device 학생(같은 커밋 debug 앱): 서버가 control: off 표시, 요청 시 학생 기기의 다른 앱 위 요청 카드(접근성 꺼짐 안내), '접근성 설정 열기'로 설정 목록이 열리고(상세 화면 바로가기는 이 에뮬레이터에서 목록으로 대체) 설정 화면은 오버레이를 숨김, 실제 설정 UI에서 서비스를 켜고 돌아오면 카드가 허용 버튼으로 바뀜, 허용 후 선생님 조작 도구 자동 선택. 선생님 클릭이 다른 앱 버튼을 누르고(터치 확인 1) 드래그가 한 동작으로 전달(드래그 1 이동 59). 상태 표시줄·학생 PiP 창 터치는 거부되고 막대가 '이 화면은 선생님이 조작할 수 없어요'로 바뀜. 홈·최근 앱 버튼 동작. 학생 조작 멈추기와 거절 후 선생님 화면이 요청 버튼으로 복귀, 공유 중지 후 기기 오버레이 0개.",
+    "Android 선생님(임시 AVD rc_teacher, pixel_7, 같은 debug 앱) → 같은 학생: 휴대폰에서 조작 막대가 판서 도구 위 별도 줄에 표시, 요청 대기·허용 후 조작 상태, 앱에서 누른 탭·드래그가 학생 기기에 재현(터치 확인 2, 드래그 2 이동 54). 태블릿(1600×2560, 180dpi)에서 막대가 판서 도구 옆에 표시되지만 두 항목이 줄을 나눠 휴지통 버튼이 잘리는 문제를 발견해 SharedStage.kt를 수정했습니다(휴대폰은 전체 폭 줄, 넓은 화면은 내용 폭). 재시작 수정 후 임시 AVD를 다시 만들어 태블릿(1600×2560, 180dpi)에서 막대가 내용 폭으로 판서 도구(휴지통 포함) 옆에 표시되고 요청 대기·조작 상태와 탭 재현(터치 확인 1)을 확인(e2e-android-teacher-tablet-*.png; -before-fix.png는 수정 전). 이 확인 중 설정의 강제 종료(am force-stop)로 Android가 접근성 서비스를 끄는 동작을 확인해 명세 한계에 추가.",
+    "미러링 재시작 실패(이전 검증에서 6번 중 4번 실패) 원인 확인과 수정, 2026-12-05 UTC: 격리 환경을 다시 만들고 assistance.start에 임시 로그를 넣어 재현. 성공한 시작은 LiveKit 참가자 트랙에 화면(source 3)이 있었고, 실패한 시작(4번째)은 마이크 트랙만 있었으며 입장 ID는 일치했습니다. 접근성 서비스가 꺼진 상태에서도 재현되어 원격 조작과 무관합니다. 수정 후 server/ test/remote-assistance.test.ts 17개 통과(트랙이 30ms 뒤 보고되는 경우 시작 성공; 대기 코드를 빼면 이 테스트가 실패함을 확인). 수정한 API 이미지로 같은 학생 앱에서 요청→승인→공유→공유 중지를 8회 연속 성공. 이어 학생 앱을 새로 시작해 8회 연속 성공하고 매번 웹 선생님 화면의 공유 영상이 1080×2400으로 재생됨을 확인(features/evidence/remote-control/e2e-web-teacher-mirroring-restart-8.png). 수정 전 실패를 겪은 학생 앱 프로세스에서는 이후 공유가 시작돼도 선생님에게 영상이 오지 않았습니다(0×0). 수정 후에는 이 실패 자체가 생기지 않습니다.",
+    "정리: 임시 AVD 삭제, API·Caddy 컨테이너와 이미지 삭제, 복제 DB 삭제(업로드 파일 없음), 헤드리스 Chromium·Vite 종료. test_device는 접근성 서비스 설정 null 복원, 원래 릴리스 앱(SHA-256 1a5b470b…)과 테스트 APK(c2cd4c79…) 재설치, 공용 서버 teacher1 로그인 복원. 재시작 수정 검증 후에도 같은 방법으로 임시 AVD·컨테이너·이미지·복제 DB를 삭제하고 test_device를 원래 설치본(1a5b470b…, c2cd4c79…)·서비스 설정 null로 복원, teacher1 로그인 상태 확인. 복원 중 좌표 탭이 런처의 다른 앱(kr.tif.app)을 한 번 열었으며 공용 서버로 전송된 요청은 없었습니다.",
+    "미실행: iOS Swift 호스트 빌드와 실제 iPhone·iPad(선생님 조작 화면), 실제 Android 단말·북패드(제한된 설정 흐름 포함), Play 정책 검토, 회전 중 조작, 원격 CI."
+  ]
+}

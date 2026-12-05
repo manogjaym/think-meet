@@ -52,6 +52,37 @@ internal fun acceptsAssistancePointer(pointer: AssistancePointer, snapshot: Meet
         pointer.x.isFinite() && pointer.y.isFinite() && pointer.x in 0.0..1.0 && pointer.y in 0.0..1.0
 }
 
+/** meeting.remote-control: moves at most ~30/s, a held finger repeats its position every 250ms (the student lifts it after 1s of silence). */
+internal const val RemoteControlIntervalMs = 33L
+internal const val RemoteControlHeartbeatMs = 250L
+
+/** Unlike the pointer, a drag past the frame edge stays on the edge: edge swipes are valid gestures. */
+internal fun remoteControlPosition(x: Float, y: Float, width: Int, height: Int): Pair<Double, Double>? {
+    if (width <= 0 || height <= 0 || !x.isFinite() || !y.isFinite()) return null
+    return (x.toDouble() / width).coerceIn(0.0, 1.0) to (y.toDouble() / height).coerceIn(0.0, 1.0)
+}
+
+/** The teacher's control input for this device's own active session, while the student allows control. */
+internal fun acceptsAssistanceInput(input: AssistanceInput, snapshot: MeetingSnapshot?, studentId: String, geometry: AssistanceGeometry?): Boolean {
+    val session = snapshot?.assistance ?: return false
+    val share = snapshot.share ?: return false
+    val point = input.action in setOf("down", "move", "up")
+    if (input.action !in setOf("down", "move", "up", "cancel", "back", "home", "recents")) return false
+    if (point && (input.x?.takeIf { it.isFinite() && it in 0.0..1.0 } == null || input.y?.takeIf { it.isFinite() && it in 0.0..1.0 } == null)) return false
+    return snapshot.lesson.status == "LIVE" && session.status == "active" && session.control == "active" && session.studentId == studentId &&
+        input.lessonId == snapshot.lessonId && input.sessionId == session.id && input.shareId == share.id &&
+        share.type == "screen" && share.ownerId == studentId && share.assistanceId == session.id && session.shareId == share.id &&
+        input.authorId == snapshot.lesson.teacher.id && input.authorId == session.teacherId &&
+        geometry != null && session.geometry == geometry && input.geometryVersion == geometry.version
+}
+
+/** What the student's device shows for meeting.remote-control in its own active session. */
+internal fun remoteControlMode(snapshot: MeetingSnapshot?, studentId: String, ownedId: String?): RemoteControlMode {
+    val session = snapshot?.assistance ?: return RemoteControlMode.Off
+    if (ownedId == null || session.id != ownedId || session.studentId != studentId || session.status != "active" || snapshot.lesson.status != "LIVE") return RemoteControlMode.Off
+    return when (session.control) { "pending" -> RemoteControlMode.Requested; "active" -> RemoteControlMode.Active; else -> RemoteControlMode.Off }
+}
+
 /** Remote stroke previews expire like the stage's previews when the end-of-stroke message is lost. */
 internal const val AssistancePreviewTtlMs = 2_000L
 
@@ -111,6 +142,7 @@ internal class RemoteAssistanceSession(
     private val mutableBusy = MutableStateFlow(false)
     val busy: StateFlow<Boolean> = mutableBusy.asStateFlow()
     private var ownedId: String? = null
+        set(value) { field = value; ownedSession.value = value }
     private var generation = 0L
     private var approval: Job? = null
     private var geometryJob: Job? = null
@@ -119,6 +151,7 @@ internal class RemoteAssistanceSession(
     // The student's finished strokes until the snapshot carries them, so the overlay never flickers.
     private val optimistic = MutableStateFlow<Map<String, RemoteStroke>>(emptyMap())
     private val erasing = mutableSetOf<String>()
+    private val ownedSession = MutableStateFlow<String?>(null)
 
     init {
         scope.launch {
@@ -190,6 +223,21 @@ internal class RemoteAssistanceSession(
             }
         }
         scope.launch { remote.studentInput.collect(::studentInput) }
+        // meeting.remote-control: the request card and control bar follow the server state of this device's own session.
+        scope.launch {
+            combine(link.snapshot, link.connected, link.capabilities, remote.state, ownedSession) { snapshot, connected, capabilities, state, owned ->
+                if (!connected || !state.capturing || !capabilities.supports(ContractProtocol.FeatureIds.MeetingRemoteControl)) RemoteControlMode.Off
+                else remoteControlMode(snapshot, userId, owned)
+            }.distinctUntilChanged().collect { remote.setRemoteControl(it) }
+        }
+        scope.launch { remote.remoteControlDecisions.collect(::controlDecision) }
+        scope.launch {
+            link.inputs.collect { input ->
+                if (link.connected.value && link.capabilities.value.supports(ContractProtocol.FeatureIds.MeetingRemoteControl) &&
+                    ownedId == input.sessionId && remote.state.value.capturing &&
+                    acceptsAssistanceInput(input, link.snapshot.value, userId, remote.state.value.geometry)) remote.performRemoteInput(input)
+            }
+        }
         scope.launch {
             link.pointers.collect { pointer ->
                 if (link.connected.value && link.capabilities.value.supports(ContractProtocol.FeatureIds.MeetingRemoteAssistance) &&
@@ -240,6 +288,22 @@ internal class RemoteAssistanceSession(
                 catch (error: CancellationException) { throw error }
                 catch (error: Throwable) { report(error) }
             }
+        }
+    }
+
+    private fun controlDecision(decision: RemoteControlDecision) {
+        val id = ownedId ?: return
+        val session = link.snapshot.value?.assistance?.takeIf { it.id == id && it.studentId == userId } ?: return
+        val command = when (decision) {
+            RemoteControlDecision.Allow, RemoteControlDecision.Decline -> if (session.control != "pending") return else null
+            RemoteControlDecision.Stop -> if (session.control != "active" && session.control != "pending") return else ContractProtocol.Commands.AssistanceControlStop
+        }
+        scope.launch {
+            try {
+                if (command != null) link.send(command, AssistanceControlPayload(id))
+                else link.send(ContractProtocol.Commands.AssistanceControlRespond, AssistanceControlRespondPayload(id, decision == RemoteControlDecision.Allow))
+            } catch (error: CancellationException) { throw error }
+            catch (error: Throwable) { report(error) }
         }
     }
 
@@ -302,6 +366,7 @@ internal class RemoteAssistanceSession(
         remote.clearPointer()
         remote.showAnnotations(emptyList())
         remote.setStudentAnnotation(false)
+        remote.setRemoteControl(RemoteControlMode.Off)
         pip.setActionBarAtStart(false)
         optimistic.value = emptyMap()
         try { remote.stopScreenShare() }
@@ -315,7 +380,7 @@ internal class RemoteAssistanceSession(
     }
 
     fun close() {
-        generation++; remote.clearPointer(); remote.showAnnotations(emptyList()); remote.setStudentAnnotation(false); pip.setActionBarAtStart(false)
+        generation++; remote.clearPointer(); remote.showAnnotations(emptyList()); remote.setStudentAnnotation(false); remote.setRemoteControl(RemoteControlMode.Off); pip.setActionBarAtStart(false)
         scope.cancel(); remote.close()
     }
 
@@ -329,6 +394,7 @@ internal interface AssistanceTransport {
     val capabilities: StateFlow<FeatureCapabilities>
     val pointers: SharedFlow<AssistancePointer>
     val previews: Flow<StrokePreview> get() = emptyFlow()
+    val inputs: Flow<AssistanceInput> get() = emptyFlow()
     suspend fun preview(shareId: String, page: Int, tool: String, color: String, points: List<Point>) {}
     suspend fun command(type: String, payload: JsonObject): MeetingSnapshot
     suspend fun <P> send(command: ContractCommand<P>, payload: P): MeetingSnapshot = command(command.type, command.encode(payload))
@@ -340,6 +406,7 @@ private class ApiAssistanceTransport(private val api: ThinkMeetApi, private val 
     override val capabilities = api.capabilities
     override val pointers = realtime.assistancePointers
     override val previews = realtime.previews
+    override val inputs = realtime.assistanceInputs
     override suspend fun preview(shareId: String, page: Int, tool: String, color: String, points: List<Point>) =
         realtime.preview(shareId, page, tool, color, points)
     override suspend fun command(type: String, payload: JsonObject) = realtime.command(type, payload)

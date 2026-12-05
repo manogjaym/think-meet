@@ -284,6 +284,22 @@ object DesignVectors {
             addPath(pathData = PathParser().parsePathString("M9.5 12a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0 -5 0Z").toNodes(), fill = null, stroke = SolidColor(Color.Black), strokeLineWidth = 1.8f, strokeLineCap = StrokeCap.Round, strokeLineJoin = StrokeJoin.Round)
         }.build()
     }
+    private val touch by lazy {
+        ImageVector.Builder(name = "touch", defaultWidth = 24.dp, defaultHeight = 24.dp, viewportWidth = 24f, viewportHeight = 24f).apply {
+            addPath(pathData = PathParser().parsePathString("M9.5 21 5.2 16.6a1.6 1.6 0 0 1 2.3-2.3l2 2V8a1.5 1.5 0 0 1 3 0v4.5l4.1.8a2 2 0 0 1 1.6 2.3L17.5 21").toNodes(), fill = null, stroke = SolidColor(Color.Black), strokeLineWidth = 1.8f, strokeLineCap = StrokeCap.Round, strokeLineJoin = StrokeJoin.Round)
+            addPath(pathData = PathParser().parsePathString("M6.6 8.5a4.5 4.5 0 0 1 8.8 0").toNodes(), fill = null, stroke = SolidColor(Color.Black), strokeLineWidth = 1.8f, strokeLineCap = StrokeCap.Round, strokeLineJoin = StrokeJoin.Round)
+        }.build()
+    }
+    private val home by lazy {
+        ImageVector.Builder(name = "home", defaultWidth = 24.dp, defaultHeight = 24.dp, viewportWidth = 24f, viewportHeight = 24f).apply {
+            addPath(pathData = PathParser().parsePathString("M4 11 12 4l8 7M6.5 9v11h11V9").toNodes(), fill = null, stroke = SolidColor(Color.Black), strokeLineWidth = 1.8f, strokeLineCap = StrokeCap.Round, strokeLineJoin = StrokeJoin.Round)
+        }.build()
+    }
+    private val recents by lazy {
+        ImageVector.Builder(name = "recents", defaultWidth = 24.dp, defaultHeight = 24.dp, viewportWidth = 24f, viewportHeight = 24f).apply {
+            addPath(pathData = PathParser().parsePathString("M7 5H17a2 2 0 0 1 2 2V17a2 2 0 0 1 -2 2H7a2 2 0 0 1 -2 -2V7a2 2 0 0 1 2 -2Z").toNodes(), fill = null, stroke = SolidColor(Color.Black), strokeLineWidth = 1.8f, strokeLineCap = StrokeCap.Round, strokeLineJoin = StrokeJoin.Round)
+        }.build()
+    }
     fun icon(name: String): ImageVector = when (name) {
         "brand" -> brand
         "globe" -> globe
@@ -332,6 +348,9 @@ object DesignVectors {
         "user" -> user
         "checkSquare" -> checkSquare
         "pointer" -> pointer
+        "touch" -> touch
+        "home" -> home
+        "recents" -> recents
         else -> error("Unknown shared icon: $name")
     }
 }

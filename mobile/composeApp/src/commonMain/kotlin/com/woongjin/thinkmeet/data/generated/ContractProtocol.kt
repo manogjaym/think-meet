@@ -6,7 +6,7 @@ class ContractCommand<P>(val type: String, val serializer: kotlinx.serialization
 data class ContractFeature(val id: String, val stage: String, val requiresRevision: Int, val defaultEnabled: Boolean, val platforms: Set<String>)
 
 object ContractProtocol {
-    const val Revision = 18
+    const val Revision = 19
     const val ApiBasePath = "/api/v1"
     const val SocketPath = "/socket.io"
     const val PlatformHeader = "X-ThinkMeet-Platform"
@@ -20,6 +20,7 @@ object ContractProtocol {
         const val RoomError = "room:error"
         const val SessionReplaced = "session:replaced"
         const val AssistancePointer = "assistance.pointer"
+        const val AssistanceInput = "assistance.input"
         const val ParticipantMedia = "participant.media"
     }
     object FeatureIds {
@@ -39,6 +40,7 @@ object ContractProtocol {
         const val ClassroomRepeatSchedule = "classroom.repeat-schedule"
         const val ClassroomSubjectSwitch = "classroom.subject-switch"
         const val MeetingPrivateLesson = "meeting.private-lesson"
+        const val MeetingRemoteControl = "meeting.remote-control"
     }
     /** Server error codes from contracts/openapi.json ErrorCode; compare exact values, never substrings. */
     object ErrorCodes {
@@ -113,6 +115,9 @@ object ContractProtocol {
         val AssistanceStart = ContractCommand("assistance.start", AssistanceStartPayload.serializer())
         val AssistanceGeometry = ContractCommand("assistance.geometry", AssistanceGeometryPayload.serializer())
         val AssistanceStop = ContractCommand("assistance.stop", AssistanceStopPayload.serializer())
+        val AssistanceControlRequest = ContractCommand("assistance.control.request", AssistanceControlPayload.serializer())
+        val AssistanceControlRespond = ContractCommand("assistance.control.respond", AssistanceControlRespondPayload.serializer())
+        val AssistanceControlStop = ContractCommand("assistance.control.stop", AssistanceControlPayload.serializer())
         val ParticipantControl = ContractCommand("participant.control", ParticipantControlPayload.serializer())
     }
     val HttpOperations = listOf(
@@ -177,6 +182,7 @@ object ContractProtocol {
         ContractFeature("classroom.repeat-schedule", "in-progress", 16, true, setOf("web", "android", "ios")),
         ContractFeature("classroom.subject-switch", "in-progress", 17, true, setOf("web", "android", "ios")),
         ContractFeature("meeting.private-lesson", "in-progress", 18, true, setOf("web", "android", "ios")),
+        ContractFeature("meeting.remote-control", "in-progress", 19, true, setOf("web", "android", "ios")),
     )
     private val commandFeatures: Map<String, String?> = mapOf(
         "lesson.start" to "classroom.lesson-modes",
@@ -199,6 +205,9 @@ object ContractProtocol {
         "assistance.start" to "meeting.remote-assistance",
         "assistance.geometry" to "meeting.remote-assistance",
         "assistance.stop" to null,
+        "assistance.control.request" to "meeting.remote-control",
+        "assistance.control.respond" to "meeting.remote-control",
+        "assistance.control.stop" to null,
         "participant.control" to "meeting.participant-controls",
     )
     private val eventFeatures: Map<String, String?> = mapOf(
@@ -210,6 +219,7 @@ object ContractProtocol {
         "room:error" to null,
         "session:replaced" to null,
         "assistance.pointer" to "meeting.remote-assistance",
+        "assistance.input" to "meeting.remote-control",
         "participant.media" to "meeting.participant-controls",
     )
     private fun operation(method: String, input: String): ContractHttpOperation? {

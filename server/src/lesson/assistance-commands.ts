@@ -21,12 +21,13 @@ export async function assistanceCommand(ctx: CommandContext) {
     if (lesson.privateStudentId && studentId !== lesson.privateStudentId) throw new ApiError('PRIVATE_LESSON_ACTIVE', '1:1 수업 중에는 함께 수업하는 학생에게만 요청할 수 있어요.', 409)
     const current = lessons.assistance.current(id)
     if (share && (!current || share.id !== current.shareId)) throw new ApiError('SHARE_BUSY', '현재 공유를 종료한 후 화면 보기를 요청해 주세요.', 409)
-    const session = lessons.assistance.request(id, user.id, studentId, context.socketId, context.studentSocketId, context.studentAnnotation === true)
+    const session = lessons.assistance.request(id, user.id, studentId, context.socketId, context.studentSocketId, context.studentAnnotation === true, context.studentControl === true)
     if (!lessons.assistanceConnected(session)) { lessons.assistance.remove(id); throw new ApiError('ASSISTANCE_UNAVAILABLE', '학생 연결이 변경되었어요. 다시 요청해 주세요.', 409) }
     return
   }
   const { sessionId } = z.object({ sessionId: z.string().uuid() }).parse(payload)
-  if (type === 'assistance.stop' && !lessons.assistance.current(id)) return
+  const cleanup = type === 'assistance.stop' || type === 'assistance.control.stop'
+  if (cleanup && !lessons.assistance.current(id)) return
   const current = lessons.assistance.require(id, sessionId)
   const teacher = user.id === current.teacherId && context.socketId === current.teacherSocketId
   const student = user.id === current.studentId && context.socketId === current.studentSocketId
@@ -36,8 +37,20 @@ export async function assistanceCommand(ctx: CommandContext) {
     await lessons.clearAssistanceShare(current)
     return
   }
+  // Either side may take control back at any time, also when the feature is no longer supported.
+  if (type === 'assistance.control.stop') { lessons.assistance.stopControl(current); return }
   if (!lessons.assistanceConnected(current)) { lessons.assistance.remove(id); await lessons.clearAssistanceShare(current); throw new ApiError('STALE_ASSISTANCE', '연결이 변경되어 화면 보기 요청이 종료되었어요.', 409) }
+  if (type === 'assistance.control.request') {
+    if (!teacher) throw new ApiError('FORBIDDEN', '이 요청의 선생님만 학생 기기 조작을 요청할 수 있어요.', 403)
+    lessons.assistance.requestControl(current)
+    return
+  }
   if (!student) throw new ApiError('FORBIDDEN', '요청받은 학생만 화면 공유를 승인할 수 있어요.', 403)
+  if (type === 'assistance.control.respond') {
+    const { approved } = z.object({ approved: z.boolean() }).parse(payload)
+    lessons.assistance.respondControl(current, approved)
+    return
+  }
   if (type === 'assistance.respond') {
     const body = z.object({ approved: z.boolean() }).parse(payload)
     lessons.assistance.respond(current, body.approved)

@@ -68,6 +68,26 @@ export class Lessons implements OnModuleInit, OnModuleDestroy {
   assistanceConnected(session: AssistanceBinding) { return this.realtime.assistanceConnected(session) }
   currentAssistance(lessonId: string) { return this.assistance.current(lessonId) }
   requireAssistance(lessonId: string, sessionId: string) { return this.assistance.require(lessonId, sessionId) }
+  /** How long assistance.start waits for LiveKit to report the student's new screen track (tests shorten it). */
+  screenTrackWaitMs = 5_000
+  /**
+   * The student's app asks to start as soon as its own capture produces frames, but LiveKit lists a published track
+   * only after its media reaches the server. A single lookup therefore raced a republished share (SCREEN_NOT_PUBLISHED).
+   * Wait outside the lesson lock, and only for the approved student of the current session; the locked command
+   * still performs the authoritative check.
+   */
+  async awaitAssistanceScreen(lessonId: string, sessionId: string, user: PublicUser) {
+    const session = this.assistance.current(lessonId)
+    if (!session || session.id !== sessionId || session.status !== 'approved' || session.studentId !== user.id) return
+    const lesson = await this.access(lessonId, user, true)
+    const deadline = Date.now() + this.screenTrackWaitMs
+    for (;;) {
+      const participant = await this.livekit.getParticipant(lesson.roomName, user.id).catch(() => null)
+      if (participant?.tracks.some(track => track.source === TrackSource.SCREEN_SHARE && !track.muted)) return
+      if (Date.now() >= deadline || this.assistance.current(lessonId) !== session || session.status !== 'approved') return
+      await new Promise(resolve => setTimeout(resolve, 200))
+    }
+  }
   async locked<T>(id: string, fn: () => Promise<T>): Promise<T> {
     const previous = this.locks.get(id) || Promise.resolve()
     const next = previous.catch(() => {}).then(fn)
@@ -472,7 +492,7 @@ export class Lessons implements OnModuleInit, OnModuleDestroy {
   async command(user: PublicUser, command: Command, context?: AssistanceCommandContext) {
     return this.locked(command.lessonId, async () => {
       const handler = commandHandler(command.type)
-      const lesson = await this.access(command.lessonId, user, command.type !== 'assistance.stop')
+      const lesson = await this.access(command.lessonId, user, command.type !== 'assistance.stop' && command.type !== 'assistance.control.stop')
       assertPrivateCommand(lesson, user.id, command.type)
       const result = await handler(commandContext(this, user, lesson, readShare(lesson.share), command, context))
       return viewSnapshot(result ?? await this.broadcast(command.lessonId), user.id)

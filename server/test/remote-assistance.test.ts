@@ -50,6 +50,7 @@ async function fixture(features = new FeaturePolicy()) {
     $transaction: async (operations: any) => typeof operations === 'function' ? operations(db) : Promise.all(operations),
   }
   const lessons = new Lessons(db)
+  lessons.screenTrackWaitMs = 100
   ;(lessons as any).assistance = new AssistanceSessions(() => clock.now)
   const media = { published: true, trackSid: 'current-student-track' }
   lessons.livekit.getParticipant = async () => ({ identity: student.id, metadata: JSON.stringify({ admissionId: lesson.members[1].admissionId }), tracks: media.published ? [{ source: TrackSource.SCREEN_SHARE, muted: false, sid: media.trackSid }] : [] }) as any
@@ -230,7 +231,8 @@ test('only the requested student can consent, and published screen plus approval
   f.media.published = false
   assert.equal(code(await f.command(f.studentSocket, 'assistance.start', { sessionId: session.id, geometry })), 'SCREEN_NOT_PUBLISHED')
   assert.equal(f.lesson.share, null)
-  f.media.published = true
+  // LiveKit reports a republished track only once its media arrives; start waits for it instead of failing.
+  setTimeout(() => { f.media.published = true }, 30)
   const started = await f.command(f.studentSocket, 'assistance.start', { sessionId: session.id, geometry })
   assert.equal((started as any).snapshot.assistance.status, 'active')
   assert.equal((started as any).snapshot.assistance.expiresAt, null)
@@ -495,4 +497,100 @@ test('remote annotation: only an Android student app session accepts the teacher
   assert.equal((rotated as any).snapshot.share.page, 2)
   assert.equal(code(await f.command(f.teacherSocket, 'stroke.add', stroke({ page: 1 }))), 'STALE_SHARE')
   assert.equal((await f.command(f.teacherSocket, 'stroke.add', stroke())).ok, true)
+})
+
+const inputs = (socket: { events: Array<{ event: string; payload: any }> }) => socket.events.filter(entry => entry.event === 'assistance.input')
+async function controlFixture() {
+  const f = await fixture()
+  // The catalog switches the feature on once every platform is implemented; tests do not depend on that.
+  const definitions = (f.features as any).definitions
+  definitions.set('meeting.remote-control', { ...definitions.get('meeting.remote-control'), stage: 'in-progress', defaultEnabled: true })
+  for (const socket of [f.teacherSocket, f.studentSocket, f.otherSocket]) socket.handshake.auth.contractRevision = 19
+  const input = (session: any, action: string, overrides = {}) => ({ lessonId: f.id, sessionId: session.id, shareId: session.shareId,
+    geometryVersion: session.geometry.version, action, x: .5, y: .25, time: 0, ...overrides })
+  const send = (socket: any, payload: any) => f.gateway.assistanceInput(socket, payload)
+  return { ...f, definitions, input, send }
+}
+
+test('remote control: only an Android app on revision 19 can be controlled, and the student must allow it per session', async () => {
+  const f = await controlFixture()
+  f.studentSocket.handshake.auth.contractRevision = 18
+  let session = await f.activate()
+  assert.equal(session.control, 'unavailable')
+  assert.equal(code(await f.command(f.teacherSocket, 'assistance.control.request', { sessionId: session.id })), 'ASSISTANCE_UNAVAILABLE')
+  assert.equal((await f.command(f.teacherSocket, 'assistance.stop', { sessionId: session.id })).ok, true)
+  f.studentSocket.handshake.auth.contractRevision = 19; f.studentSocket.handshake.auth.platform = 'ios'
+  session = await f.activate()
+  assert.equal(session.control, 'unavailable')
+  assert.equal((await f.command(f.teacherSocket, 'assistance.stop', { sessionId: session.id })).ok, true)
+
+  f.studentSocket.handshake.auth.platform = 'android'
+  const pending = await f.request()
+  assert.equal(pending.control, 'off')
+  // Control is asked for only after the screen is actually shared.
+  assert.equal(code(await f.command(f.teacherSocket, 'assistance.control.request', { sessionId: pending.id })), 'CONFLICT')
+  assert.equal((await f.command(f.teacherSocket, 'assistance.stop', { sessionId: pending.id })).ok, true)
+  session = await f.activate()
+  assert.equal(code(await f.command(f.studentSocket, 'assistance.control.request', { sessionId: session.id })), 'FORBIDDEN')
+  assert.equal(code(await f.command(f.otherSocket, 'assistance.control.request', { sessionId: session.id })), 'FORBIDDEN')
+  assert.equal(code(await f.command(f.studentSocket, 'assistance.control.respond', { sessionId: session.id, approved: true })), 'CONFLICT')
+  const requested = await f.command(f.teacherSocket, 'assistance.control.request', { sessionId: session.id })
+  assert.equal((requested as any).snapshot.assistance.control, 'pending')
+  assert.equal(code(await f.command(f.teacherSocket, 'assistance.control.respond', { sessionId: session.id, approved: true })), 'FORBIDDEN')
+  assert.equal(code(await f.command(f.otherSocket, 'assistance.control.respond', { sessionId: session.id, approved: true })), 'FORBIDDEN')
+  assert.equal((await f.command(f.studentSocket, 'assistance.control.respond', { sessionId: session.id, approved: false })).ok, true)
+  assert.equal(f.lessons.assistance.current(f.id)?.control, 'off')
+  await f.command(f.teacherSocket, 'assistance.control.request', { sessionId: session.id })
+  const allowed = await f.command(f.studentSocket, 'assistance.control.respond', { sessionId: session.id, approved: true })
+  assert.equal((allowed as any).snapshot.assistance.control, 'active')
+})
+
+test('remote control: input reaches only the controlled student, in order, and stops with consent or the session', async () => {
+  const f = await controlFixture()
+  const session = await f.activate()
+  await f.send(f.teacherSocket, f.input(session, 'down'))
+  assert.equal(inputs(f.studentSocket).length, 0, 'not delivered before the student allows control')
+  await f.command(f.teacherSocket, 'assistance.control.request', { sessionId: session.id })
+  await f.send(f.teacherSocket, f.input(session, 'down'))
+  assert.equal(inputs(f.studentSocket).length, 0, 'not delivered while the request is pending')
+  await f.command(f.studentSocket, 'assistance.control.respond', { sessionId: session.id, approved: true })
+
+  // Slow session lookups must not reorder a gesture.
+  const auth = f.gateway.auth as any, original = auth.userFromCookie
+  let calls = 0
+  auth.userFromCookie = async (cookie: string) => { const delay = [30, 0, 15, 0][calls++ % 4]; await new Promise(resolve => setTimeout(resolve, delay)); return original(cookie) }
+  await Promise.all([f.input(session, 'down'), f.input(session, 'move', { x: .6, time: 40 }), f.input(session, 'move', { x: .7, time: 80 }), f.input(session, 'up', { x: .7, time: 90 })]
+    .map(payload => f.send(f.teacherSocket, { ...payload, authorId: f.other.id })))
+  auth.userFromCookie = original
+  assert.deepEqual(inputs(f.studentSocket).map(entry => [entry.payload.action, entry.payload.x]), [['down', .5], ['move', .6], ['move', .7], ['up', .7]])
+  assert.equal(inputs(f.studentSocket)[0].payload.authorId, f.teacher.id)
+  assert.equal(inputs(f.teacherSocket).length + inputs(f.otherSocket).length, 0)
+
+  await f.send(f.teacherSocket, f.input(session, 'back', { x: undefined, y: undefined }))
+  assert.equal(inputs(f.studentSocket).at(-1)?.payload.action, 'back')
+  await f.send(f.teacherSocket, f.input(session, 'down', { x: undefined }))
+  assert.equal(f.teacherSocket.events.at(-1)?.payload.code, 'VALIDATION')
+  await f.send(f.studentSocket, f.input(session, 'down'))
+  assert.equal(f.studentSocket.events.at(-1)?.payload.code, 'FORBIDDEN')
+  await f.send(f.otherSocket, f.input(session, 'down'))
+  assert.equal(f.otherSocket.events.at(-1)?.payload.code, 'FORBIDDEN')
+  const delivered = inputs(f.studentSocket).length
+  for (const stale of [{ shareId: randomUUID() }, { geometryVersion: 99 }]) await f.send(f.teacherSocket, f.input(session, 'down', stale))
+  assert.equal(inputs(f.studentSocket).length, delivered)
+
+  // The student takes control back; it stays a cleanup command even when the feature is switched off.
+  f.definitions.set('meeting.remote-control', { ...f.definitions.get('meeting.remote-control'), stage: 'planned', defaultEnabled: false })
+  assert.equal((await f.command(f.studentSocket, 'assistance.control.stop', { sessionId: session.id })).ok, true)
+  assert.equal(f.lessons.assistance.current(f.id)?.control, 'off')
+  f.definitions.set('meeting.remote-control', { ...f.definitions.get('meeting.remote-control'), stage: 'in-progress', defaultEnabled: true })
+  await f.send(f.teacherSocket, f.input(session, 'down'))
+  assert.equal(inputs(f.studentSocket).length, delivered)
+
+  // A new session starts without control even for the same student.
+  assert.equal((await f.command(f.teacherSocket, 'assistance.stop', { sessionId: session.id })).ok, true)
+  assert.equal((await f.command(f.teacherSocket, 'assistance.control.stop', { sessionId: session.id })).ok, true)
+  const next = await f.activate()
+  assert.equal(next.control, 'off')
+  await f.send(f.teacherSocket, f.input(next, 'down'))
+  assert.equal(inputs(f.studentSocket).length, delivered)
 })

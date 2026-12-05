@@ -37,6 +37,59 @@ class RemoteAssistanceLifecycleTest {
     }
 
     @Test
+    fun remoteControlFollowsTheStudentsAnswerAndOnlyReplaysTheTeachersInput() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        val fixture = Fixture(backgroundScope)
+        fixture.link.capabilities.value = testCapabilities(control = true)
+        try {
+            runCurrent()
+            fixture.controller.approve(SessionId)
+            runCurrent()
+            assertEquals(RemoteControlMode.Off, fixture.remote.modes.lastOrNull() ?: RemoteControlMode.Off)
+            val active = fixture.link.snapshot.value!!
+            val input = AssistanceInput(active.lessonId, SessionId, "share", Geometry.version, "down", .5, .5, 0, Teacher.id)
+
+            // Input before the student allows control is never replayed.
+            fixture.link.inputs.emit(input); runCurrent()
+            assertTrue(fixture.remote.performed.isEmpty())
+
+            fixture.link.snapshot.value = active.copy(assistance = active.assistance!!.copy(control = "pending"), seq = active.seq + 1)
+            runCurrent()
+            assertEquals(RemoteControlMode.Requested, fixture.remote.modes.last())
+            fixture.remote.decisions.emit(RemoteControlDecision.Allow); runCurrent()
+            assertEquals("assistance.control.respond:true", fixture.events.last())
+            assertEquals(RemoteControlMode.Active, fixture.remote.modes.last())
+
+            fixture.link.inputs.emit(input)
+            fixture.link.inputs.emit(input.copy(authorId = "someone-else"))
+            fixture.link.inputs.emit(input.copy(geometryVersion = 9))
+            fixture.link.inputs.emit(input.copy(action = "move", x = null))
+            runCurrent()
+            assertEquals(listOf(input), fixture.remote.performed, "Only the session teacher's well-formed input for the current layout is replayed")
+
+            fixture.remote.decisions.emit(RemoteControlDecision.Stop); runCurrent()
+            assertEquals("assistance.control.stop", fixture.events.last())
+            assertEquals(RemoteControlMode.Off, fixture.remote.modes.last())
+            fixture.link.inputs.emit(input); runCurrent()
+            assertEquals(1, fixture.remote.performed.size)
+
+            // Losing the feature removes the card or bar even while the server still says active.
+            val again = fixture.link.snapshot.value!!
+            fixture.link.snapshot.value = again.copy(assistance = again.assistance!!.copy(control = "active"), seq = again.seq + 1)
+            runCurrent()
+            assertEquals(RemoteControlMode.Active, fixture.remote.modes.last())
+            fixture.link.capabilities.value = testCapabilities()
+            runCurrent()
+            assertEquals(RemoteControlMode.Off, fixture.remote.modes.last())
+            assertTrue(fixture.errors.isEmpty(), fixture.errors.toString())
+        } finally {
+            fixture.releaseAndClose()
+            runCurrent()
+            Dispatchers.resetMain()
+        }
+    }
+
+    @Test
     fun iosShareWithoutOverlayPointerDoesNotRequirePip() = runTest {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
         // iOS shares through ReplayKit; a device without PiP must still be able to approve.
@@ -157,6 +210,7 @@ class RemoteAssistanceLifecycleTest {
         override val connected = MutableStateFlow(true)
         override val capabilities = MutableStateFlow(testCapabilities())
         override val pointers = MutableSharedFlow<AssistancePointer>()
+        override val inputs = MutableSharedFlow<AssistanceInput>(extraBufferCapacity = 8)
         var geometryAck: CompletableDeferred<Unit>? = null
         val geometryStarted = CompletableDeferred<Unit>()
         var geometryCancelled = false
@@ -184,6 +238,12 @@ class RemoteAssistanceLifecycleTest {
                     val geometry = ThinkMeetJson.decodeFromJsonElement<AssistanceGeometry>(payload.getValue("geometry"))
                     if (latest.assistance?.id == id) latest.copy(assistance = latest.assistance!!.copy(geometry = geometry), seq = latest.seq + 1) else latest
                 }
+                "assistance.control.respond" -> {
+                    val approved = payload.getValue("approved").jsonPrimitive.boolean
+                    events[events.lastIndex] = "$type:$approved"
+                    current.copy(assistance = current.assistance!!.copy(control = if (approved) "active" else "off"), seq = current.seq + 1)
+                }
+                "assistance.control.stop" -> current.copy(assistance = current.assistance!!.copy(control = "off"), seq = current.seq + 1)
                 "assistance.stop" -> if (current.assistance?.id == id) current.copy(assistance = null, share = null, seq = current.seq + 1) else current
                 else -> error("Unexpected fixture command: $type")
             }
@@ -222,6 +282,12 @@ class RemoteAssistanceLifecycleTest {
         override fun showPointer(pointer: AssistancePointer) = Unit
         override fun clearPointer() = Unit
         override fun close() { mutable.value = mutable.value.copy(capturing = false, geometry = null) }
+        val modes = mutableListOf<RemoteControlMode>()
+        val performed = mutableListOf<AssistanceInput>()
+        val decisions = MutableSharedFlow<RemoteControlDecision>(extraBufferCapacity = 4)
+        override val remoteControlDecisions = decisions
+        override fun setRemoteControl(mode: RemoteControlMode) { if (modes.lastOrNull() != mode) modes += mode }
+        override fun performRemoteInput(input: AssistanceInput) { performed += input }
     }
 
     private class FakePip(private val events: MutableList<String>, supported: Boolean = true) : PictureInPictureController {
@@ -242,9 +308,10 @@ class RemoteAssistanceLifecycleTest {
         val PendingSnapshot = MeetingSnapshot(FixtureLesson.id, FixtureLesson, serverTime = FixtureLesson.startsAt,
             assistance = AssistanceSession(SessionId, Teacher.id, "student", "pending", "2099-01-01T00:00:00Z"))
 
-        fun testCapabilities(remoteEnabled: Boolean = true) = FeatureCapabilities(
+        fun testCapabilities(remoteEnabled: Boolean = true, control: Boolean = false) = FeatureCapabilities(
             contractRevision = ContractProtocol.Revision, source = CapabilitySource.Server,
-            enabledFeatures = if (remoteEnabled) setOf(ContractProtocol.FeatureIds.MeetingRemoteAssistance, ContractProtocol.FeatureIds.MeetingPip) else setOf(ContractProtocol.FeatureIds.MeetingPip),
+            enabledFeatures = (if (remoteEnabled) setOf(ContractProtocol.FeatureIds.MeetingRemoteAssistance, ContractProtocol.FeatureIds.MeetingPip) else setOf(ContractProtocol.FeatureIds.MeetingPip)) +
+                (if (control) setOf(ContractProtocol.FeatureIds.MeetingRemoteControl) else emptySet()),
             baselineFeatures = emptySet(),
         )
     }

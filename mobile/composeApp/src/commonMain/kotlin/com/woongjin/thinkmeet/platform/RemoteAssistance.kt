@@ -2,6 +2,7 @@ package com.woongjin.thinkmeet.platform
 
 import androidx.compose.runtime.Composable
 import com.woongjin.thinkmeet.data.AssistanceGeometry
+import com.woongjin.thinkmeet.data.AssistanceInput
 import com.woongjin.thinkmeet.data.AssistancePointer
 import com.woongjin.thinkmeet.data.Point
 import kotlinx.coroutines.flow.Flow
@@ -28,7 +29,16 @@ sealed interface StudentAnnotationInput {
     data object Undo : StudentAnnotationInput
 }
 
-/** Displays guidance only; it never sends touch input to another application. */
+/** meeting.remote-control on the student's device: nothing, the teacher's request card, or the "being controlled" bar. */
+enum class RemoteControlMode { Off, Requested, Active }
+
+/** The student's answers on the device; [Stop] also comes when the OS turns the accessibility service off. */
+enum class RemoteControlDecision { Allow, Decline, Stop }
+
+/**
+ * Shows the teacher's guidance on the approved student's device. Only with meeting.remote-control, after the student
+ * allows it, does Android replay the teacher's touches ([performRemoteInput]); other platforms never inject input.
+ */
 interface RemoteAssistanceController {
     val state: StateFlow<RemoteAssistanceState>
     /** Android draws the teacher's pointer over other apps and needs PiP; iOS only shares the screen. */
@@ -52,6 +62,12 @@ interface RemoteAssistanceController {
     fun setStudentAnnotation(enabled: Boolean) = Unit
     /** Drawing on the student's own screen while [setStudentAnnotation] is on. Platforms without it never emit. */
     val studentInput: Flow<StudentAnnotationInput> get() = emptyFlow()
+    /** Shows the request card or the control bar over other apps (Android only); [RemoteControlMode.Off] also lifts a held finger. */
+    fun setRemoteControl(mode: RemoteControlMode) = Unit
+    /** The student's choices on the request card and control bar. Platforms without remote control never emit. */
+    val remoteControlDecisions: Flow<RemoteControlDecision> get() = emptyFlow()
+    /** Replays one teacher input; the caller has checked the session, geometry and that control is active. */
+    fun performRemoteInput(input: AssistanceInput) = Unit
     suspend fun stopScreenShare()
     /** One JPEG frame of this device's own approved screen capture, or null when none is available. */
     suspend fun captureScreenFrame(): ByteArray? = null

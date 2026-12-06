@@ -1,0 +1,31 @@
+{
+  "id": "mirroring-end-restores-pip",
+  "summary": "미러링이 끝나면 Android 학생 앱이 PiP에 남아 있던 문제를 고칩니다. 지금까지는 학생이 PiP 메뉴의 '화면 공유 중지'를 누를 때만 전체 화면 수업으로 돌아왔고, 선생님의 공유 중지·요청 중지, 모드 변경, OS 캡처 중지 등 다른 이유로 끝나면 PiP를 유지했습니다. 모든 종료가 거치는 RemoteAssistanceSession.cleanup에서 pip.restore()를 호출합니다. Android restore는 실제로 PiP일 때만 앱을 전체 화면으로 되돌립니다. 미러링 중 수업이 끝나는 경우에는 미러링 정리의 restore와 수업 종료의 PiP 닫기(작업 종료)가 경합해 앱이 통째로 닫힐 수 있었습니다. Android PiP 컨트롤러가 미러링 PiP 여부(PiP 동작에 '화면 공유 중지'가 있었는지, 직전 5초 안에 restore를 요청했는지)를 기억해, 이 경우 PiP를 닫을 때 작업을 끝내지 않고 앱을 전체 화면으로 되돌립니다. 일반 PiP는 기존처럼 수업 종료 시 닫힙니다.",
+  "scope": "platform-only",
+  "featureIds": [
+    "meeting.remote-assistance"
+  ],
+  "platforms": {
+    "server": {
+      "status": "unchanged",
+      "reason": "미러링 종료 명령·상태는 그대로이고 학생 앱의 PiP 처리만 바뀝니다."
+    },
+    "web": {
+      "status": "unchanged",
+      "reason": "웹 학생은 미러링 대상이 아니며 웹에는 시스템 PiP 미러링이 없습니다."
+    },
+    "android": {
+      "status": "implemented"
+    },
+    "ios": {
+      "status": "implemented",
+      "reason": "공통 RemoteAssistanceSession을 함께 사용합니다. iOS PictureInPictureController.restore()는 구현이 없어(앱을 앞으로 가져오는 공개 API 없음) 동작은 바뀌지 않습니다."
+    }
+  },
+  "verification": [
+    "2026-12-06 UTC, mobile/: ./gradlew :composeApp:testPlayStoreDebugUnitTest --tests '*RemoteAssistance*' --offline 통과(13개). RemoteAssistanceLifecycleTest의 기능 꺼짐·선생님 중지 종료에서 pip.restore 1회와 PiP 비활성을 확인하며, pip.restore() 호출을 빼면 이 테스트가 실패함을 확인.",
+    "실제 확인: 공용 로컬 서버(https://115.68.2.13, 서버 변경 없음)에 임시 선생님·학생 계정과 수업을 만들고 웹 선생님(헤드리스 Chromium) → 임시 태블릿 AVD rc_tablet(pixel_tablet, Android 15, 가로)의 debug 앱 학생으로 미러링 시작. 학생 앱이 PiP(mode=pinned)이고 설정 앱이 앞에 있는 상태에서 선생님이 '공유 중지'를 누르자 학생 앱이 전체 화면(mode=fullscreen)·최상단 활동으로 돌아와 수업 화면을 표시(features/evidence/remote-control/tablet-mirroring-end-returns-fullscreen.png). 확인 후 수업 종료, 임시 수업·계정 삭제(수업 18개·사용자 5명으로 복원, 업로드 없음).",
+    "수업 종료 확인(같은 공용 서버·임시 계정·태블릿 AVD, AndroidPictureInPicture.kt 수정 후 debug 앱): (A) 미러링 중 학생 앱이 PiP이고 설정 앱이 앞에 있을 때 선생님이 '수업 종료' → 학생 앱이 전체 화면(mode=fullscreen) 최상단으로 돌아와 '수업이 끝났어요' 화면 표시(features/evidence/remote-control/tablet-lesson-end-during-mirroring-returns.png). (B) 미러링 없이 홈 버튼으로 들어간 일반 PiP에서 '수업 종료' → 기존처럼 앱 작업이 닫히고 런처만 남음(작업 0개). 확인 후 임시 수업 2개·계정 삭제(수업 18개·사용자 5명으로 복원, 업로드 없음).",
+    "미실행: Android PiP 컨트롤러의 종료 분기 단위 테스트(시스템 PiP에 의존해 실제 실행으로 확인), 모드 변경·OS 캡처 중지로 끝나는 경우의 실제 기기 확인(같은 cleanup 경로이며 단위 테스트의 기능 꺼짐 경로로 확인), 휴대폰 화면, 실제 Android 단말, iOS."
+  ]
+}

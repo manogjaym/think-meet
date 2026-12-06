@@ -369,6 +369,9 @@ internal class RemoteAssistanceSession(
         remote.setRemoteControl(RemoteControlMode.Off)
         pip.setActionBarAtStart(false)
         optimistic.value = emptyMap()
+        // However mirroring ends (teacher, mode change, OS capture stop), the student returns from the mirroring PiP
+        // to the full-screen classroom, as with the PiP menu's own stop button.
+        pip.restore()
         try { remote.stopScreenShare() }
         catch (error: CancellationException) { throw error }
         catch (error: Throwable) { report(error) }

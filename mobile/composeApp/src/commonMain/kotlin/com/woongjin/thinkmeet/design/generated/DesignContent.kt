@@ -186,6 +186,8 @@ object DesignContent {
     const val RemoteControlOpenAppInfo = "앱 정보 열기"
     const val RemoteControlSetupWaiting = "접근성 설정을 켜면 허용할 수 있어요"
     const val RemoteControlAllow = "허용"
+    const val RemoteControlShowRequest = "요청 보기"
+    const val RemoteControlRequestPending = "선생님 조작 요청"
     const val RemoteControlDecline = "거절"
     const val RemoteControlActiveStudent = "선생님이 조작하고 있어요"
     const val RemoteControlStop = "조작 멈추기"

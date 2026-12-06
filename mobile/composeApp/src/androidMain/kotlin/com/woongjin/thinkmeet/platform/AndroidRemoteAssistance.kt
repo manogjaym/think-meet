@@ -121,6 +121,9 @@ internal class AndroidRemoteAssistanceController(
     private val serviceReady = mutableStateOf(RemoteControlBridge.service.value != null)
     private val controlBlocked = mutableStateOf(false)
     private var controlCard: OverlayWindow? = null
+    // The card folds to a small bar while the student is in the OS settings it opened.
+    private var controlCardCollapsed = false
+    private var controlChip: OverlayWindow? = null
     private var controlBar: OverlayWindow? = null
     private val decisions = MutableSharedFlow<RemoteControlDecision>(extraBufferCapacity = 8, onBufferOverflow = BufferOverflow.DROP_OLDEST)
     override val remoteControlDecisions = decisions.asSharedFlow()
@@ -139,7 +142,11 @@ internal class AndroidRemoteAssistanceController(
     private val displayListener = object : DisplayManager.DisplayListener {
         override fun onDisplayAdded(displayId: Int) = Unit
         override fun onDisplayRemoved(displayId: Int) { if (displayId == Display.DEFAULT_DISPLAY) captureStopped("공유 화면이 연결 해제됐어요.") }
-        override fun onDisplayChanged(displayId: Int) { if (displayId == Display.DEFAULT_DISPLAY && ownsCapture) prepareGeometry() }
+        override fun onDisplayChanged(displayId: Int) {
+            if (displayId != Display.DEFAULT_DISPLAY || !ownsCapture) return
+            prepareGeometry()
+            resizeControlCard()
+        }
     }
     private val frameSink = object : VideoSink {
         override fun onFrame(frame: VideoFrame) {
@@ -160,6 +167,8 @@ internal class AndroidRemoteAssistanceController(
         scope.launch {
             RemoteControlBridge.service.collect { service ->
                 serviceReady.value = service != null
+                // Coming back from the settings with the service on shows the card again, now with Allow.
+                if (service != null && controlCardCollapsed) { controlCardCollapsed = false; syncControl() }
                 // Turning the service off in the OS settings ends control like the student's stop button.
                 if (service == null && controlMode == RemoteControlMode.Active) { player.release(); decisions.tryEmit(RemoteControlDecision.Stop) }
             }
@@ -409,21 +418,29 @@ internal class AndroidRemoteAssistanceController(
 
     /** This app's own buttons over other apps (control bar, request card, student toolbar, PiP action bar). */
     private fun ownTouchableAt(x: Float, y: Float): Boolean =
-        listOfNotNull(controlBar?.view?.screenBounds(), controlCard?.view?.screenBounds(), toolbar?.screenBounds(), companionBounds?.invoke())
+        listOfNotNull(controlBar?.view?.screenBounds(), controlCard?.view?.screenBounds(), controlChip?.view?.screenBounds(), toolbar?.screenBounds(), companionBounds?.invoke())
             .any { it.contains(x.toInt(), y.toInt()) }
 
     /** Shows the request card or the control bar for [controlMode]; Off lifts a held finger and removes both. */
     private fun syncControl() {
         if (controlMode != RemoteControlMode.Active) player.release()
-        if (controlMode != RemoteControlMode.Requested) controlCard = controlCard?.let { it.remove(); null }
+        if (controlMode != RemoteControlMode.Requested) controlCardCollapsed = false
+        val card = controlMode == RemoteControlMode.Requested && !controlCardCollapsed
+        val chip = controlMode == RemoteControlMode.Requested && controlCardCollapsed
+        if (!card) controlCard = controlCard?.let { it.remove(); null }
+        if (!chip) controlChip = controlChip?.let { it.remove(); null }
         if (controlMode != RemoteControlMode.Active) controlBar = controlBar?.let { it.remove(); null }
         when (controlMode) {
-            RemoteControlMode.Requested -> if (controlCard == null) controlCard = addComposeOverlay("ThinkMeetRemoteControlRequest",
-                WindowManager.LayoutParams.MATCH_PARENT, Gravity.CENTER, 0) {
+            RemoteControlMode.Requested -> if (card && controlCard == null) controlCard = addComposeOverlay("ThinkMeetRemoteControlRequest",
+                controlCardWidth(), Gravity.CENTER, 0) {
                 RemoteControlRequestCard(serviceReady.value, Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU,
-                    onOpenSettings = { RemoteControlBridge.openSettings(context) }, onOpenAppInfo = { RemoteControlBridge.openAppInfo(context) },
+                    onOpenSettings = { collapseControlCard(); RemoteControlBridge.openSettings(context) },
+                    onOpenAppInfo = { collapseControlCard(); RemoteControlBridge.openAppInfo(context) },
                     onDecline = { decisions.tryEmit(RemoteControlDecision.Decline) },
                     onAllow = { if (RemoteControlBridge.service.value != null) decisions.tryEmit(RemoteControlDecision.Allow) })
+            } else if (chip && controlChip == null) controlChip = addComposeOverlay("ThinkMeetRemoteControlRequestChip",
+                WindowManager.LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.CENTER_HORIZONTAL, 0) {
+                RemoteControlRequestChip { controlCardCollapsed = false; syncControl() }
             }
             RemoteControlMode.Active -> if (controlBar == null) controlBar = addComposeOverlay("ThinkMeetRemoteControlBar",
                 WindowManager.LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.CENTER_HORIZONTAL, 0) {
@@ -431,6 +448,29 @@ internal class AndroidRemoteAssistanceController(
             }
             RemoteControlMode.Off -> Unit
         }
+    }
+
+    /** The OS settings would otherwise sit under the card; the student reopens it from the bar or by turning the service on. */
+    private fun collapseControlCard() {
+        if (controlMode != RemoteControlMode.Requested || controlCardCollapsed) return
+        controlCardCollapsed = true
+        syncControl()
+    }
+
+    /** The card's window is only as wide as the card (plus its margin), so it never blocks a full-width band of the app below. */
+    private fun controlCardWidth(): Int {
+        val density = context.resources.displayMetrics.density
+        val card = ((DesignTokens.Component.RemoteControlCardMaxWidth.value + DesignTokens.Spacing.S16.value * 2) * density).roundToInt()
+        return min(card, displayGeometry(1).width)
+    }
+
+    /** Rotation changes the available width, so the card window follows it. */
+    private fun resizeControlCard() {
+        val window = controlCard ?: return
+        val width = controlCardWidth()
+        if (window.params.width == width) return
+        window.params.width = width
+        runCatching { window.manager.updateViewLayout(window.view, window.params) }
     }
 
     /** A small Compose window over other apps, hosted by the meeting Activity like the student toolbar. */
@@ -449,7 +489,7 @@ internal class AndroidRemoteAssistanceController(
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY, WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE, PixelFormat.TRANSLUCENT).apply {
             this.gravity = gravity; this.y = y; this.title = title
         }
-        return try { manager.addView(view, params); OverlayWindow(view, manager) } catch (_: RuntimeException) { null }
+        return try { manager.addView(view, params); OverlayWindow(view, manager, params) } catch (_: RuntimeException) { null }
     }
 
     /** Pen strokes and eraser touches in display pixels, sent as 0~1 points like the teacher's. */
@@ -607,7 +647,7 @@ internal class AndroidRemoteAssistanceController(
 }
 
 /** One Compose overlay window and the manager that added it. */
-private class OverlayWindow(val view: View, val manager: WindowManager) {
+private class OverlayWindow(val view: View, val manager: WindowManager, val params: WindowManager.LayoutParams) {
     fun remove() { runCatching { manager.removeViewImmediate(view) } }
 }
 

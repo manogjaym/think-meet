@@ -139,6 +139,8 @@ class RemoteAssistanceLifecycleTest {
 
                     assertFalse(fixture.remote.state.value.capturing, "$termination must stop capture before the ACK arrives")
                     assertEquals(1, fixture.remote.stops, termination)
+                    assertEquals(1, fixture.pip.restores, "$termination must return the student from the mirroring PiP to the full-screen classroom")
+                    assertFalse(fixture.pip.state.value.active, termination)
                     assertTrue(fixture.link.geometryCancelled, "$termination must cancel the obsolete geometry request")
                     assertFalse(ack.isCompleted, "Cleanup must not require resolving the stalled ACK")
                     assertNull(fixture.link.snapshot.value?.assistance)
@@ -298,6 +300,8 @@ class RemoteAssistanceLifecycleTest {
         }
         override suspend fun enter() { events += "pip:enter"; mutable.value = mutable.value.copy(active = true) }
         override fun close() { mutable.value = mutable.value.copy(active = false) }
+        var restores = 0
+        override fun restore() { restores++; mutable.value = mutable.value.copy(active = false) }
     }
 
     private companion object {

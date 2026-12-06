@@ -17,6 +17,7 @@ import android.graphics.Rect
 import android.graphics.drawable.Icon
 import android.os.Build
 import android.os.Process
+import android.os.SystemClock
 import android.os.PowerManager
 import android.provider.Settings
 import android.util.Rational
@@ -69,6 +70,10 @@ internal class AndroidPictureInPictureController(
     private var fullscreenSourceBounds: Rect? = null
     // The OS PiP menu already has an expand button, so the app adds only lesson actions.
     private var pipActions: List<PipAction> = emptyList()
+    // A mirroring student's PiP returns to the app when the lesson ends; an ordinary call PiP closes with the call.
+    // Sticky until restored, because the ended snapshot clears the actions before the session closes this controller.
+    private var mirroringPresentation = false
+    private var restoreRequestedAt = 0L
     private val actionEvents = MutableSharedFlow<PipAction>(extraBufferCapacity = 4, onBufferOverflow = BufferOverflow.DROP_OLDEST)
     override val actions: Flow<PipAction> = actionEvents.asSharedFlow()
     private val actionReceiver = object : BroadcastReceiver() {
@@ -97,6 +102,8 @@ internal class AndroidPictureInPictureController(
     }
 
     override fun setActions(actions: List<PipAction>) {
+        if (PipAction.StopMirroring in actions) mirroringPresentation = true
+        else if (activity?.isInPictureInPictureMode != true) mirroringPresentation = false
         if (closed || pipActions == actions) return
         pipActions = actions
         applyParameters()
@@ -120,10 +127,16 @@ internal class AndroidPictureInPictureController(
     }
 
     override fun restore() {
+        mirroringPresentation = false
+        restoreRequestedAt = SystemClock.uptimeMillis()
         val host = activity ?: return
         if (closed || host.isFinishing || host.isDestroyed || !host.isInPictureInPictureMode) return
         removeActionBar()
-        // MainActivity is singleTask, so the launcher intent expands the same call instead of starting another.
+        expand(host)
+    }
+
+    /** MainActivity is singleTask, so the launcher intent expands the same call instead of starting another. */
+    private fun expand(host: MainActivity) {
         runCatching { host.startActivity(Intent.makeMainActivity(ComponentName(host, MainActivity::class.java))) }
     }
 
@@ -385,8 +398,13 @@ internal class AndroidPictureInPictureController(
         removeActionBar()
         mutable.update { it.copy(active = false, transitioning = false) }
         if (receiverRegistered) { runCatching { activity?.unregisterReceiver(actionReceiver) }; receiverRegistered = false }
-        activity?.detachPictureInPictureController(this)
-        activity?.dismissTerminalPictureInPicture(entering)
+        val host = activity
+        host?.detachPictureInPictureController(this)
+        // A lesson that ends during (or right as) mirroring brings the student back to the app's ended screen instead
+        // of removing the task with the PiP window, whichever of the mirroring cleanup and this close runs first.
+        val returnToApp = mirroringPresentation || SystemClock.uptimeMillis() - restoreRequestedAt < RestoreGraceMillis
+        if (host != null && returnToApp) { if (host.isInPictureInPictureMode && !host.isFinishing && !host.isDestroyed) expand(host) }
+        else host?.dismissTerminalPictureInPicture(entering)
     }
 
     private data class ParametersKey(val automatic: Boolean, val target: PipVideoTarget?, val source: Rect?, val actions: List<PipAction>)
@@ -394,6 +412,8 @@ internal class AndroidPictureInPictureController(
     private companion object {
         const val ACTION_PIP = "com.woongjin.thinkmeet.action.PIP"
         const val EXTRA_PIP_ACTION = "action"
+        /** A close this soon after a mirroring restore belongs to the same ending (lesson end clears the actions first). */
+        const val RestoreGraceMillis = 5_000L
     }
 }
 

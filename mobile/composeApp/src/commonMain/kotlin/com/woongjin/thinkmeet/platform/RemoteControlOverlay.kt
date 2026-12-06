@@ -1,6 +1,8 @@
 package com.woongjin.thinkmeet.platform
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -16,6 +18,7 @@ import com.woongjin.thinkmeet.design.DesignWeight
 import com.woongjin.thinkmeet.design.ThinkMeetTheme
 import com.woongjin.thinkmeet.design.generated.DesignContent
 import com.woongjin.thinkmeet.design.generated.DesignTokens.Colors as Palette
+import com.woongjin.thinkmeet.design.generated.DesignTokens.Component
 import com.woongjin.thinkmeet.design.generated.DesignTokens.Radius as Corner
 import com.woongjin.thinkmeet.design.generated.DesignTokens.LineHeight
 import com.woongjin.thinkmeet.design.generated.DesignTokens.Spacing as Space
@@ -29,8 +32,11 @@ import com.woongjin.thinkmeet.design.generated.DesignTokens.Typography as Type
 fun RemoteControlRequestCard(serviceReady: Boolean, restrictedHint: Boolean, onOpenSettings: () -> Unit, onOpenAppInfo: () -> Unit,
     onDecline: () -> Unit, onAllow: () -> Unit) {
     ThinkMeetTheme {
-        Surface(Modifier.padding(Space.S16).widthIn(max = Space.S96 * 4), shape = RoundedCornerShape(Corner.R14), color = Palette.White, shadowElevation = Space.S8) {
-            Column(Modifier.padding(Space.S20), verticalArrangement = Arrangement.spacedBy(Space.S12)) {
+        // The host window is sized to the card, but an exact window width overrides widthIn; the Box loosens it.
+        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+        Surface(Modifier.padding(Space.S16).widthIn(max = Component.RemoteControlCardMaxWidth), shape = RoundedCornerShape(Corner.R14), color = Palette.White, shadowElevation = Space.S8) {
+            // Short landscape screens scroll inside the card instead of clipping the buttons.
+            Column(Modifier.verticalScroll(rememberScrollState()).padding(Space.S20), verticalArrangement = Arrangement.spacedBy(Space.S12)) {
                 Text(DesignContent.RemoteControlConsentTitle, style = MaterialTheme.typography.titleMedium.copy(fontSize = Type.Dialog, lineHeight = LineHeight.Dialog),
                     fontWeight = DesignWeight.Bold, color = Palette.Ink)
                 Text(DesignContent.RemoteControlConsent, style = MaterialTheme.typography.bodyMedium, color = Palette.Muted)
@@ -51,6 +57,26 @@ fun RemoteControlRequestCard(serviceReady: Boolean, restrictedHint: Boolean, onO
                     DesignButton(if (serviceReady) DesignContent.RemoteControlAllow else DesignContent.RemoteControlSetupWaiting, onClick = onAllow,
                         enabled = serviceReady, modifier = Modifier.weight(1f))
                 }
+            }
+        }
+        }
+    }
+}
+
+/** The request card folded to a small bar while the student is in the OS settings, so it does not cover them. */
+@Composable
+fun RemoteControlRequestChip(onExpand: () -> Unit) {
+    ThinkMeetTheme {
+        Surface(Modifier.padding(start = Space.S8, end = Space.S8, top = Space.S6, bottom = Space.S12), shape = RoundedCornerShape(Space.S48),
+            color = Palette.White, shadowElevation = Space.S6) {
+            Row(Modifier.padding(start = Space.S16, end = Space.S6, top = Space.S6, bottom = Space.S6), horizontalArrangement = Arrangement.spacedBy(Space.S8),
+                verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(Space.S8).background(Palette.Primary, CircleShape))
+                // Short enough for the ~320dp first measurement of wrap-content overlay windows.
+                Text(DesignContent.RemoteControlRequestPending, Modifier.weight(1f, fill = false),
+                    style = MaterialTheme.typography.bodySmall.copy(fontSize = Type.Caption, lineHeight = Type.Caption * 1.5f),
+                    color = Palette.Ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                DesignButton(DesignContent.RemoteControlShowRequest, onClick = onExpand, secondary = true)
             }
         }
     }

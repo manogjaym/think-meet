@@ -1,0 +1,30 @@
+{
+  "id": "remote-control-request-card-layout",
+  "summary": "Android 학생 기기의 원격 조작 요청 카드 두 가지를 고칩니다. (1) 카드의 '접근성 설정 열기'·'앱 정보 열기'로 설정에 들어가면 다른 앱 위 카드가 설정 화면을 가리던 문제: 카드를 화면 위쪽 가운데의 작은 막대('선생님 조작 요청'·'요청 보기')로 접고, 접근성 서비스가 켜지거나 '요청 보기'를 누르면 다시 펼칩니다. (2) 태블릿 가로 화면에서 카드가 좌우로 꽉 차던 문제: 화면 폭 전체로 잡던 오버레이 창의 고정 폭이 Compose widthIn 제한을 덮어써 생긴 문제로, 창 자체를 카드 폭(design component.remoteControlCardMaxWidth 480 + 여백)으로 만들고 회전 시 다시 맞춥니다. 화면이 낮으면 카드 안에서 스크롤합니다.",
+  "scope": "platform-only",
+  "featureIds": [
+    "meeting.remote-control"
+  ],
+  "platforms": {
+    "server": {
+      "status": "unchanged",
+      "reason": "요청·허용 명령과 상태는 그대로이고 학생 기기의 카드 표시 방식만 바뀝니다."
+    },
+    "web": {
+      "status": "unchanged",
+      "reason": "요청 카드는 Android 학생 앱이 다른 앱 위에 띄우는 화면이며 웹 학생은 미러링 대상이 아닙니다. 새 디자인 토큰·문구는 생성물에만 추가됩니다."
+    },
+    "android": {
+      "status": "implemented"
+    },
+    "ios": {
+      "status": "implemented",
+      "reason": "카드 컴포저블이 공통 코드(RemoteControlOverlay.kt)에 있어 iOS도 함께 컴파일합니다. iOS 학생은 원격 조작을 지원하지 않아 카드를 띄우지 않습니다."
+    }
+  },
+  "verification": [
+    "2026-12-06 UTC, 저장소 루트: node design/scripts/generate.mjs --check, npm run shared:check 통과. mobile/: JDK 17, THINK_MEET_SERVER_ORIGIN=https://115.68.2.13, THINK_MEET_SERVER_CA_FILE=<Caddy 공개 루트 CA>로 ./gradlew :composeApp:checkDesignTokens :composeApp:checkContracts :composeApp:testPlayStoreDebugUnitTest :composeApp:assembleBookpadDebug :composeApp:compileKotlinIosSimulatorArm64 --offline 통과(단위 테스트 62개, 실패 0).",
+    "임시 태블릿 AVD rc_tablet(pixel_tablet, Android 15, 2560×1600 320dpi)에서 adb shell am instrument -e class com.woongjin.thinkmeet.RemoteControlRequestCardTest 통과. 가로(1280×800dp)·세로 모두 카드 창 폭이 1024px(480dp+여백 32dp)이고 가운데에 있음. 카드의 실제 '접근성 설정 열기' 버튼(Compose semantics 좌표로 탭)을 누르면 카드가 작은 막대로 바뀌고 설정이 앞에 열림. 서비스를 켜면 카드가 '허용' 버튼과 함께 다시 펼쳐지고, 세로로 돌리면 창 폭이 다시 맞춰지며, 막대의 '요청 보기'로도 다시 펼쳐지고, 끄면 창이 모두 사라짐. 실행 후 접근성 서비스·자동 회전·오버레이 권한을 원래 값으로 복원. 증거: features/evidence/remote-control/tablet-*.png.",
+    "한계: 이 에뮬레이터(AOSP)의 설정 앱은 다른 앱 위 창을 스스로 숨겨, 설정 화면 위에 막대가 겹친 모습은 캡처하지 못했습니다(막대로 바뀐 것은 창 상태로 확인). 첫 측정 폭이 약 320dp인 내용 맞춤 오버레이 창에 맞도록 막대 문구를 짧게 두었습니다. 실제 사용자 기기(설정이 오버레이를 숨기지 않는 기기)와 휴대폰 화면은 이번에 실행하지 않았습니다."
+  ]
+}

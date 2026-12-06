@@ -64,8 +64,8 @@ internal class ParticipantControlState(
 ) {
     fun annotationAllowed(userId: String) = participants.firstOrNull { it.user.id == userId }?.annotationAllowed ?: true
     fun online(userId: String) = participants.any { it.user.id == userId && it.online }
-    /** Only the teacher sees tile controls: their own and each student's. Students use the call bar for their own devices. */
-    fun visibleFor(userId: String, self: Boolean) = viewerId == teacherId && (self || userId != teacherId)
+    /** Only the teacher sees tile controls: their own (except on [compact] phone layouts, where the call bar has them) and each student's. Students use the call bar for their own devices. */
+    fun visibleFor(userId: String, self: Boolean, compact: Boolean) = viewerId == teacherId && (if (self) !compact else userId != teacherId)
 }
 
 internal val LocalParticipantControls = compositionLocalOf<ParticipantControlState?> { null }

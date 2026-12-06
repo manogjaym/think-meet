@@ -66,6 +66,7 @@ class ParticipantControlsTest {
     private val allowed = mutableStateOf(false)
     private val controls = mutableListOf<ParticipantControlPayload>()
     private val ownMicrophone = mutableListOf<Boolean>()
+    private var compactLayout = false
 
     private fun snapshot(share: Boolean) = MeetingSnapshot(lesson.id, lesson, LessonInstruction("classroom", "2026-11-22T00:00:00Z"), listOf(
         MeetingParticipant(teacher, online = true, annotationAllowed = true),
@@ -85,6 +86,7 @@ class ParticipantControlsTest {
                                 control = { payload -> controls += payload; payload.annotation?.let { allowed.value = it }; payload.microphone?.let { media.set(student.id, microphone = it) } },
                                 setMicrophone = { ownMicrophone += it; media.set(viewer.id, microphone = it) }, setCamera = {}, report = { throw it })
                             val compact = maxWidth <= DesignTokens.Layout.MeetingCompactBreakpoint
+                            compactLayout = compact
                             CompositionLocalProvider(LocalMeetingCompact provides compact, LocalMeetingViewportWidth provides maxWidth, LocalParticipantControls provides state) {
                                 if (stage) Row(Modifier.fillMaxSize()) {
                                     Column(Modifier.weight(1f)) {}
@@ -104,7 +106,9 @@ class ParticipantControlsTest {
         render(teacher, stage = false)
         val studentName = student.name
         compose.onNodeWithContentDescription("$studentName ${DesignContent.ParticipantControlsLabel}").assertIsDisplayed()
-        compose.onNodeWithContentDescription("윤지아 ${DesignContent.ParticipantControlsLabel}").assertIsDisplayed()
+        // Phone layouts keep the teacher's own mic/camera in the call bar only.
+        if (compactLayout) assertEquals(0, compose.onAllNodesWithContentDescription("윤지아 ${DesignContent.ParticipantControlsLabel}").fetchSemanticsNodes().size)
+        else compose.onNodeWithContentDescription("윤지아 ${DesignContent.ParticipantControlsLabel}").assertIsDisplayed()
         compose.onNodeWithContentDescription("$studentName ${DesignContent.ParticipantMicOff}").assertIsEnabled().performClick()
         compose.waitUntil(5_000) { controls.isNotEmpty() }
         compose.onNodeWithContentDescription("$studentName ${DesignContent.ParticipantAnnotation}").performClick()
@@ -112,9 +116,11 @@ class ParticipantControlsTest {
         compose.runOnIdle {
             assertEquals(listOf(ParticipantControlPayload(student.id, microphone = false), ParticipantControlPayload(student.id, annotation = true)), controls)
         }
-        compose.onNodeWithContentDescription("윤지아 ${DesignContent.ParticipantMicOff}").performClick()
-        compose.waitUntil(5_000) { ownMicrophone.isNotEmpty() }
-        compose.runOnIdle { assertEquals(listOf(false), ownMicrophone); assertEquals(2, controls.size) }
+        if (!compactLayout) {
+            compose.onNodeWithContentDescription("윤지아 ${DesignContent.ParticipantMicOff}").performClick()
+            compose.waitUntil(5_000) { ownMicrophone.isNotEmpty() }
+            compose.runOnIdle { assertEquals(listOf(false), ownMicrophone); assertEquals(2, controls.size) }
+        }
         screenshot("teacher-gallery")
         render(teacher, stage = true)
         compose.onNodeWithContentDescription("$studentName ${DesignContent.ParticipantAnnotation}").assertIsDisplayed()

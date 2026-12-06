@@ -608,7 +608,7 @@ internal fun SharedParticipants(snapshot: MeetingSnapshot, user: User, media: Me
         // Tiles keep their size; a controls row below them adds its own height.
         val controls = LocalParticipantControls.current
         val compact = LocalMeetingCompact.current
-        fun extra(id: String) = if (controls?.visibleFor(id, id == user.id) == true) participantControlsHeight(compact) + (if (compact) Space.S4 else Space.S8) else 0.dp
+        fun extra(id: String) = if (controls?.visibleFor(id, id == user.id, compact) == true) participantControlsHeight(compact) + (if (compact) Space.S4 else Space.S8) else 0.dp
         val stripExtra = visible.maxOfOrNull { extra(it.user.id) } ?: 0.dp
         Column(if ((docked && !rail) || horizontal) Modifier.fillMaxWidth() else Modifier.fillMaxSize()) {
             if (!horizontal && !docked) Row(Modifier.padding(bottom = Space.S12), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.S6)) { DesignIcon("users", Modifier.size(Space.S14), Palette.MeetingDim); Text(if (owner) "참여자 ${people.size}명" else "선생님", style = MaterialTheme.typography.bodySmall.copy(fontSize = Type.Caption, lineHeight = Type.Caption * 1.5f), color = Palette.MeetingDim) }

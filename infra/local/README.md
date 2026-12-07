@@ -110,9 +110,15 @@ IP가 바뀐 환경에서 잠시 실행하려면 `./scripts/start.sh --lan`을 �
 
 `artifacts/downloads/`의 파일을 `https://<LAN_IP>/downloads/<파일명>`으로 내려받을 수 있습니다(목록은 보이지 않음). 이 폴더는 Git에서 제외되며 web 컨테이너에 읽기 전용으로 연결됩니다. 파일만 바꾸면 재시작 없이 반영됩니다.
 
+| 파일 | 빌드 | 대상 |
+|---|---|---|
+| `think-meet.apk` | `assemblePlayStoreRelease` | 일반 Android 기기 |
+| `think-meet-bookpad.apk` | `assembleBookpadRelease` | 북패드 기기(앱 ID `com.woongjin.thinkmeet.bookpad`) |
+
 ```sh
 # 저장소 루트에서, release APK를 빌드·서명한 뒤
-cp mobile/composeApp/build/outputs/apk/release/<서명된 APK> infra/local/artifacts/downloads/think-meet.apk
+cp mobile/composeApp/build/outputs/apk/playStore/release/<서명된 APK> infra/local/artifacts/downloads/think-meet.apk
+cp mobile/composeApp/build/outputs/apk/bookpad/release/<서명된 북패드 APK> infra/local/artifacts/downloads/think-meet-bookpad.apk
 ```
 
 배포용 APK에는 `THINK_MEET_SERVER_ORIGIN`과 현재 Caddy CA를 포함해야 합니다. CA가 없으면 앱이 "서버에 연결하지 못했어요"를 표시하고, CA 볼륨을 새로 만들면 APK도 다시 빌드해야 합니다. 휴대폰에서는 출처를 알 수 없는 앱 설치를 허용해야 합니다.

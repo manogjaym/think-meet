@@ -11,6 +11,8 @@ export type ParticipantControlState = {
   teacherId: string
   /** Annotation permission exists only in lessons that use lesson modes. */
   lessonModes: boolean
+  /** Phone-width meeting: the teacher's own mic/camera live only in the call bar. */
+  compact: boolean
   annotationAllowed: (userId: string) => boolean
   online: (userId: string) => boolean
   command: Command
@@ -21,10 +23,10 @@ export type ParticipantControlState = {
 
 export const ParticipantControlsContext = createContext<ParticipantControlState | null>(null)
 
-/** Only the teacher sees tile controls: their own and each student's. Students use the call bar for their own devices. */
+/** Only the teacher sees tile controls: their own (except at phone width, where the call bar has them) and each student's. Students use the call bar for their own devices. */
 export function participantControlsVisible(state: ParticipantControlState | null, userId: string | undefined, self: boolean) {
   if (!state || !userId || state.viewerId !== state.teacherId) return false
-  return self || userId !== state.teacherId
+  return self ? !state.compact : userId !== state.teacherId
 }
 
 export function useParticipantControlState() {

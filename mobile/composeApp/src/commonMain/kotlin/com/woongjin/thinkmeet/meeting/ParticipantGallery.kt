@@ -135,15 +135,16 @@ internal fun ParticipantTile(person: User, teacher: Boolean, raised: Boolean, me
     val participant = state.participants.firstOrNull { it.identity == person.id }
     val controls = LocalParticipantControls.current
     val self = participant?.local == true || person.id == controls?.viewerId
+    val compact = LocalMeetingCompact.current
     // The phone strip keeps its 4:3 tile and puts the controls beside it; [modifier] sizes the tile itself.
-    if (controlsBeside && controls != null && controls.visibleFor(person.id, self)) {
+    if (controlsBeside && controls != null && controls.visibleFor(person.id, self, compact)) {
         Row(horizontalArrangement = Arrangement.spacedBy(Space.S4), verticalAlignment = Alignment.CenterVertically) {
             VideoTileContent(person, teacher, raised, media, participant, modifier, small, speakerThumbnail, cameraStatus)
             ParticipantControlsRow(person.id, person.name.removeSuffix(" 선생님"), participant, self, controls, iconOnly = true, beside = true)
         }
-    } else if (controls != null && controls.visibleFor(person.id, self)) {
+    } else if (controls != null && controls.visibleFor(person.id, self, compact)) {
         // Controls sit below the tile, which keeps the remaining height of the given slot.
-        Column(modifier, verticalArrangement = Arrangement.spacedBy(if (LocalMeetingCompact.current) Space.S4 else Space.S8)) {
+        Column(modifier, verticalArrangement = Arrangement.spacedBy(if (compact) Space.S4 else Space.S8)) {
             VideoTileContent(person, teacher, raised, media, participant, Modifier.weight(1f).fillMaxWidth(), small, speakerThumbnail, cameraStatus)
             ParticipantControlsRow(person.id, person.name.removeSuffix(" 선생님"), participant, self, controls, iconOnly = small)
         }

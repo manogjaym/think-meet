@@ -22,3 +22,9 @@ playwright-report/
 /changed-files.txt
 
 /web/.figma/
+
+# 로컬 Claude 지침
+/CLAUDE.md
+/design/CLAUDE.md
+/mobile/CLAUDE.md
+/web/CLAUDE.md

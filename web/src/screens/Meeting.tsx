@@ -153,6 +153,15 @@ export function Meeting(props: {
     media.addEventListener("change", update)
     return () => media.removeEventListener("change", update)
   }, [overlayQuery])
+  const compactQuery = `(max-width:${designLayout.meetingCompactBreakpoint}px)`
+  const [compactMeeting, setCompactMeeting] = useState(() => window.matchMedia(compactQuery).matches)
+  useEffect(() => {
+    const media = window.matchMedia(compactQuery)
+    const update = () => setCompactMeeting(media.matches)
+    update()
+    media.addEventListener("change", update)
+    return () => media.removeEventListener("change", update)
+  }, [compactQuery])
   const dockedTextbook = textbookLayout && panel === "content" && !overlayPanel
   // Wide owner screens keep participant videos and the materials card in a right rail; a panel replaces the card.
   const teacherRail = isHost && lessonModes && !!instruction && !overlayPanel
@@ -263,11 +272,11 @@ export function Meeting(props: {
   const participantControlsSupported = useFeature(FEATURE_IDS.MeetingParticipantControls)
   const snapshotParticipants = snapshot?.participants
   const participantControls = useMemo<ParticipantControlState | null>(() => participantControlsSupported && snapshotParticipants ? {
-    viewerId: user.id, teacherId: activeLesson.teacher.id, lessonModes: phase !== undefined,
+    viewerId: user.id, teacherId: activeLesson.teacher.id, lessonModes: phase !== undefined, compact: compactMeeting,
     annotationAllowed: id => snapshotParticipants.find(entry => entry.user.id === id)?.annotationAllowed ?? true,
     online: id => Boolean(snapshotParticipants.find(entry => entry.user.id === id)?.online),
     command, setMic: live.setMic, setCam: live.setCam, onError: setError,
-  } : null, [participantControlsSupported, snapshotParticipants, user.id, activeLesson.teacher.id, phase, command, live.setMic, live.setCam, setError])
+  } : null, [participantControlsSupported, snapshotParticipants, user.id, activeLesson.teacher.id, phase, compactMeeting, command, live.setMic, live.setCam, setError])
   // Students learn about annotation permission changes from the snapshot.
   const ownAnnotation = snapshotParticipants?.find(entry => entry.user.id === user.id)?.annotationAllowed
   const previousAnnotation = useRef(ownAnnotation)

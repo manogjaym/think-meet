@@ -1,0 +1,31 @@
+{
+  "id": "meeting-own-controls-compact",
+  "summary": "휴대폰 폭(layout.meetingCompactBreakpoint 이하)에서 선생님 자기 영상 아래의 마이크·카메라 버튼이 하단 메뉴바의 마이크·카메라와 중복되어 보이던 문제를 고칩니다. 이 폭에서는 자기 영상 아래 버튼을 숨기고 하단 메뉴바만 사용합니다. 학생 영상 아래 버튼과 태블릿·데스크톱 동작은 그대로입니다.",
+  "scope": "shared",
+  "featureIds": [
+    "meeting.participant-controls"
+  ],
+  "platforms": {
+    "server": {
+      "status": "unchanged",
+      "reason": "화면 표시 조건만 바꾸는 변경입니다."
+    },
+    "web": {
+      "status": "implemented"
+    },
+    "android": {
+      "status": "implemented"
+    },
+    "ios": {
+      "status": "implemented",
+      "reason": "Android와 같은 공통 Compose 코드(ParticipantControls.kt·ParticipantGallery.kt·SharedStage.kt)를 사용합니다. Linux 환경이라 iOS 빌드·실행은 하지 않았습니다."
+    }
+  },
+  "verification": [
+    "2026-12-06 UTC, 저장소 루트: node design/scripts/generate.mjs 후 npm run shared:check, npm run shared:check -- --changed-files <변경 파일 목록> 통과. web/에서 npm run typecheck 통과.",
+    "웹 실행: web/에서 Vite(127.0.0.1:8443, 공용 로컬 API 프록시) 실행 후 BASE_URL=http://127.0.0.1:8443 TEST_PASSWORD=<seed> npx playwright test e2e/participant-controls.spec.ts 통과(Chromium 1255). 선생님 자기 영상이 보이는 상태에서 1280px은 자기 제어 버튼 표시, 390px은 자기 영상 아래 버튼 0개·학생 영상 아래 버튼 유지를 확인했습니다. 390·1024px 캡처도 확인했습니다. 스펙에 녹화 확인 창 닫기와 선생님 레일 페이지 이동을 추가했습니다.",
+    "Android 실행: mobile/에서 THINK_MEET_SERVER_ORIGIN·THINK_MEET_SERVER_CA_FILE 지정 후 ./gradlew :composeApp:assemblePlayStoreDebug :composeApp:assemblePlayStoreDebugAndroidTest 통과. 기존 emulator-5554(test_device, 1080×2400)·emulator-5556(rc_tablet, 2560×1600)에서 ParticipantControlsTest 2개 통과. 캡처로 휴대폰은 자기 영상 아래 버튼 없음, 태블릿은 표시됨을 확인했습니다. 확인 후 원래 설치된 앱을 다시 설치했습니다.",
+    "검증 데이터 정리: e2e가 만든 테스트 수업 3개를 삭제해 수업 수를 원래 상태(취소 1, 종료 16, 진행 1, 예정 2)로 돌렸습니다. 녹화·필기 이미지 없음.",
+    "미실행: iOS 빌드·실행(Linux 환경), Android 실기기, 원격 CI."
+  ]
+}

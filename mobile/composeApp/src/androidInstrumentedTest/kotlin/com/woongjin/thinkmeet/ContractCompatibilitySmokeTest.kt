@@ -68,7 +68,7 @@ class ContractCompatibilitySmokeTest {
             // A routed API client does not alter the production UI's transport or saved origin.
             if (routeAddress != null) return
             val device = UiDevice.getInstance(instrumentation)
-            val selector = By.text(DesignContent.ScheduleTitle)
+            val selector = By.text(DesignContent.ScheduleToday)
             var heading = device.wait(Until.findObject(selector), 15_000)
             val deadline = SystemClock.uptimeMillis() + 15_000
             while (heading == null && SystemClock.uptimeMillis() < deadline) {

@@ -4,7 +4,7 @@ import type { Screen } from "./models"
 export type ExceptionType = "invalid" | "account" | "cancelled" | "ended" | "failed" | "kicked" | "moved"
 export const EXCEPTION_TYPES: readonly ExceptionType[] = ["invalid", "account", "cancelled", "ended", "failed", "kicked", "moved"]
 // "observe" is the read-only lesson of admin and parent accounts (meeting.observer).
-const lessonScreens = ["created", "prejoin", "waiting", "meeting", "ended", "observe"] as const
+const lessonScreens = ["prejoin", "waiting", "meeting", "ended", "observe"] as const
 
 export type Route = {
   /** "login" and "join" are transitional pages that render a status while redirecting. */
@@ -31,6 +31,8 @@ export function parseRoute(pathname: string, search = ""): Route {
   if (first === "students" && second && third === "attendance" && !rest.length) return screen("attendance", { studentId: decodeURIComponent(second) })
   if (first === "error" && !third) return screen("exception", { exception: EXCEPTION_TYPES.includes(second as ExceptionType) ? second as ExceptionType : "failed" })
   if (first === "lessons" && second === "new" && !third) return screen("form")
+  // classroom.schedule: the schedule form of one member.
+  if (first === "lessons" && second === "new" && third && !rest.length) return screen("form", { studentId: decodeURIComponent(third) })
   if (first === "lessons" && second && second !== "new" && !rest.length) {
     if (!third) return screen("detail", { lessonId: second })
     if (third === "edit") return screen("form", { lessonId: second })

@@ -5,7 +5,7 @@
 - Android/iOS는 KMP·Compose와 기존 플랫폼 미디어 연결을 유지합니다. 웹을 흉내 내는 WebView로 대체하지 않습니다.
 - 기준은 활성 웹 화면·CSS와 `../design/system.json`입니다. UI 기반·반응형 변경 전 `../design/README.md`를 읽습니다.
 - `design/generated/`의 `DesignTokens`, `DesignContent`, `DesignVectors`, `SharedFonts`와 `design/` 공통 컴포넌트를 재사용합니다. 수정은 `../design/` 원본에서 합니다. 생성 Kotlin·복사 글꼴·앱 전용 재정의는 편집하지 않습니다.
-- 원본 책 로고·아이콘과 번들 Pretendard 400/500/600/700을 사용합니다. Material 기호·시스템 글꼴·추가 슬로건·그라데이션 배너·앱 전용 수업 테마로 대체하지 않습니다.
+- 원본 ThinkMeet 카메라 마크·아이콘과 번들 Pretendard 400/500/600/700을 사용합니다. Material 기호·시스템 글꼴이나 웹에 없는 앱 전용 슬로건·배너·수업 테마로 대체하지 않습니다.
 - 웹과 같은 역할의 토큰(`Typography.Support`, `Typography.Title`, `LineHeight.Title`, 컴포넌트·레이아웃)을 사용합니다. 같은 숫자의 크기 토큰으로 대신하지 않습니다. 글자 크기 변경 시 행간·자간도 명시합니다.
 - 웹과 영역·순서·탐색 의미·반응형 분기를 맞춥니다. 구조 변경 시 Compose 구현과 `../design/system.json`을 함께 수정합니다. 계약 파일이 화면을 자동 구현하지는 않습니다.
 - 안전 영역·키보드·권한/기기 선택·추가 터치 범위·PiP·ReplayKit·영상/PDF/미디어 표면은 네이티브 방식을 허용합니다. 스타일 변경 중 인증·입장·방 소유권·캡처 정리·실시간·판서 동작을 보존합니다.

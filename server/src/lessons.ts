@@ -14,6 +14,7 @@ import { lessonDto, materialDto, meetingSnapshot, subjectSelect } from './lesson
 import { admissionMetadata, LiveKitAdapter } from './lesson/livekit'
 import { LessonReconciler } from './lesson/reconciler'
 import { lessonOccurrences, lessonRepeatInput } from './lesson-series'
+import { assertFuture, conflictOf, lessonRescheduleInput, lessonScheduleInput, scheduleSlots, seoulDate, splitConflicts, type BusyLesson } from './lesson-schedule'
 import { readShare } from './lesson/share'
 import { assertPrivateCommand, privateExcluded, syncPrivateMedia, viewSnapshot } from './lesson/private-lesson'
 const ids = z.array(z.string().uuid()).min(1).max(100)
@@ -248,6 +249,80 @@ export class Lessons implements OnModuleInit, OnModuleDestroy {
     this.notifyUsers([user.id, ...data.studentIds])
     if (data.accessMode === 'OPEN') this.notifyAllUsers()
     return { lessons: await Promise.all(lessons.map(lesson => this.dto(lesson))) }
+  }
+  /** classroom.schedule: the teacher's lessons that occupy time between `from` and `to`, except `excludeIds`. */
+  private async busyLessons(teacherId: string, from: Date, to: Date, excludeIds: string[] = []): Promise<BusyLesson[]> {
+    // A day of margin covers lessons that started earlier and are still running at `from`.
+    return this.db.lesson.findMany({
+      where: { teacherId, status: { in: ['SCHEDULED', 'LIVE'] }, id: { notIn: excludeIds }, startsAt: { gte: new Date(from.getTime() - 86_400_000), lt: to } },
+      select: { id: true, startsAt: true, endsAt: true },
+    })
+  }
+  /** classroom.schedule: 1:1 lessons for one member, once or weekly. One lock per teacher keeps two saves from taking the same time. */
+  async createSchedule(user: PublicUser, input: unknown) {
+    this.teacher(user)
+    const data = lessonScheduleInput.parse(input)
+    const slots = scheduleSlots(data)
+    assertFuture(slots[0].startsAt)
+    await this.validateRoster(user.id, [data.studentId])
+    const student = await this.db.user.findUnique({ where: { id: data.studentId }, select: { name: true } })
+    if (!student) throw new ApiError('FORBIDDEN', '담당 학생만 초대할 수 있습니다.', 403)
+    return this.locked(`schedule:${user.id}`, async () => {
+      const { free, taken } = splitConflicts(slots, await this.busyLessons(user.id, slots[0].startsAt, slots[slots.length - 1].endsAt))
+      if (taken.length && !data.skipConflicts) throw new ApiError('CONFLICT', '다른 수업과 시간이 겹쳐요. 수업 일정을 확인한 뒤 다른 시간을 골라 주세요.', 409)
+      if (!free.length) throw new ApiError('VALIDATION', '겹치는 수업을 빼면 만들 수업이 없어요.')
+      const seriesId = data.repeat ? randomUUID() : null
+      const lessons = await this.db.$transaction(async tx => {
+        const created = []
+        for (const slot of free) created.push(await tx.lesson.create({ data: {
+          teacherId: user.id, title: `${student.name} 화상 수업`, accessMode: 'INVITE_ONLY', startsAt: slot.startsAt, endsAt: slot.endsAt, seriesId,
+          code: randomBytes(6).toString('hex'), roomName: `lesson-${randomUUID()}`,
+          members: { create: [user.id, data.studentId].map(userId => ({ userId })) },
+        } }))
+        return created
+      }, { timeout: 30_000 })
+      this.notifyUsers([user.id, data.studentId])
+      return { lessons: await Promise.all(lessons.map(lesson => this.dto(lesson))), skipped: taken.map(slot => slot.startsAt.toISOString()) }
+    })
+  }
+  /** classroom.schedule: moves one scheduled lesson, or it and the later lessons of its series, by the same amount of time. */
+  async reschedule(id: string, user: PublicUser, input: unknown) {
+    const data = lessonRescheduleInput.parse(input)
+    const result = await this.locked(`schedule:${user.id}`, async () => {
+      const lesson = await this.access(id, user, false, true)
+      if (lesson.status !== 'SCHEDULED') throw new ApiError('CONFLICT', '예정된 수업만 변경할 수 있습니다.', 409)
+      const startsAt = new Date(data.startsAt)
+      const delta = startsAt.getTime() - lesson.startsAt.getTime()
+      if (!delta) throw new ApiError('VALIDATION', '바꿀 날짜나 시간을 골라 주세요.')
+      assertFuture(startsAt)
+      let targets = [lesson as { id: string; startsAt: Date; endsAt: Date | null }]
+      if (data.scope === 'FOLLOWING') {
+        if (!lesson.seriesId) throw new ApiError('VALIDATION', '반복으로 만든 수업만 이후 수업을 함께 바꿀 수 있어요.')
+        if (seoulDate(startsAt) !== seoulDate(lesson.startsAt)) throw new ApiError('VALIDATION', '이후 수업을 함께 바꿀 때는 시간만 바꿀 수 있어요.')
+        targets = await this.db.lesson.findMany({
+          where: { seriesId: lesson.seriesId, teacherId: user.id, status: 'SCHEDULED', startsAt: { gte: lesson.startsAt } },
+          select: { id: true, startsAt: true, endsAt: true }, orderBy: { startsAt: 'asc' },
+        })
+      }
+      const moved = targets.map(target => ({
+        id: target.id, startsAt: new Date(target.startsAt.getTime() + delta), endsAt: target.endsAt && new Date(target.endsAt.getTime() + delta),
+      }))
+      const ids = moved.map(target => target.id)
+      const last = moved[moved.length - 1]
+      const busy = await this.busyLessons(user.id, moved[0].startsAt, last.endsAt ?? new Date(last.startsAt.getTime() + 86_400_000), ids)
+      if (moved.some(target => conflictOf({ startsAt: target.startsAt, endsAt: target.endsAt ?? new Date(target.startsAt.getTime() + 60_000) }, busy)))
+        throw new ApiError('CONFLICT', '다른 수업과 시간이 겹쳐요. 수업 일정을 확인한 뒤 다른 시간을 골라 주세요.', 409)
+      await this.db.$transaction(async tx => {
+        for (const target of moved) {
+          // The status condition keeps a concurrent start/cancel from being overwritten.
+          const { count } = await tx.lesson.updateMany({ where: { id: target.id, status: 'SCHEDULED' }, data: { startsAt: target.startsAt, endsAt: target.endsAt } })
+          if (!count) throw new ApiError('CONFLICT', '예정된 수업만 변경할 수 있습니다.', 409)
+        }
+      }, { timeout: 30_000 })
+      return ids
+    })
+    for (const lessonId of result) await this.broadcast(lessonId)
+    return { lessons: await Promise.all(result.map(async lessonId => this.dto(await this.get(lessonId)))) }
   }
   async edit(id: string, user: PublicUser, input: unknown, requireSubject = false) {
     return this.locked(id, async () => {

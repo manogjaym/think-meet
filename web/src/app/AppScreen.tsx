@@ -3,11 +3,12 @@ import type { Location, NavigateFunction } from "react-router-dom"
 import { designContent } from "../generated/design-content"
 import { call, displayLesson, type ApiLesson, type JoinResult, type User } from "../lib/api"
 import type { Screen } from "../models"
-import { exceptionType, joinCodeFrom, type Route } from "../routes"
+import { exceptionType, type Route } from "../routes"
 import { ClassNotes } from "../screens/ClassNotes"
 import { Home, type HomeView } from "../screens/Home"
 import type { JoinDevices } from "../screens/Join"
-import { Created, Detail, Form } from "../screens/Lessons"
+import { Detail } from "../screens/Lessons"
+import { LessonChange, ScheduleForm, ScheduleMembers } from "../screens/Schedule"
 import { AttendanceStudents, StudentAttendance } from "../screens/StudentAttendance"
 import { Status } from "./Status"
 
@@ -25,7 +26,7 @@ export type AppScreenProps = {
   setScreen: (next: Screen) => void
   rememberScroll: () => void
   onLogout: () => void
-  features: { notes: boolean; attendance: boolean; prejoin: boolean }
+  features: { notes: boolean; attendance: boolean; prejoin: boolean; schedule: boolean }
   directory: { lessons: ApiLesson[]; students: User[]; loading: boolean; error: string; refresh: () => Promise<void> | void }
   detail: { selected: ApiLesson | null; setSelected: (lesson: ApiLesson) => void; detailLoading: boolean; detailError: unknown }
   homeView: HomeView
@@ -58,12 +59,8 @@ export function AppScreen(props: AppScreenProps) {
   const lesson = selected ?? (currentMeetingKey && shownMeeting.current?.key === currentMeetingKey ? shownMeeting.current.lesson : null)
   const lessonRole = lesson?.teacher.id === user.id ? "teacher" : "student"
   const directoryGate = (ready: () => ReactElement) => loading ? <Status /> : error ? <Status error={error} retry={() => void refresh()} /> : ready()
-  const created = (item: ApiLesson, count?: number) => {
-    detail.setSelected(item)
-    void refresh()
-    navigate(`/lessons/${item.id}/created`, count && count > 1 ? { state: { seriesCount: count } } : undefined)
-  }
-
+  /** classroom.schedule: back to the schedule with a short notice of what was saved. */
+  const scheduleDone = (notice: string) => { void refresh(); navigate("/", { state: { notice } }) }
   if (route.page !== "screen") return <Status />
   if (screen === "exception")
     return <Exception setScreen={setScreen} type={route.exception} message={(location.state as { message?: string } | null)?.message} onLogout={props.onLogout} />
@@ -79,10 +76,9 @@ export function AppScreen(props: AppScreenProps) {
         setScreen={setScreen}
         onOpen={(item) => { rememberScroll(); navigate(`/lessons/${item.id}`) }}
         onJoin={(item) => { if (item) { rememberScroll(); navigate(`/lessons/${item.id}/prejoin`, { state: { from: "/" } }) } }}
-        onJoinCode={async (value) => {
-          const item = await call("resolveLesson", { params: { code: joinCodeFrom(value, window.location.origin) } })
-          navigate(`/lessons/${item.id}/prejoin`)
-        }}
+        onEdit={(item) => { rememberScroll(); navigate(`/lessons/${item.id}/edit`) }}
+        members={user.role === "teacher" ? students.length : undefined}
+        onMembers={features.attendance ? () => setScreen("students") : undefined}
       />
     ))
   if (screen === "class-notes")
@@ -91,10 +87,16 @@ export function AppScreen(props: AppScreenProps) {
     return !features.attendance ? <Status error={designContent.attendanceUnavailable} />
       : screen === "students" ? <AttendanceStudents key={user.id} />
       : <StudentAttendance key={user.id} studentId={route.studentId!} />
+  if (screen === "form" && !features.schedule) return <Status error={designContent.scheduleUnavailable} />
   if (screen === "form" && !lessonId)
-    return directoryGate(() => user.role === "teacher"
-      ? <Form key="new" students={students} lessons={lessons} teacherId={user.id} setScreen={setScreen} onCreated={created} />
-      : <Exception type="account" setScreen={setScreen} />)
+    return directoryGate(() => {
+      if (user.role !== "teacher") return <Exception type="account" setScreen={setScreen} />
+      const member = route.studentId ? students.find(student => student.id === route.studentId) : undefined
+      if (route.studentId && !member) return <Exception type="invalid" setScreen={setScreen} />
+      return member
+        ? <ScheduleForm key={member.id} student={member} lessons={lessons.map(displayLesson)} onBack={() => navigate("/lessons/new")} onDone={scheduleDone} />
+        : <ScheduleMembers students={students} onBack={() => setScreen("home")} onPick={student => { rememberScroll(); navigate(`/lessons/new/${student.id}`) }} />
+    })
   if (detail.detailLoading && !lesson) return <Status />
   if (detail.detailError)
     return <Exception type={exceptionType(detail.detailError)} setScreen={setScreen} message={detail.detailError instanceof Error ? detail.detailError.message : undefined} />
@@ -116,11 +118,8 @@ export function AppScreen(props: AppScreenProps) {
       )
     case "form":
       return directoryGate(() => lesson.teacher.id === user.id && lesson.status === "SCHEDULED"
-        ? <Form key={lesson.id} students={students} lessons={lessons} teacherId={user.id} lesson={lesson}
-            setScreen={(next) => next === "home" ? navigate(`/lessons/${lesson.id}`) : setScreen(next)} onCreated={created} />
-        : <Exception type="account" message="예정된 본인 수업만 수정할 수 있어요." setScreen={setScreen} />)
-    case "created":
-      return <Created lesson={lesson} setScreen={setScreen} seriesCount={(location.state as { seriesCount?: number } | null)?.seriesCount} />
+        ? <LessonChange key={lesson.id} lesson={lesson} lessons={lessons.map(displayLesson)} onBack={() => setScreen("home")} onDone={scheduleDone} />
+        : <Exception type="account" message={designContent.changeUnavailable} setScreen={setScreen} />)
     case "prejoin":
       return lesson.status === "CANCELLED" || lesson.status === "ENDED"
         ? <Exception type={lesson.status === "CANCELLED" ? "cancelled" : "ended"} setScreen={setScreen} />

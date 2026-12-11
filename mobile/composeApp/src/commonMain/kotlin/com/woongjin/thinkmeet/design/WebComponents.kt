@@ -24,8 +24,11 @@ import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
+import com.woongjin.thinkmeet.design.generated.DesignContent
 import com.woongjin.thinkmeet.design.generated.DesignTokens.Colors as Palette
 import com.woongjin.thinkmeet.design.generated.DesignTokens.Component as Component
 import com.woongjin.thinkmeet.design.generated.DesignVectors
@@ -33,6 +36,25 @@ import com.woongjin.thinkmeet.design.generated.DesignVectors
 /** Exact canonical SVG paths, shared with React rather than substituted Material symbols. */
 @Composable
 fun BrandSymbol(modifier: Modifier = Modifier, tint: Color = Brand) = Icon(DesignVectors.icon("brand"), null, modifier.size(28.dp), tint = tint)
+
+/** ThinkMeet mark: the camera glyph on a rounded tile with the accent dot. [inverse] is the white tile used on the brand gradient (web: BrandMark). */
+@Composable
+fun BrandMarkTile(size: Dp = 40.dp, inverse: Boolean = false, modifier: Modifier = Modifier, radius: Dp = size * .28f) {
+    Box(modifier.size(size).background(if (inverse) Palette.White else Brand, RoundedCornerShape(radius)), contentAlignment = Alignment.Center) {
+        BrandSymbol(Modifier.size(size * .58f), tint = if (inverse) Brand else Palette.White)
+        Box(Modifier.align(Alignment.TopEnd).padding(top = size * .12f, end = size * .12f).size(size * .22f).background(Palette.BrandAccent, CircleShape))
+    }
+}
+
+/** Mark and product name as shown in headers and the navigation rail (web: BrandLogo). */
+@Composable
+fun BrandLogo(size: Dp = 40.dp, showName: Boolean = true, modifier: Modifier = Modifier, nameSize: TextUnit = 26.sp, gap: Dp = 10.dp) {
+    Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(gap)) {
+        BrandMarkTile(size)
+        if (showName) Text(DesignContent.BrandName, color = Brand, fontSize = nameSize, lineHeight = nameSize, letterSpacing = (-.01).em,
+            fontWeight = DesignWeight.Bold, maxLines = 1, softWrap = false)
+    }
+}
 
 @Composable
 fun DesignIcon(name: String, modifier: Modifier = Modifier, tint: Color = Ink, contentDescription: String? = null) =

@@ -47,7 +47,7 @@ for (const viewport of [{ width: 393, height: 852 }, { width: 1024, height: 768 
     })
 
     await page.goto("/")
-    await page.getByRole("button", { name: "학생 관리", exact: true }).click()
+    await page.getByRole("button", { name: "회원 · 출결", exact: true }).click()
     await page.getByRole("link", { name: "박서준" }).click()
     await expect(page.getByRole("heading", { name: "출결", exact: true })).toBeVisible()
     await expect(page.getByText("100%", { exact: true })).toBeVisible()

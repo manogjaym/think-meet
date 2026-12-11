@@ -3,6 +3,7 @@ package com.woongjin.thinkmeet.ui
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -22,12 +23,14 @@ import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.woongjin.thinkmeet.data.*
@@ -35,6 +38,9 @@ import com.woongjin.thinkmeet.design.Brand
 import com.woongjin.thinkmeet.design.DesignButton
 import com.woongjin.thinkmeet.design.DesignIcon
 import com.woongjin.thinkmeet.design.DesignWeight
+import com.woongjin.thinkmeet.design.PillButton
+import com.woongjin.thinkmeet.design.PillStyle
+import com.woongjin.thinkmeet.design.designText
 import com.woongjin.thinkmeet.design.generated.DesignTokens.Colors as Palette
 import com.woongjin.thinkmeet.design.generated.DesignContent as Copy
 import com.woongjin.thinkmeet.design.generated.DesignTokens.Component
@@ -153,34 +159,62 @@ private fun ImagePlaceholder(content: @Composable () -> Unit) {
     Box(Modifier.fillMaxWidth().heightIn(min = 180.dp).background(Palette.Canvas, RoundedCornerShape(Radius.R12)).padding(Space.S16), contentAlignment = Alignment.Center) { content() }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
+/** The student home card "숙제 제출": submit a worksheet photo, open the lesson records, and the sent-homework archive (web: ClassNotesHome). */
 @Composable
-internal fun ClassNotesHome(
-    api: ThinkMeetApi, refreshKey: Any, enabled: Boolean, onTab: (NotesTab) -> Unit,
-    onCamera: (ClassNoteLesson) -> Unit, content: @Composable ((@Composable () -> Unit)?) -> Unit,
-) {
+internal fun ClassNotesHome(api: ThinkMeetApi, refreshKey: Any, phone: Boolean, modifier: Modifier, onTab: (NotesTab) -> Unit, onCamera: (ClassNoteLesson) -> Unit) {
     var retry by remember { mutableIntStateOf(0) }
-    val target = loadNote(refreshKey to enabled, retry) { if (enabled) api.noteTarget() else ClassNoteTarget(null) }
+    val target = loadNote(refreshKey, retry) { api.noteTarget() }
     val lesson = target.value?.lesson
-    val card: @Composable () -> Unit = {
-        NoteCard {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.S8)) {
-                DesignIcon("file", Modifier.size(Space.S20), Brand)
-                Text(Copy.NotesTitle, style = MaterialTheme.typography.titleMedium, fontWeight = DesignWeight.Bold, color = Palette.TextSecondary)
+    val pill = if (phone) PillStyle.Compact else PillStyle.Regular
+    HomeCard(modifier, phone, if (phone) PaddingValues(start = 12.dp, end = 12.dp, top = 14.dp, bottom = 12.dp) else PaddingValues(start = 16.dp, end = 16.dp, top = 22.dp, bottom = 16.dp)) {
+        Row(Modifier.padding(start = if (phone) 4.dp else 8.dp, end = if (phone) 4.dp else 8.dp, bottom = if (phone) 10.dp else 14.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(if (phone) 8.dp else 12.dp)) {
+            Box(Modifier.size(if (phone) 32.dp else 52.dp).background(Palette.Selection, RoundedCornerShape(if (phone) Radius.R10 else Radius.R14)), contentAlignment = Alignment.Center) {
+                DesignIcon("camera", Modifier.size(if (phone) 19.dp else 26.dp), Brand)
             }
-            Text(Copy.NotesSubmit, fontWeight = DesignWeight.SemiBold)
-            Text(lesson?.description() ?: target.error ?: if (target.value == null) "제출할 수업을 확인하고 있어요." else Copy.NotesTargetEmpty, color = Palette.Muted)
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(Space.S8)) {
-                DesignButton(Copy.NotesTakePhoto, { lesson?.let(onCamera) }, enabled = lesson != null)
-                DesignButton(Copy.NotesArchive, { onTab(NotesTab.Worksheets) }, secondary = true)
-                if (target.error != null) DesignButton("다시 시도", { retry++ }, secondary = true)
-            }
-            HorizontalDivider(color = Palette.Line)
-            Text(Copy.NotesRecords, fontWeight = DesignWeight.SemiBold)
-            DesignButton(Copy.NotesRecordArchive, { onTab(NotesTab.Records) }, secondary = true)
+            Text(Copy.HomeworkTitle, style = designText(if (phone) 18.sp else 28.sp, DesignWeight.Bold, (if (phone) 18.sp else 28.sp) * 1.3f), color = Palette.Ink)
+        }
+        // Explicit gaps: the weighted spacer above the archive link must not add a second gap when the card has no spare height.
+        val gap = @Composable { Spacer(Modifier.height(if (phone) 10.dp else 12.dp)) }
+        gap()
+        Text(Copy.HomeworkBody, Modifier.padding(start = if (phone) 4.dp else 8.dp, end = if (phone) 4.dp else 8.dp, bottom = if (phone) 0.dp else 4.dp),
+            style = designText(if (phone) 14.sp else 18.sp, DesignWeight.Medium), color = Palette.MutedAlt)
+        val targetText = lesson?.let { Copy.HomeworkTargetTeacher.replace("{name}", it.teacherName) } ?: target.error
+            ?: if (target.value == null) "제출할 수업을 확인하고 있어요." else Copy.NotesTargetEmpty
+        gap()
+        HomeworkRow("book", Palette.SubjectPaper, Copy.NotesSubmit, targetText, phone) {
+            if (target.error != null) PillButton("다시 시도", { retry++ }, style = pill, outline = true)
+            else PillButton(Copy.NotesTakePhoto, { lesson?.let(onCamera) }, style = pill, enabled = lesson != null, icon = "camera")
+        }
+        gap()
+        HomeworkRow("folder", Palette.SubjectDigital, Copy.NotesRecords, Copy.NotesRecordsHint, phone) {
+            PillButton(Copy.NotesRecordArchive, { onTab(NotesTab.Records) }, style = pill, outline = true)
+        }
+        gap()
+        Spacer(Modifier.weight(1f))
+        Row(Modifier.align(Alignment.CenterHorizontally).clip(RoundedCornerShape(Radius.R12)).clickable(role = Role.Button) { onTab(NotesTab.Worksheets) }.padding(8.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            DesignIcon("checkSquare", Modifier.size(18.dp), Brand)
+            Text("${Copy.HomeworkArchive} ›", style = designText(if (phone) 15.sp else 17.sp, DesignWeight.Bold), color = Brand)
         }
     }
-    content(card.takeIf { enabled })
+}
+
+/** Web .homework-row: a colored icon tile, a title with one line of detail, and the action on the right. */
+@Composable
+private fun HomeworkRow(icon: String, tile: Color, title: String, detail: String, phone: Boolean, action: @Composable () -> Unit) {
+    Row(Modifier.fillMaxWidth().background(Palette.Canvas, RoundedCornerShape(if (phone) Radius.R14 else Radius.R18))
+        .padding(horizontal = if (phone) 12.dp else 16.dp, vertical = if (phone) 12.dp else 14.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(if (phone) 10.dp else 14.dp)) {
+        Box(Modifier.size(if (phone) 36.dp else 48.dp).background(tile, RoundedCornerShape(if (phone) Radius.R10 else Radius.R14)), contentAlignment = Alignment.Center) {
+            DesignIcon(icon, Modifier.size(if (phone) 18.dp else 22.dp), Palette.White)
+        }
+        Column(Modifier.weight(1f)) {
+            Text(title, style = designText(if (phone) 16.sp else 20.sp, DesignWeight.Bold), color = Palette.Ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(detail, style = designText(if (phone) 13.sp else 17.sp, DesignWeight.Bold), color = Palette.MutedAlt, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        action()
+    }
 }
 
 internal fun ClassNoteLesson.description() = "$title · $teacherName 선생님"

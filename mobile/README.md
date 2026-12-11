@@ -12,13 +12,14 @@ Android·iPhone·iPad용 Kotlin Multiplatform 앱입니다. 웹과 같은 NestJS
 | `iosApp/` | iPhone/iPad 호스트, LiveKit Swift, PDFKit, AVPlayer |
 | `scripts/` | 로컬 서버 실행·검증 도구 |
 
-화면 순서와 반응형 기준은 웹과 같습니다. 작은 화면은 하단 탐색·단일 열, 넓은 화면은 상단 탐색·다열을 사용합니다. 수업 보조 패널은 창 크기에 따라 옆 패널 또는 오버레이로 열립니다. 가로·세로 전환과 창 크기 변경에도 대응합니다.
+화면 순서와 반응형 기준은 웹과 같습니다. 학생은 상단 바와 오른쪽 메뉴를 씁니다. 선생님은 넓은 화면에서 왼쪽 내비게이션, 휴대폰에서 하단 탭을 씁니다. 수업 보조 패널은 창 크기에 따라 옆 패널 또는 오버레이로 열립니다. 가로·세로 전환과 창 크기 변경에도 대응합니다.
 
 ## 주요 기능
 
 - 교사·학생 로그인, 안전한 세션 복원·로그아웃
-- 진행 중·예정·지난 수업 조회, 검색, 코드·링크 참여
-- 수업 소유 교사의 예약·수정·취소, 공개·초대 전용 수업, 종료 시간 없는 수업
+- 학생 홈의 다음 수업 카드, 선생님 홈의 오늘·주간·월간 수업 일정, 수업 링크(앱 링크) 참여
+- 선생님의 회원별 1:1 수업 만들기(한 번 또는 요일 반복, 시간 겹침 안내), 예정 수업의 날짜·시간 변경과 취소([기능 명세](../features/classroom-schedule.md))
+- 기존 공개·초대 전용 수업과 종료 시간 없는 수업 참여
 - 카메라 미리보기, 마이크·카메라 설정, 대기실 자동 입장
 - LiveKit 영상·음성, 카메라 전환, 스피커, 화면 공유, 참가자 보기
 - 시스템 화면 속 화면(PiP), 이동 가능한 앱 내부 미니 영상
@@ -121,7 +122,7 @@ TLS 검증은 끄지 않습니다.
 
 ### 디자인
 
-[공통 디자인 원본](../design/README.md)에서 색상·크기·반응형 값, 책 로고·아이콘·Pretendard 파일·주요 문구를 관리합니다. `design/`, `web/`, `mobile/`을 같은 상위 폴더에 유지합니다. 생성된 `DesignTokens.kt`는 직접 편집하지 않습니다. 테마·컴포넌트 정책은 `composeApp/src/commonMain/kotlin/com/woongjin/thinkmeet/design/`에 있습니다.
+[공통 디자인 원본](../design/README.md)에서 색상·크기·반응형 값, ThinkMeet 카메라 마크·아이콘·Pretendard 파일·주요 문구를 관리합니다. `design/`, `web/`, `mobile/`을 같은 상위 폴더에 유지합니다. 생성된 `DesignTokens.kt`는 직접 편집하지 않습니다. 테마·컴포넌트 정책은 `composeApp/src/commonMain/kotlin/com/woongjin/thinkmeet/design/`에 있습니다.
 
 Kotlin 컴파일 전 `generateDesignTokens`가 실행됩니다. 빌드가 생성물을 덮어쓰기 전에 검사합니다.
 
@@ -185,7 +186,7 @@ PiP 테스트는 진입·복귀, 채팅 초안·입장 기록 유지, Home 자�
 
 ### 디자인 변경
 
-`DesignParityCaptureTest`로 로그인·홈·상세·예약·입장·수업·채팅·자료 패널을 캡처합니다. 인자는 `captureLabel=phone|tablet`, `lessonCode`, `lessonId`이며 앱 내부 `files/design-parity`에 저장할 수 있습니다.
+`DesignParityCaptureTest`로 로그인·홈·상세·수업 만들기 회원 선택·입장·수업·채팅·자료 패널을 캡처합니다. 인자는 `captureLabel=phone|tablet`, `lessonCode`, `lessonId`이며 앱 내부 `files/design-parity`에 저장할 수 있습니다.
 
 검증 수업은 저장소 루트에서 `node mobile/scripts/design-parity-fixtures.mjs create`로 만듭니다. 완료 후 `cleanup`으로 도구가 기록한 수업만 종료·취소합니다. 다음 검증 전에는 기존 `artifacts/design-parity/fixtures.json`을 보관용으로 옮기고 새 쌍을 만듭니다. 실제 비교 기록은 [design-qa.md](../design-qa.md)에 있습니다.
 

@@ -1,5 +1,5 @@
 // Generated from contracts/openapi.json and realtime.json. Do not edit.
-export const CONTRACT_REVISION = 20 as const;
+export const CONTRACT_REVISION = 21 as const;
 export const API_BASE_PATH = "/api/v1" as const;
 export const SOCKET_PATH = "/socket.io" as const;
 export const SOCKET_EVENTS = {
@@ -21,7 +21,7 @@ export type User = { id: string; username: string; name: string; role: Role };
 export type LessonParticipant = { userId: string; joinedAt: string };
 export type Attendance = { userId: string; joinedAt: string; leftAt: (string) | null };
 export type TeacherSubject = { id: string; name: string };
-export type Lesson = { id: string; title: string; description: string; accessMode?: LessonAccessMode; teacher: User; subject?: TeacherSubject; instruction?: LessonInstruction; students: Array<User>; startsAt: string; endsAt: (string) | null; status: "SCHEDULED" | "LIVE" | "ENDED" | "CANCELLED"; code: string; startedAt: (string) | null; endedAt: (string) | null; nextLessonId?: string; participants?: Array<LessonParticipant>; attendance?: Array<Attendance> };
+export type Lesson = { id: string; title: string; description: string; accessMode?: LessonAccessMode; teacher: User; subject?: TeacherSubject; instruction?: LessonInstruction; students: Array<User>; startsAt: string; endsAt: (string) | null; status: "SCHEDULED" | "LIVE" | "ENDED" | "CANCELLED"; code: string; startedAt: (string) | null; endedAt: (string) | null; nextLessonId?: string; participants?: Array<LessonParticipant>; attendance?: Array<Attendance>; seriesId?: string };
 export type LessonInput = { title: string; subjectId?: (string) | null; description?: string; startsAt: string; endsAt: (string) | null; accessMode?: LessonAccessMode; studentIds?: Array<string> };
 export type JoinResult = { waiting: boolean; lesson: Lesson; token?: string; livekitUrl?: string; admissionId?: string };
 export type Material = { id: string; name: string; type: "media" | "document"; size: number; duration?: (number) | null; pages?: (number) | null; createdAt: string; subject?: TeacherSubject };
@@ -94,6 +94,12 @@ export type PrivateLesson = { studentId?: string; startedAt: string };
 export type PrivateLessonSetPayload = { studentId: (string) | null; expectedStudentId: (string) | null; expectedShareId: (string) | null; expectedAssistanceId: (string) | null };
 export type ObservationLesson = { lesson: Lesson; children: Array<User> };
 export type ObserveResult = { lesson: Lesson; token: string; livekitUrl: string };
+export type LessonScheduleRepeat = { weekdays: Array<number>; until: string };
+export type LessonScheduleInput = { studentId: string; startsAt: string; repeat?: (LessonScheduleRepeat) | null; skipConflicts?: boolean };
+export type LessonSchedule = { lessons: Array<Lesson>; skipped: Array<string> };
+export type LessonRescheduleScope = "ONE" | "FOLLOWING";
+export type LessonRescheduleInput = { startsAt: string; scope?: LessonRescheduleScope };
+export type LessonReschedule = { lessons: Array<Lesson> };
 export type ApiLesson = Lesson;
 export const ERROR_CODES = ["ACCOUNT","ANNOTATION_NOT_ALLOWED","ASSISTANCE_BUSY","ASSISTANCE_UNAVAILABLE","CANCELLED","CLIENT_UPDATE_REQUIRED","CONFLICT","CONNECTION","CONSENT_REQUIRED","ENDED","FEATURE_UNAVAILABLE","FILE_TOO_LARGE","FORBIDDEN","INTERNAL","INVALID","INVALID_CREDENTIALS","INVALID_FILE","INVALID_MATERIAL","INVALID_SIGNATURE","KICKED","LESSON_MODE_CHANGED","LESSON_MODE_REQUIRED","LESSON_NOT_STARTED","LIVE","MATERIAL_IN_USE","NOTE_SHARE_CHANGED","NOTE_TARGET_CHANGED","NOT_CONNECTED","NOT_FOUND","NOT_READY","NO_SHARE","PARTICIPANT_UNAVAILABLE","PRIVATE_LESSON_ACTIVE","RATE_LIMIT","RECORDING_OFFSET","REQUEST_FAILED","SCREEN_NOT_PUBLISHED","SHARE_BUSY","STALE_ASSISTANCE","STALE_GEOMETRY","STALE_SHARE","UNAUTHENTICATED","UNKNOWN_COMMAND","UNSUPPORTED_CODEC","UNSUPPORTED_FILE","UPLOAD_CANCELLED","VALIDATION","WAITING"] as const;
 export type ApiOperations = {
@@ -109,10 +115,12 @@ export type ApiOperations = {
   listLessons: { method: "GET"; path: "/lessons"; params: undefined; query: undefined; body: undefined; response: Array<Lesson> };
   createLesson: { method: "POST"; path: "/lessons"; params: undefined; query: undefined; body: LessonInput; response: Lesson };
   createLessonSeries: { method: "POST"; path: "/lesson-series"; params: undefined; query: undefined; body: LessonSeriesInput; response: LessonSeries };
+  createLessonSchedule: { method: "POST"; path: "/lesson-schedules"; params: undefined; query: undefined; body: LessonScheduleInput; response: LessonSchedule };
   resolveLesson: { method: "GET"; path: "/join/{code}"; params: { code: string }; query: undefined; body: undefined; response: Lesson };
   getLesson: { method: "GET"; path: "/lessons/{id}"; params: { id: string }; query: undefined; body: undefined; response: Lesson };
   updateLesson: { method: "PATCH"; path: "/lessons/{id}"; params: { id: string }; query: undefined; body: LessonInput; response: Lesson };
   cancelLesson: { method: "POST"; path: "/lessons/{id}/cancel"; params: { id: string }; query: undefined; body: undefined; response: Lesson };
+  rescheduleLesson: { method: "POST"; path: "/lessons/{id}/reschedule"; params: { id: string }; query: undefined; body: LessonRescheduleInput; response: LessonReschedule };
   connectedLesson: { method: "POST"; path: "/lessons/{id}/connected"; params: { id: string }; query: undefined; body: undefined; response: Lesson };
   endLesson: { method: "POST"; path: "/lessons/{id}/end"; params: { id: string }; query: undefined; body: undefined; response: Lesson };
   switchLessonSubject: { method: "POST"; path: "/lessons/{id}/subject-switch"; params: { id: string }; query: undefined; body: LessonSubjectSwitchInput; response: Lesson };
@@ -193,6 +201,10 @@ export const API_OPERATIONS = {
     "method": "POST",
     "path": "/lesson-series"
   },
+  "createLessonSchedule": {
+    "method": "POST",
+    "path": "/lesson-schedules"
+  },
   "resolveLesson": {
     "method": "GET",
     "path": "/join/{code}"
@@ -208,6 +220,10 @@ export const API_OPERATIONS = {
   "cancelLesson": {
     "method": "POST",
     "path": "/lessons/{id}/cancel"
+  },
+  "rescheduleLesson": {
+    "method": "POST",
+    "path": "/lessons/{id}/reschedule"
   },
   "connectedLesson": {
     "method": "POST",

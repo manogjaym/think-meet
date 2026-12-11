@@ -2,460 +2,523 @@ package com.woongjin.thinkmeet.ui
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.*
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.min
+import androidx.compose.ui.unit.sp
 import com.woongjin.thinkmeet.data.ClassNoteLesson
-import com.woongjin.thinkmeet.data.Lesson
 import com.woongjin.thinkmeet.data.ContractProtocol
+import com.woongjin.thinkmeet.data.Lesson
+import com.woongjin.thinkmeet.data.User
 import com.woongjin.thinkmeet.design.*
 import com.woongjin.thinkmeet.design.generated.DesignContent
 import com.woongjin.thinkmeet.design.generated.DesignTokens.Colors as Palette
-import com.woongjin.thinkmeet.design.generated.DesignTokens.Component as ComponentToken
-import com.woongjin.thinkmeet.design.generated.DesignTokens.Typography as Type
-import com.woongjin.thinkmeet.design.generated.DesignTokens.LineHeight as Leading
 import com.woongjin.thinkmeet.design.generated.DesignTokens.Layout as LayoutToken
 import com.woongjin.thinkmeet.design.generated.DesignTokens.Radius as Corner
 import com.woongjin.thinkmeet.design.generated.DesignTokens.Spacing as Space
-import kotlinx.coroutines.launch
+import com.woongjin.thinkmeet.design.generated.DesignTokens.Typography as Type
+import kotlinx.coroutines.delay
+import kotlinx.datetime.DateTimeUnit
+import kotlinx.datetime.LocalDate
 import kotlinx.datetime.number
-import kotlinx.datetime.toLocalDateTime
+import kotlinx.datetime.plus
 import kotlin.math.roundToInt
 import kotlin.time.Clock
 import kotlin.time.Instant
 
-/** Native rendering of the same dashboard sections and breakpoints as web Home/home.css. */
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-fun HomeScreen(state: AppUiState, controller: AppState, onWorksheetCamera: (ClassNoteLesson) -> Unit) {
-    val capabilities = controller.capabilities.collectAsState().value
-    val student = state.user?.takeIf { it.role == "student" }
-    if (student != null) {
-        val noteLessons = remember(state.lessons) { state.lessons.map { Triple(it.id, it.status, it.startsAt) } }
-        ClassNotesHome(controller.api, noteLessons, capabilities.supports(ContractProtocol.FeatureIds.ClassroomNotes), controller::notes, onWorksheetCamera) { noteCard ->
-            DashboardBody(state, controller, noteCard)
-        }
-    } else DashboardBody(state, controller)
-}
+// Home screens (web: screens/Home.tsx, home.css). Student: greeting, lesson card and homework card.
+// Teacher: greeting and the today / week / month schedule.
 
+internal fun String.fill(vararg values: Pair<String, Any>): String = values.fold(this) { text, (key, value) -> text.replace("{$key}", value.toString()) }
+private fun oneToOne(lesson: Lesson) = !lesson.isOpen && lesson.students.size == 1
+private fun lessonDuration(lesson: Lesson): String = lesson.endsAt?.let { end ->
+    runCatching { "${((Instant.parse(end) - Instant.parse(lesson.startsAt)).inWholeSeconds / 60f).roundToInt()}분" }.getOrNull()
+} ?: "종료 시간 없음"
+private fun clockLabel(value: String): String = localDateTime(value)?.let { clockLabel(it.hour, it.minute) }.orEmpty()
+
+/**
+ * [viewport] is the window width: the web breakpoints follow the viewport, not the column beside the navigation rail.
+ * Pull-to-refresh and the 30-second clock ("n분 후 시작", today → tomorrow) are shared by both roles.
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun DashboardBody(state: AppUiState, controller: AppState, noteCard: (@Composable () -> Unit)? = null) {
-    val subjectsEnabled = controller.capabilities.collectAsState().value.supports(ContractProtocol.FeatureIds.ClassroomSubjects)
-    var tab by rememberSaveable { mutableStateOf("upcoming") }
-    var search by rememberSaveable { mutableStateOf("") }
-    var selectedLiveId by rememberSaveable { mutableStateOf<String?>(null) }
-    var code by remember { mutableStateOf("") }
-    var codeError by remember { mutableStateOf<String?>(null) }
-    var submittedCode by remember { mutableStateOf(false) }
+fun HomeScreen(state: AppUiState, controller: AppState, viewport: Dp, onWorksheetCamera: (ClassNoteLesson) -> Unit) {
+    val user = state.user ?: return
+    val now by produceState(Clock.System.now()) { while (true) { delay(30_000); value = Clock.System.now() } }
     var refreshing by remember { mutableStateOf(false) }
     LaunchedEffect(state.busy) { if (!state.busy) refreshing = false }
-    val scroll = rememberLazyListState()
-    val scope = rememberCoroutineScope()
-    val live = remember(state.lessons) { state.lessons.filter { it.status == "LIVE" } }
-    val upcoming = remember(state.lessons) { state.lessons.filter { it.status == "SCHEDULED" }.sortedBy { it.startsAt } }
-    val history = remember(state.lessons) { state.lessons.filter { it.status in listOf("ENDED", "CANCELLED") }.sortedByDescending { it.startsAt } }
-    val featured = live.firstOrNull { it.id == selectedLiveId } ?: live.firstOrNull()
-    val filtered = remember(live, upcoming, history, tab, search) {
-        (when (tab) { "live" -> live; "history" -> history; else -> upcoming }).filter {
-            "${it.title} ${lessonPeople(it)} ${it.students.joinToString(" ") { student -> student.name }} ${if (it.isOpen) "공개 수업" else ""}"
-                .contains(search.trim(), ignoreCase = true)
-        }
-    }
-    val submitCode: () -> Unit = {
-        if (code.trim().length < 6) codeError = "6자 이상의 코드나 수업 링크를 입력해 주세요."
-        else if (!state.busy) { codeError = null; submittedCode = true; controller.joinCode(code.trim()) }
-    }
-    BoxWithConstraints(Modifier.fillMaxSize()) {
-        val viewport = maxWidth
-        val compact = viewport <= LayoutToken.DashboardCompact
-        val featureWide = viewport > LayoutToken.DashboardFeatureWide
-        val large = viewport >= LayoutToken.DashboardLarge
-        val gutter = when { compact -> Space.S20; !featureWide -> Space.S24; viewport <= LayoutToken.DashboardIntermediate -> Space.S28; else -> Space.S40 }
-        val top = when { large -> Space.S44; compact -> Space.S24; viewport <= LayoutToken.DashboardIntermediate -> Space.S28; else -> Space.S32 }
-        val gap = if (compact) Space.S12 else if (viewport <= LayoutToken.DashboardIntermediate) Space.S16 else Space.S20
-        PullToRefreshBox(isRefreshing = refreshing && state.busy, onRefresh = { if (!state.busy) { refreshing = true; controller.reload() } }, modifier = Modifier.fillMaxSize()) {
-            LazyColumn(state = scroll,
-                modifier = Modifier.fillMaxHeight().widthIn(max = LayoutToken.DashboardMaxWidth).fillMaxWidth().align(Alignment.TopCenter),
-                contentPadding = PaddingValues(start = gutter, end = gutter, top = top, bottom = if (compact) Space.S32 else Space.S40)) {
-                item(key = "heading") {
-                    DashboardHeading(state, compact, featureWide) { controller.form() }
-                    Spacer(Modifier.height(if (compact) Space.S24 else if (large) Space.S32 else Space.S28))
-                }
-                item(key = "features") {
-                    val session: @Composable (Modifier) -> Unit = { modifier ->
-                        SessionFeature(featured, featured?.subject?.name.takeIf { subjectsEnabled }, upcoming.size, state, compact, featureWide, large, modifier,
-                            onJoin = controller::prejoin, onSchedule = { scope.launch { scroll.animateScrollToItem(2) } })
-                    }
-                    val quick: @Composable (Modifier) -> Unit = { modifier ->
-                        val join: @Composable (Modifier) -> Unit = { joinModifier ->
-                            QuickJoin(code, { code = it; codeError = null; submittedCode = false }, codeError ?: state.error?.takeIf { submittedCode },
-                                !state.busy, !compact && !featureWide, featureWide, compact, large, joinModifier, submitCode)
-                        }
-                        if (noteCard != null) Column(modifier, verticalArrangement = Arrangement.spacedBy(gap)) {
-                            noteCard()
-                            join(Modifier.fillMaxWidth())
-                        } else join(modifier)
-                    }
-                    if (featureWide) Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(gap)) {
-                        if (viewport <= LayoutToken.DashboardIntermediate) {
-                            session(Modifier.weight(1f).fillMaxHeight())
-                            quick(Modifier.width(ComponentToken.DashboardQuickJoinWidth).fillMaxHeight())
-                        } else { session(Modifier.weight(1.8f).fillMaxHeight()); quick(Modifier.weight(1f).fillMaxHeight()) }
-                    } else Column(verticalArrangement = Arrangement.spacedBy(gap)) { session(Modifier.fillMaxWidth()); quick(Modifier.fillMaxWidth()) }
-                }
-                item(key = "schedule") {
-                    Spacer(Modifier.height(if (!featureWide) Space.S28 else Space.S32))
-                    ScheduleToolbar(tab, search, listOf(live.size, upcoming.size, history.size), compact, { tab = it }, { search = it })
-                }
-                if (!compact && filtered.isNotEmpty()) item(key = "columns") { DashboardColumns(viewport, Modifier.listBoundary(first = true, last = false)) }
-                if (filtered.isEmpty()) item(key = "empty") { DashboardEmpty(tab, search) { search = "" } }
-                itemsIndexed(filtered, key = { _, lesson -> lesson.id }) { index, lesson ->
-                    DashboardLessonRow(lesson, lesson.subject?.name.takeIf { subjectsEnabled }, viewport, compact, lesson.status == "LIVE" && lesson.id == featured?.id, !state.busy,
-                        Modifier.listBoundary(first = compact && index == 0, last = index == filtered.lastIndex)) {
-                        if (lesson.status == "LIVE") { selectedLiveId = lesson.id; scope.launch { scroll.animateScrollToItem(1) } }
-                        else controller.open(lesson)
-                    }
-                }
+    PullToRefreshBox(isRefreshing = refreshing && state.busy, onRefresh = { if (!state.busy) { refreshing = true; controller.reload() } }, modifier = Modifier.fillMaxSize()) {
+        BoxWithConstraints(Modifier.fillMaxSize()) {
+            val height = maxHeight
+            Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally) {
+                if (user.isTeacher) TeacherHome(state, controller, user, now, viewport, height) else StudentHome(state, controller, user, now, viewport, height, onWorksheetCamera)
             }
         }
     }
 }
 
+/** Web .home-card: the outlined card of the homework section and the schedule. */
 @Composable
-private fun DashboardHeading(state: AppUiState, compact: Boolean, showToday: Boolean, onReserve: () -> Unit) {
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(if (compact) Space.S16 else Space.S24)) {
-        Column(Modifier.weight(1f)) {
-            Text("${state.user?.name.orEmpty()} ${if (state.user?.isTeacher == true) "선생님" else "학생"}의 클래스", style = homeText(if (compact) Type.Caption else Type.Support, DesignWeight.Medium), color = Muted)
-            Spacer(Modifier.height(Space.S5))
-            Text(DesignContent.HomeTitle, style = homeText(if (compact) Type.Title else Type.Display, DesignWeight.Bold, if (compact) Leading.Title else Leading.Display), color = Ink)
-        }
-        if (showToday) Row(horizontalArrangement = Arrangement.spacedBy(Space.S8), verticalAlignment = Alignment.CenterVertically) {
-            DesignIcon("calendar", Modifier.size(Space.S16), tint = Muted)
-            Text(todayLabel(), style = homeText(Type.Support), color = Muted)
-        }
-        if (state.user?.isTeacher == true) DashboardAction("새 수업 예약", onReserve, !state.busy,
-            fontSize = if (compact) Type.Support else Type.Label, horizontalPadding = if (compact) Space.S12 else Space.S18,
-            icon = { DesignIcon("plus", Modifier.size(Space.S18), tint = Palette.White) })
-    }
+internal fun HomeCard(modifier: Modifier, phone: Boolean, padding: PaddingValues, content: @Composable ColumnScope.() -> Unit) {
+    val shape = RoundedCornerShape(if (phone) Corner.R20 else Corner.R24)
+    Column(modifier.background(Palette.Surface, shape).border(1.5.dp, Palette.Line, shape).padding(padding), content = content)
 }
 
 @Composable
-private fun SessionFeature(lesson: Lesson?, subjectName: String?, upcoming: Int, state: AppUiState, compact: Boolean, featureWide: Boolean, large: Boolean,
-    modifier: Modifier, onJoin: (Lesson) -> Unit, onSchedule: () -> Unit) {
-    val px = when { compact -> Space.S20; large -> Space.S32; featureWide -> Space.S24; else -> Space.S28 }
-    val py = if (large) Space.S28 else if (compact) Space.S20 else Space.S24
-    val minHeight = when { large -> ComponentToken.DashboardSessionLargeHeight; !compact && !featureWide -> ComponentToken.DashboardSessionTabletHeight; else -> ComponentToken.DashboardSessionHeight }
-    val joined = lesson?.students.orEmpty().filter { person -> lesson?.participants?.any { it.userId == person.id } == true }
-    Surface(modifier, shape = RoundedCornerShape(ComponentToken.CardRadius), color = Ink, border = BorderStroke(Space.S1, Ink)) {
-        Column(Modifier.heightIn(min = minHeight).padding(horizontal = px, vertical = py)) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Space.S16), verticalAlignment = Alignment.CenterVertically) {
-                if (lesson != null) Surface(shape = RoundedCornerShape(Corner.R5), color = Palette.White.copy(alpha = 13f / 255f), border = BorderStroke(Space.S1, Palette.White.copy(alpha = 21f / 255f))) {
-                    Row(Modifier.padding(horizontal = Space.S8, vertical = Space.S4), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.S6)) {
-                        Box(Modifier.size(Space.S5).background(Palette.SessionLiveDot, CircleShape))
-                        Text("진행 중", style = homeText(Type.Caption, DesignWeight.SemiBold), color = Palette.SessionLiveText)
-                    }
-                } else Row(horizontalArrangement = Arrangement.spacedBy(Space.S8), verticalAlignment = Alignment.CenterVertically) {
-                    DesignIcon("video", Modifier.size(Space.S17), tint = Palette.LineInput)
-                    Text("나의 클래스룸", style = homeText(Type.Support, DesignWeight.Medium), color = Palette.LineInput)
-                }
-                Spacer(Modifier.weight(1f))
-                if (lesson == null) Text("${upcoming}개의 예정 수업", style = homeText(if (compact) Type.Caption else Type.Support), color = Palette.LineInput)
-                else Row(horizontalArrangement = Arrangement.spacedBy(if (compact) Space.S5 else Space.S7), verticalAlignment = Alignment.CenterVertically) {
-                    DesignIcon("clock", Modifier.size(Space.S15), tint = Palette.LineInput)
-                    Text(koreanTime(lesson.startsAt), style = homeText(if (compact) Type.Caption else Type.Support), color = Palette.LineInput)
-                    Text("·", style = homeText(Type.Caption), color = Palette.LineInput.copy(alpha = .6f))
-                    Text(lessonDuration(lesson), style = homeText(if (compact) Type.Caption else Type.Support), color = Palette.LineInput)
-                }
-            }
-            Column(Modifier.padding(top = if (compact || !featureWide) Space.S20 else Space.S24 - Space.S1, bottom = if (compact || !featureWide) Space.S24 else Space.S26)) {
-                if (lesson?.isOpen == true) Row(horizontalArrangement = Arrangement.spacedBy(Space.S7), verticalAlignment = Alignment.CenterVertically) {
-                    DesignIcon("globe", Modifier.size(Space.S15), tint = Palette.LineInput)
-                    Text("공개 수업 · 누구나 참여 가능", style = homeText(Type.Support, DesignWeight.Medium), color = Palette.LineInput)
-                } else {
-                    val subtitle = if (lesson == null) "다음 만남을 준비하는 시간" else subjectName
-                    subtitle?.let { Text(it, style = homeText(Type.Support, DesignWeight.Medium), color = Palette.LineInput) }
-                }
-                Spacer(Modifier.height(Space.S6))
-                Text(lesson?.title ?: "지금 진행 중인 수업이 없어요", style = homeText(Type.Title, DesignWeight.Bold, Leading.Title), color = Palette.White)
-                Spacer(Modifier.height(Space.S8))
-                Text(lesson?.let { "${it.teacher.name} 선생님과 함께하는 화상 수업" } ?: "예정된 수업을 확인하거나 수업 링크로 참여하세요.", style = homeText(Type.Support), color = Palette.LineInput)
-            }
-            if (lesson != null) Spacer(Modifier.weight(1f))
-            if (lesson == null) Row(Modifier.heightIn(min = Space.S44).clickable(role = Role.Button, onClick = onSchedule), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.S5)) {
-                Text("수업 일정 확인", style = homeText(Type.Support, DesignWeight.SemiBold), color = Palette.Line)
-                DesignIcon("chevron", Modifier.size(Space.S16), tint = Palette.Line)
-            } else Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(if (compact) Space.S10 else Space.S16), verticalAlignment = Alignment.CenterVertically) {
-                Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(if (compact) Space.S7 else Space.S10)) {
-                    if (joined.isNotEmpty()) {
-                        val avatarSize = if (compact) Space.S24 else Space.S28
-                        val shown = joined.take(3)
-                        Box(Modifier.width(avatarSize + (avatarSize - Space.S6) * (shown.size - 1)).height(avatarSize)) {
-                            shown.forEachIndexed { index, person -> DesignAvatar(person.name, person.id, size = avatarSize, small = true,
-                                modifier = Modifier.offset(x = (avatarSize - Space.S6) * index).drawWithContent { drawContent(); drawCircle(Ink, size.minDimension / 2 - Space.S1.toPx(), style = Stroke(Space.S2.toPx())) }) }
-                        }
-                    }
-                    Text("${joined.size}명 참여 중${if (!compact && !lesson.isOpen) " / ${lesson.students.size}명" else ""}", style = homeText(if (compact) Type.Caption else Type.Support), color = Palette.Line)
-                }
-                DashboardAction(if (lesson.teacher.id == state.user?.id) "수업으로 돌아가기" else "수업 참여", { onJoin(lesson) }, !state.busy,
-                    background = Palette.White, contentColor = Ink, fontSize = if (compact) Type.Support else Type.Label,
-                    horizontalPadding = if (compact) Space.S12 else Space.S16, trailing = { DesignIcon("chevron", Modifier.size(Space.S18), tint = Ink) })
-            }
+private fun StudentHome(state: AppUiState, controller: AppState, user: User, now: Instant, viewport: Dp, height: Dp, onWorksheetCamera: (ClassNoteLesson) -> Unit) {
+    val capabilities = controller.capabilities.collectAsState().value
+    val notesEnabled = capabilities.supports(ContractProtocol.FeatureIds.ClassroomNotes)
+    val subjectsEnabled = capabilities.supports(ContractProtocol.FeatureIds.ClassroomSubjects)
+    val phone = viewport <= LayoutToken.RootNavigationMobile
+    val wide = viewport > LayoutToken.HomeWide
+    val focus = studentFocus(state.lessons, now)
+    val greeting = when (focus?.kind) {
+        FocusKind.Live -> DesignContent.HomeGreetingLive
+        FocusKind.Today -> DesignContent.HomeGreetingToday
+        FocusKind.Done -> DesignContent.HomeGreetingDone
+        FocusKind.Next -> DesignContent.HomeGreetingNone
+        null -> DesignContent.HomeGreetingEmpty
+    }
+    val noteLessons = remember(state.lessons) { state.lessons.map { Triple(it.id, it.status, it.startsAt) } }
+    Column(Modifier.widthIn(max = 1180.dp).fillMaxWidth().padding(
+        start = if (phone) 16.dp else if (wide) 40.dp else 24.dp, end = if (phone) 16.dp else if (wide) 40.dp else 24.dp,
+        top = if (phone) 14.dp else if (wide) 22.dp else 18.dp, bottom = if (phone) 24.dp else if (wide) 40.dp else 32.dp)) {
+        Text(greeting.fill("name" to callName(user.name)), Modifier.semantics { heading() },
+            style = designText(if (phone) 22.sp else 34.sp, DesignWeight.Bold, (if (phone) 22.sp else 34.sp) * 1.35f), color = Ink)
+        Spacer(Modifier.height(if (phone) 16.dp else if (wide) 28.dp else 20.dp))
+        val hero: @Composable (Modifier) -> Unit = { modifier ->
+            LessonHero(focus, now, phone, subjectsEnabled, !state.busy, modifier, controller::prejoin,
+                onRecords = ({ controller.notes(NotesTab.Records) }).takeIf { notesEnabled })
+        }
+        val homework: @Composable (Modifier) -> Unit = { modifier ->
+            ClassNotesHome(controller.api, noteLessons, phone, modifier, controller::notes, onWorksheetCamera)
+        }
+        // Tablet: both cards share one row and at least the height left under the greeting.
+        val gridMin = min(600.dp, height - 240.dp).coerceAtLeast(0.dp)
+        if (wide && notesEnabled) Row(Modifier.fillMaxWidth().heightIn(min = gridMin).height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
+            hero(Modifier.weight(620f).fillMaxHeight())
+            homework(Modifier.weight(456f).fillMaxHeight())
+        } else Column(verticalArrangement = Arrangement.spacedBy(if (phone) 10.dp else 16.dp)) {
+            hero(Modifier.fillMaxWidth().then(if (wide) Modifier.heightIn(min = gridMin) else Modifier))
+            if (notesEnabled) homework(Modifier.fillMaxWidth())
         }
     }
 }
 
+/** Web .hero-cta sizes; the phone values come from the layout.rootNavigationMobile media query. */
+private fun heroCta(phone: Boolean, filled: Boolean = false) =
+    if (phone) PillStyle(54.dp, Corner.R14, 20.sp, 16.dp, icon = if (filled) 24.dp else 26.dp)
+    else PillStyle(76.dp, Corner.R20, 28.sp, 16.dp, icon = if (filled) 24.dp else 26.dp)
+
+/** The student's lesson card: filled while a lesson is on or due today, outlined otherwise. */
 @Composable
-private fun QuickJoin(code: String, onCode: (String) -> Unit, error: String?, enabled: Boolean, horizontal: Boolean,
-    showIcon: Boolean, compact: Boolean, large: Boolean, modifier: Modifier, onSubmit: () -> Unit) {
-    val padding = if (compact || horizontal) Space.S20 else if (large) Space.S28 else Space.S24
-    Surface(modifier, shape = RoundedCornerShape(ComponentToken.CardRadius), color = Palette.White, border = BorderStroke(Space.S1, Palette.Line)) {
-        Column(Modifier.padding(padding)) {
-            val copy: @Composable (Modifier) -> Unit = { copyModifier ->
-                Column(copyModifier) {
-                    if (showIcon) {
-                        Box(Modifier.size(Space.S32).background(Palette.Selection, RoundedCornerShape(Corner.R8)), contentAlignment = Alignment.Center) { DesignIcon("link", Modifier.size(Space.S19), tint = Brand) }
-                        Spacer(Modifier.height(Space.S14))
-                    }
-                    Text(DesignContent.QuickJoinTitle, style = homeText(Type.Heading, DesignWeight.Bold, Leading.Heading), color = Palette.TextSecondary)
-                    Spacer(Modifier.height(Space.S5))
-                    Text(DesignContent.QuickJoinDescription, style = homeText(Type.Support), color = Muted)
-                }
-            }
-            if (horizontal) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Space.S24), verticalAlignment = Alignment.CenterVertically) {
-                copy(Modifier.weight(1f)); JoinCodeField(code, onCode, enabled, error != null, Modifier.weight(1f), onSubmit)
-            } else { copy(Modifier.fillMaxWidth()); Spacer(Modifier.height(if (compact) Space.S16 else Space.S18)); JoinCodeField(code, onCode, enabled, error != null, Modifier.fillMaxWidth(), onSubmit) }
-            if (error != null) Text(error, Modifier.padding(top = Space.S7), style = homeText(Type.Support), color = Palette.Danger)
+private fun LessonHero(focus: StudentFocus?, now: Instant, phone: Boolean, subjectsEnabled: Boolean, enabled: Boolean, modifier: Modifier,
+    onJoin: (Lesson) -> Unit, onRecords: (() -> Unit)?) {
+    val kind = focus?.kind
+    val active = kind == FocusKind.Live || kind == FocusKind.Today
+    val radius = if (phone) Corner.R24 else Corner.R28
+    val shape = RoundedCornerShape(radius)
+    val surface = when {
+        active -> Modifier.background(Brush.linearGradient(listOf(Palette.BrandGradientStart, Palette.BrandGradientEnd)), shape)
+        kind == FocusKind.Done -> Modifier.background(Palette.Surface, shape).border(2.dp, lerp(Palette.White, Palette.Connected, .28f), shape)
+        kind == null -> Modifier.background(Palette.Surface, shape).drawBehind {
+            val width = 1.5.dp.toPx()
+            drawRoundRect(Palette.Line, topLeft = Offset(width / 2, width / 2), size = Size(size.width - width, size.height - width),
+                cornerRadius = CornerRadius(radius.toPx()), style = Stroke(width, pathEffect = PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx(), 4.dp.toPx()))))
+        }
+        else -> Modifier.background(Palette.Surface, shape).border(1.5.dp, Palette.Line, shape)
+    }
+    val title = if (focus == null) DesignContent.HeroSchedule else if (active || kind == FocusKind.Done) DesignContent.HeroToday else DesignContent.HeroNext
+    Column(modifier.heightIn(min = if (phone) 226.dp else 330.dp).clip(shape).then(surface)
+        .padding(start = if (phone) 20.dp else 36.dp, end = if (phone) 20.dp else 36.dp, top = if (phone) 18.dp else 30.dp, bottom = if (phone) 16.dp else 30.dp)) {
+        if (focus != null) HeroLesson(focus, title, now, phone, subjectsEnabled, enabled, onJoin, onRecords)
+        else {
+            val timeSize = if (phone) 34.sp else 56.sp
+            DesignChip(title, size = if (phone) ChipSize.Phone else ChipSize.Regular)
+            HeroGap(phone)
+            Text(DesignContent.HeroEmptyTitle, style = designText(timeSize, DesignWeight.Bold, timeSize * 1.15f), color = Palette.PrimaryOnDark)
+            HeroGap(phone)
+            Text(DesignContent.HeroEmptyBody, style = designText(if (phone) 18.sp else 28.sp, DesignWeight.Medium, (if (phone) 18.sp else 28.sp) * 1.4f), color = Ink)
+            HeroGap(phone)
             Spacer(Modifier.weight(1f))
-            Row(Modifier.padding(top = if (compact) Space.S12 else if (horizontal) Space.S10 else Space.S18), horizontalArrangement = Arrangement.spacedBy(Space.S7), verticalAlignment = Alignment.Top) {
-                DesignIcon("video", Modifier.padding(top = Space.S2).size(Space.S15), tint = Muted)
-                Text("입장 전에 카메라와 마이크를 확인할 수 있어요.", style = homeText(Type.Caption), color = Muted)
+            HeroNote(DesignContent.HeroEmptyAction, phone)
+        }
+    }
+}
+
+/** Explicit gaps: the weighted spacer above the action must not add a second gap when the card has no spare height. */
+@Composable
+private fun HeroGap(phone: Boolean) = Spacer(Modifier.height(if (phone) 8.dp else 10.dp))
+
+@Composable
+private fun ColumnScope.HeroLesson(focus: StudentFocus, title: String, now: Instant, phone: Boolean, subjectsEnabled: Boolean, enabled: Boolean,
+    onJoin: (Lesson) -> Unit, onRecords: (() -> Unit)?) {
+    val kind = focus.kind
+    val lesson = focus.lesson
+    val active = kind == FocusKind.Live || kind == FocusKind.Today
+    val chipSize = if (phone) ChipSize.Phone else ChipSize.Regular
+    val timeSize = if (phone) 48.sp else 76.sp
+    val subjectSize = if (phone) 18.sp else 28.sp
+    val today = koreaDate(now)
+    val day = lesson.koreaDay()
+    val minutes = minutesUntil(lesson, now)
+    val badge = when (kind) {
+        FocusKind.Live -> DesignContent.HeroLive
+        FocusKind.Today -> if (minutes in 1..60) DesignContent.HeroStartsIn.fill("minutes" to minutes) else if (minutes <= 0) DesignContent.HeroStartsSoon else ""
+        FocusKind.Next -> day?.let { if (it == today.plus(1, DateTimeUnit.DAY)) "${DesignContent.HeroTomorrow} (${weekdayLabel(it)})" else dateLabel(it) }.orEmpty()
+        FocusKind.Done -> ""
+    }
+    val end = lesson.endsAt?.takeIf { kind == FocusKind.Done }
+    val time = if (end != null) "${clockLabel(lesson.startsAt)} – ${clockLabel(end).substringAfter(' ')}" else clockLabel(lesson.startsAt)
+    val subject = when {
+        kind == FocusKind.Done -> listOfNotNull(lessonDuration(lesson), lesson.subject?.name.takeIf { subjectsEnabled }).joinToString(" · ")
+        oneToOne(lesson) -> DesignContent.HeroLessonOneToOne
+        else -> DesignContent.HeroLesson
+    }
+    val content = if (active) Palette.White else Ink
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        val tone = if (active) ChipTone.OnBrand else ChipTone.Brand
+        DesignChip(title, tone, size = chipSize)
+        if (oneToOne(lesson)) DesignChip(DesignContent.HeroOneToOne, tone, size = chipSize)
+        if (kind == FocusKind.Done) DesignChip(DesignContent.HeroDone, ChipTone.Success, size = chipSize, icon = "check")
+        else if (badge.isNotEmpty()) { Spacer(Modifier.weight(1f)); DesignChip(badge, if (active) ChipTone.Accent else ChipTone.Neutral, size = chipSize) }
+    }
+    HeroGap(phone)
+    Text(time, style = designText(timeSize, DesignWeight.Bold, timeSize * 1.15f), color = if (active) Palette.White else if (kind == FocusKind.Done) Ink else Brand, maxLines = 1, softWrap = false)
+    HeroGap(phone)
+    Text(subject, style = designText(subjectSize, DesignWeight.Medium, subjectSize * 1.4f),
+        color = if (active) Palette.HeroSubtle else if (kind == FocusKind.Done) Palette.MutedAlt else Ink)
+    HeroGap(phone)
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(if (phone) 8.dp else 12.dp)) {
+        Box(Modifier.size(if (phone) 30.dp else 44.dp).background(if (active) Palette.White.copy(alpha = .25f) else Palette.Selection, CircleShape), contentAlignment = Alignment.Center) {
+            DesignIcon("user", Modifier.size(if (phone) 18.dp else 24.dp), if (active) Palette.White else Brand)
+        }
+        Text(DesignContent.HeroTeacher.fill("name" to lesson.teacher.name), style = designText(if (phone) 16.sp else 20.sp, DesignWeight.Bold), color = content, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+    val following = focus.following
+    val followingDay = following?.koreaDay()
+    if (following != null && followingDay != null) {
+        HeroGap(phone)
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            DesignIcon("calendar", Modifier.size(16.dp), Palette.MutedAlt)
+            Text("${DesignContent.HeroNext} · ${dateLabel(followingDay)} ${clockLabel(following.startsAt)}", style = designText(if (phone) 14.sp else 16.sp, DesignWeight.Medium), color = Palette.MutedAlt)
+        }
+    }
+    HeroGap(phone)
+    Spacer(Modifier.weight(1f))
+    when {
+        active -> PillButton(DesignContent.HeroEnter, { onJoin(lesson) }, Modifier.fillMaxWidth(), heroCta(phone), enabled = enabled, trailingIcon = "chevron",
+            container = Palette.Surface, content = Brand)
+        kind == FocusKind.Done -> if (onRecords != null) PillButton(DesignContent.HeroRecords, onRecords, Modifier.fillMaxWidth(), heroCta(phone, filled = true), trailingIcon = "chevron")
+        else -> HeroNote(DesignContent.HeroEnterLater, phone)
+    }
+}
+
+/** Web .hero-cta.is-disabled: explains why the lesson cannot be entered yet; it is not a button. */
+@Composable
+private fun HeroNote(text: String, phone: Boolean) {
+    val style = heroCta(phone)
+    Box(Modifier.fillMaxWidth().heightIn(min = style.height).background(Palette.DisabledSurface, RoundedCornerShape(style.radius)).padding(horizontal = style.padding), contentAlignment = Alignment.Center) {
+        Text(text, style = designText(if (phone) 16.sp else 22.sp, DesignWeight.Bold), color = Palette.DisabledText, textAlign = TextAlign.Center)
+    }
+}
+
+private enum class ScheduleView(val tab: String, val title: String) {
+    Today(DesignContent.ViewToday, DesignContent.ScheduleToday), Week(DesignContent.ViewWeek, DesignContent.ScheduleWeek), Month(DesignContent.ViewMonth, DesignContent.ScheduleMonth)
+}
+
+@Composable
+private fun TeacherHome(state: AppUiState, controller: AppState, user: User, now: Instant, viewport: Dp, height: Dp) {
+    val attendanceEnabled = controller.capabilities.collectAsState().value.supports(ContractProtocol.FeatureIds.ClassroomAttendance)
+    val phone = viewport <= LayoutToken.RootNavigationMobile
+    var view by rememberSaveable { mutableStateOf(ScheduleView.Today) }
+    // Months away from the current month in the monthly view.
+    var monthOffset by rememberSaveable { mutableIntStateOf(0) }
+    val lessons = state.lessons
+    val today = koreaDate(now)
+    val todays = remember(lessons, today) { lessonsOn(lessons, today) }
+    val done = todays.count { it.status == "ENDED" }
+    val scheduled = remember(lessons) { lessons.filter { it.canJoin }.flatMap { lesson -> lesson.students.map { it.id } }.toSet().size }
+    val summary = when {
+        todays.isEmpty() -> DesignContent.TeacherTodayNone
+        done > 0 -> DesignContent.TeacherTodayDone.fill("count" to todays.size, "done" to done)
+        else -> DesignContent.TeacherTodayCount.fill("count" to todays.size)
+    }
+    val week = weekDates(today)
+    val grid = monthGrid(today, monthOffset)
+    val hasSchedule = lessons.any { it.status != "CANCELLED" }
+    val range = when (view) {
+        ScheduleView.Today -> DesignContent.ScheduleCount.fill("count" to todays.size)
+        ScheduleView.Week -> "${week.first().month.number}월 ${week.first().day}일 – ${week.last().day}일"
+        ScheduleView.Month -> "${grid.year}년 ${grid.month}월"
+    }
+    val openLesson = { lesson: Lesson -> when (lesson.status) { "SCHEDULED" -> controller.edit(lesson); "LIVE" -> controller.prejoin(lesson); else -> controller.open(lesson) } }
+    Column(Modifier.fillMaxWidth().padding(start = if (phone) 16.dp else 28.dp, end = if (phone) 16.dp else 28.dp, top = if (phone) 14.dp else 20.dp, bottom = if (phone) 24.dp else 40.dp)) {
+        val greeting: @Composable (Modifier) -> Unit = { modifier ->
+            Column(modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(DesignContent.TeacherGreeting.fill("name" to user.name), Modifier.semantics { heading() },
+                    style = designText(if (phone) 22.sp else 28.sp, DesignWeight.Bold, (if (phone) 22.sp else 28.sp) * 1.3f), color = Ink)
+                Text("${dateLabel(today)} · $summary", style = designText(if (phone) 14.sp else 17.sp, DesignWeight.Bold), color = Palette.MutedAlt)
+            }
+        }
+        val coverage: @Composable () -> Unit = {
+            Text(buildAnnotatedString {
+                append("화상 스케줄 등록 ")
+                withStyle(SpanStyle(color = Brand)) { append("${scheduled}명") }
+                append(" / 담당 회원 ${state.students.size}명 ›")
+            }, Modifier.clip(CircleShape).background(Palette.Surface).border(1.5.dp, Palette.Line, CircleShape)
+                .clickable(enabled = attendanceEnabled, role = Role.Button, onClick = controller::attendanceStudents)
+                .padding(horizontal = if (phone) 14.dp else 18.dp, vertical = if (phone) 8.dp else 10.dp),
+                style = designText(if (phone) 13.sp else 15.sp, DesignWeight.Bold), color = Palette.MutedAlt, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        if (phone) Column(verticalArrangement = Arrangement.spacedBy(10.dp)) { greeting(Modifier); coverage() }
+        else Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(16.dp)) { greeting(Modifier.weight(1f)); coverage() }
+        Spacer(Modifier.height(if (phone) 14.dp else 18.dp))
+
+        val empty = !hasSchedule || (view == ScheduleView.Today && todays.isEmpty())
+        // Tablet: the card keeps the height left under the greeting; the week board and the empty states fill it.
+        val cardMin = if (phone) 0.dp else min(590.dp, height - 150.dp).coerceAtLeast(0.dp)
+        val fills = !phone && (empty || view == ScheduleView.Week)
+        HomeCard(Modifier.fillMaxWidth().heightIn(min = cardMin).then(if (fills) Modifier.height(IntrinsicSize.Min) else Modifier), phone,
+            if (phone) PaddingValues(horizontal = 14.dp, vertical = 16.dp) else PaddingValues(horizontal = 24.dp, vertical = 22.dp)) {
+            ScheduleHead(view, range, phone, onView = { view = it; monthOffset = 0 }, onMonth = { monthOffset += it })
+            Spacer(Modifier.height(if (phone) 16.dp else 18.dp))
+            val fill = if (fills) Modifier.weight(1f) else Modifier
+            when {
+                !hasSchedule -> ScheduleEmpty(DesignContent.ScheduleEmptyTitle, DesignContent.ScheduleEmptyBody, phone, fill, controller::form)
+                view == ScheduleView.Today -> if (todays.isEmpty()) ScheduleEmpty(DesignContent.ScheduleTodayNoneTitle, DesignContent.ScheduleTodayNoneBody, phone, fill)
+                    else TodayList(todays, phone, !state.busy, controller::open, controller::edit, controller::prejoin)
+                view == ScheduleView.Week -> WeekBoard(week, lessons, today, viewport, fill, openLesson)
+                else -> MonthBoard(grid, lessons, today, viewport)
             }
         }
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun JoinCodeField(code: String, onCode: (String) -> Unit, enabled: Boolean, error: Boolean, modifier: Modifier, onSubmit: () -> Unit) {
-    var focused by remember { mutableStateOf(false) }
-    val canSubmit = enabled && code.isNotBlank()
-    Row(modifier.heightIn(min = ComponentToken.InputHeight).clip(RoundedCornerShape(ComponentToken.DashboardControlRadius)).background(Palette.White)
-        .inputBorder(focused, error, Palette.LineInput), verticalAlignment = Alignment.CenterVertically) {
-        BasicTextField(code, onCode, Modifier.weight(1f).padding(Space.S12).onFocusChanged { focused = it.isFocused }.semantics { contentDescription = "수업 코드 또는 링크" },
-            enabled = enabled, singleLine = true, textStyle = homeText(Type.Support).copy(color = Palette.TextSecondary), cursorBrush = SolidColor(Brand),
-            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go), keyboardActions = KeyboardActions(onGo = { if (enabled) onSubmit() }),
-            decorationBox = { inner -> Box { if (code.isEmpty()) Text(DesignContent.QuickJoinPlaceholder, style = homeText(Type.Support), color = Muted); inner() } })
-        Box(Modifier.width(Space.S48).height(ComponentToken.InputHeight).alpha(if (canSubmit) 1f else .45f).background(Canvas).clickable(enabled = canSubmit, role = Role.Button, onClick = onSubmit)
-            .semantics { contentDescription = "입장 준비" }, contentAlignment = Alignment.Center) {
-            DesignIcon("chevron", Modifier.size(Space.S18), tint = Brand)
+private fun ScheduleHead(view: ScheduleView, range: String, phone: Boolean, onView: (ScheduleView) -> Unit, onMonth: (Int) -> Unit) {
+    val title: @Composable () -> Unit = {
+        Row(Modifier.heightIn(min = 38.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text(view.title, Modifier.semantics { heading() }, style = designText(if (phone) 19.sp else 24.sp, DesignWeight.Bold, (if (phone) 19.sp else 24.sp) * 1.3f), color = Ink)
+            DesignChip(range, size = ChipSize.Small)
         }
     }
-}
-
-@Composable
-private fun ScheduleToolbar(tab: String, search: String, counts: List<Int>, compact: Boolean, onTab: (String) -> Unit, onSearch: (String) -> Unit) {
-    Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(Space.S12)) {
-        Text(DesignContent.ScheduleTitle, style = homeText(Type.Heading, DesignWeight.Bold, Leading.Heading), color = Palette.TextSecondary)
-        if (!compact) Text(when (tab) { "live" -> "수업을 선택하면 상단에서 확인할 수 있어요"; "history" -> "함께한 수업을 확인하세요"; else -> "다가오는 수업을 미리 준비하세요" }, style = homeText(Type.Support), color = Muted)
-    }
-    Spacer(Modifier.height(if (compact) Space.S12 else Space.S16))
-    val tabs: @Composable () -> Unit = {
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(Space.S4)) {
-            listOf("live" to DesignContent.LiveTab, "upcoming" to DesignContent.UpcomingTab, "history" to DesignContent.HistoryTab).forEachIndexed { index, (value, title) ->
-                Row(Modifier.heightIn(min = Space.S48).clip(RoundedCornerShape(ComponentToken.DashboardControlRadius)).background(if (tab == value) Palette.Selection else Color.Transparent)
-                    .clickable(role = Role.Tab, onClick = { onTab(value) }).semantics { selected = tab == value }.padding(horizontal = Space.S12),
-                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.S7)) {
-                    Text(title, style = homeText(Type.Label, if (tab == value) DesignWeight.SemiBold else DesignWeight.Medium), color = if (tab == value) Palette.PrimaryPressed else Muted)
-                    Text(counts[index].toString(), style = homeText(Type.Caption, DesignWeight.Medium), color = if (tab == value) Palette.PrimaryPressed else Muted)
+    val pager: @Composable () -> Unit = {
+        if (view == ScheduleView.Month) Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            listOf(Triple("back", DesignContent.MonthPrev, -1), Triple("chevron", DesignContent.MonthNext, 1)).forEach { (icon, label, step) ->
+                Box(Modifier.size(38.dp).clip(RoundedCornerShape(Corner.R10)).background(Canvas).clickable(role = Role.Button) { onMonth(step) }, contentAlignment = Alignment.Center) {
+                    DesignIcon(icon, Modifier.size(18.dp), Palette.MutedAlt, label)
                 }
             }
         }
     }
-    if (compact) Column(verticalArrangement = Arrangement.spacedBy(Space.S12)) { tabs(); SearchField(search, onSearch, Modifier.fillMaxWidth(), true) }
-    else Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) { tabs(); SearchField(search, onSearch, Modifier.width(ComponentToken.DashboardSearchWidth), false) }
-    Spacer(Modifier.height(Space.S12))
-}
-
-@Composable
-private fun SearchField(search: String, onSearch: (String) -> Unit, modifier: Modifier, compact: Boolean) {
-    var focused by remember { mutableStateOf(false) }
-    Row(modifier.heightIn(min = if (compact) Space.S48 else Space.S44).background(Palette.White, RoundedCornerShape(ComponentToken.DashboardControlRadius))
-        .inputBorder(focused, false, Palette.Line).padding(horizontal = Space.S12), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.S8)) {
-        DesignIcon("search", Modifier.size(Space.S17), tint = Muted)
-        BasicTextField(search, onSearch, Modifier.weight(1f).padding(vertical = Space.S10).onFocusChanged { focused = it.isFocused }.semantics { contentDescription = "수업 검색" },
-            singleLine = true, textStyle = homeText(Type.Support).copy(color = Palette.TextSecondary), cursorBrush = SolidColor(Brand), keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-            decorationBox = { inner -> Box { if (search.isEmpty()) Text("수업명, 학생 이름 검색", style = homeText(Type.Support), color = Muted); inner() } })
-        if (search.isNotEmpty()) Box(Modifier.width(Space.S30).height(Space.S42).clickable(role = Role.Button, onClick = { onSearch("") }).semantics { contentDescription = "검색어 지우기" }, contentAlignment = Alignment.Center) {
-            DesignIcon("close", Modifier.size(Space.S16), tint = Muted)
+    val options = ScheduleView.entries.map { it to it.tab }
+    if (phone) Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        title()
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            pager()
+            SegmentedTabs(options, view, onView, Modifier.weight(1f), fill = true)
         }
-    }
-}
-
-private fun Modifier.inputBorder(focused: Boolean, error: Boolean, color: Color) = drawWithContent {
-    drawContent()
-    val width = (if (focused) Space.S2 else Space.S1).toPx()
-    drawRoundRect(if (error) Palette.Danger else if (focused) Palette.PrimarySoft else color,
-        Offset(width / 2, width / 2), Size(size.width - width, size.height - width), CornerRadius(ComponentToken.DashboardControlRadius.toPx()), style = Stroke(width))
-}
-
-@Composable
-private fun DashboardColumns(viewport: Dp, modifier: Modifier) {
-    BoxWithConstraints(modifier.fillMaxWidth().background(Palette.Line)) {
-        val c = dashboardColumns(maxWidth, viewport)
-        Row(Modifier.fillMaxWidth().heightIn(min = Space.S44).padding(horizontal = c.padding), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(c.gap)) {
-            listOf("날짜 및 시간" to c.date, "수업" to c.lesson, "참여 학생" to c.people, "상태" to c.status).forEach { (text, width) -> Text(text, Modifier.width(width), style = homeText(Type.Caption, DesignWeight.SemiBold), color = Palette.TextSecondary) }
-            Spacer(Modifier.width(c.chevron))
-        }
+    } else FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        title()
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) { pager(); SegmentedTabs(options, view, onView) }
     }
 }
 
 @Composable
-private fun DashboardLessonRow(lesson: Lesson, subjectName: String?, viewport: Dp, compact: Boolean, selected: Boolean, enabled: Boolean, modifier: Modifier, onClick: () -> Unit) {
-    BoxWithConstraints(modifier.fillMaxWidth().background(if (selected) Palette.Selection else Palette.White).clickable(enabled = enabled, role = Role.Button, onClick = onClick).semantics { this.selected = selected }) {
-        val c = dashboardColumns(maxWidth, viewport)
-        if (selected) Box(Modifier.matchParentSize().drawWithContent { drawRect(Brand, size = Size(Space.S3.toPx(), size.height)) })
-        Row(Modifier.fillMaxWidth().heightIn(min = if (compact) ComponentToken.DashboardLessonCompactRowHeight else ComponentToken.DashboardLessonRowHeight)
-            .padding(horizontal = if (compact) Space.S16 else c.padding, vertical = if (compact) Space.S12 else Space.S8), verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(if (compact) Space.S12 else c.gap)) {
-            Column(Modifier.width(if (compact) ComponentToken.DashboardMobileDateWidth else c.date), verticalArrangement = Arrangement.spacedBy(Space.S4)) {
-                Text(koreanDate(lesson.startsAt), style = homeText(if (compact) Type.Support else Type.Label, DesignWeight.SemiBold), color = Palette.TextSecondary)
-                Text(koreanTime(lesson.startsAt), style = homeText(if (compact) Type.Caption else Type.Support), color = Muted)
-            }
-            Column(if (compact) Modifier.weight(1f) else Modifier.width(c.lesson), verticalArrangement = Arrangement.spacedBy(Space.S5)) {
-                Text(lesson.title, maxLines = 1, overflow = TextOverflow.Ellipsis, style = homeText(Type.Body, DesignWeight.SemiBold), color = if (selected) Palette.PrimaryPressed else Palette.TextSecondary)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(if (compact) Space.S5 else Space.S7), verticalArrangement = Arrangement.spacedBy(Space.S4)) {
-                    val size = if (compact) Type.Caption else Type.Support
-                    if (lesson.isOpen) {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.S4)) {
-                            DesignIcon("globe", Modifier.size(Space.S13), tint = Palette.PrimaryPressed)
-                            Text("공개 수업", style = homeText(size, DesignWeight.Medium), color = Palette.PrimaryPressed)
-                        }
-                        Text("·", style = homeText(size), color = Muted)
+private fun ScheduleEmpty(title: String, body: String, phone: Boolean, modifier: Modifier, onCreate: (() -> Unit)? = null) {
+    Column(modifier.fillMaxWidth().heightIn(min = 320.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically)) {
+        Box(Modifier.size(if (phone) 72.dp else 96.dp).background(Palette.Selection, CircleShape), contentAlignment = Alignment.Center) { DesignIcon("calendar", Modifier.size(44.dp), Brand) }
+        Text(title, style = designText(if (phone) 19.sp else 26.sp, DesignWeight.Bold), color = Ink, textAlign = TextAlign.Center)
+        Text(body, style = designText(if (phone) 15.sp else 18.sp, DesignWeight.Bold), color = Palette.MutedAlt, textAlign = TextAlign.Center)
+        if (onCreate != null) PillButton(DesignContent.NavCreate, onCreate, Modifier.padding(top = 18.dp), PillStyle(54.dp, Corner.R16, 18.sp, 26.dp, icon = 22.dp, gap = 8.dp), icon = "plus")
+    }
+}
+
+/** Web .row-button / .row-edit; phone values come from the layout.rootNavigationMobile media query. */
+private fun rowButton(phone: Boolean, wide: Boolean = false) =
+    if (phone) PillStyle(44.dp, Corner.R12, 16.sp, if (wide) 22.dp else 0.dp) else PillStyle(56.dp, Corner.R16, if (wide) 18.sp else 20.sp, if (wide) 22.dp else 0.dp)
+private val RowEditStyle = PillStyle(44.dp, Corner.R14, 15.sp, 14.dp, icon = 18.dp, gap = 5.dp)
+
+/** Today's lessons in time order. The lesson to enter now is highlighted; finished lessons stay in place, greyed. */
+@Composable
+private fun TodayList(lessons: List<Lesson>, phone: Boolean, enabled: Boolean, onOpen: (Lesson) -> Unit, onEdit: (Lesson) -> Unit, onJoin: (Lesson) -> Unit) {
+    val current = lessons.firstOrNull { it.status == "LIVE" } ?: lessons.firstOrNull { it.status == "SCHEDULED" }
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        lessons.forEach { lesson ->
+            key(lesson.id) {
+                val ended = lesson.status == "ENDED"
+                val live = lesson.status == "LIVE"
+                val isCurrent = lesson.id == current?.id
+                val people = lessonPeople(lesson)
+                val shape = RoundedCornerShape(if (phone) Corner.R14 else Corner.R18)
+                val ink = if (isCurrent) Brand else if (ended) Palette.RowDoneText else Ink
+                val time: @Composable (Modifier) -> Unit = { modifier ->
+                    val end = clock24(lesson.endsAt)
+                    val startSize = if (phone) 22.sp else 30.sp
+                    val start = @Composable { Text(clock24(lesson.startsAt), style = designText(startSize, DesignWeight.Bold, startSize * 1.2f), color = ink, maxLines = 1, softWrap = false) }
+                    val until = @Composable { if (end.isNotEmpty()) Text("~ $end", style = designText(if (phone) 13.sp else 14.sp, DesignWeight.Bold), color = if (isCurrent) Brand else Palette.MutedAlt, maxLines = 1, softWrap = false) }
+                    if (phone) Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) { start(); until() }
+                    else Column(modifier, verticalArrangement = Arrangement.spacedBy(2.dp)) { start(); until() }
+                }
+                val who: @Composable (Modifier) -> Unit = { modifier ->
+                    Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(people, Modifier.weight(1f, fill = false), style = designText(if (phone) 19.sp else 24.sp, DesignWeight.Bold), color = if (ended) Palette.RowDoneText else Ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        if (live) DesignChip(DesignContent.RowLive, ChipTone.Accent, size = ChipSize.Small)
+                        if (ended) DesignChip(DesignContent.RowDone, ChipTone.Success, size = ChipSize.Small, icon = "check")
                     }
-                    if (subjectName != null) {
-                        Text(subjectName, style = homeText(size), color = Muted)
-                        Text("·", style = homeText(size), color = Muted)
+                }
+                val actions: @Composable () -> Unit = {
+                    if (ended) PillButton(DesignContent.RowCheck, { onOpen(lesson) }, style = rowButton(phone, wide = true), outline = true, enabled = enabled)
+                    else {
+                        if (!live) PillButton(DesignContent.RowChange, { onEdit(lesson) }, style = RowEditStyle, icon = "pen", description = "$people ${DesignContent.RowChange}",
+                            container = Palette.Surface, content = Palette.TextSecondary, border = BorderStroke(1.5.dp, Palette.Line))
+                        PillButton(DesignContent.RowEnter, { onJoin(lesson) }, Modifier.width(if (phone) 96.dp else 140.dp), rowButton(phone), outline = !isCurrent, enabled = enabled,
+                            description = "$people ${DesignContent.RowEnter}")
                     }
-                    Text(lessonDuration(lesson), style = homeText(size), color = Muted)
+                }
+                val row = Modifier.fillMaxWidth().background(if (isCurrent) Palette.Selection else if (ended) Palette.RowDone else Canvas, shape)
+                    .then(if (isCurrent) Modifier.border(2.dp, Brand, shape) else Modifier)
+                if (phone) Column(row.padding(horizontal = 14.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    time(Modifier)
+                    who(Modifier.fillMaxWidth())
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.End), verticalAlignment = Alignment.CenterVertically) { actions() }
+                } else Row(row.heightIn(min = 84.dp).padding(horizontal = 20.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(18.dp)) {
+                    time(Modifier.width(90.dp))
+                    who(Modifier.weight(1f))
+                    actions()
                 }
             }
-            if (!compact) {
-                Row(Modifier.width(c.people), horizontalArrangement = Arrangement.spacedBy(Space.S9), verticalAlignment = Alignment.CenterVertically) {
-                    if (lesson.isOpen) Box(Modifier.size(Space.S25).background(Palette.Selection, CircleShape), contentAlignment = Alignment.Center) { DesignIcon("globe", Modifier.size(Space.S16), tint = Brand) }
-                    else if (viewport > LayoutToken.DashboardFeatureWide) { val first = lesson.students.firstOrNull(); DesignAvatar(first?.name ?: "초대 학생 없음", first?.id.orEmpty(), size = Space.S25, small = true) }
-                    Text(lessonPeople(lesson), maxLines = 1, overflow = TextOverflow.Ellipsis, style = homeText(Type.Support), color = Muted)
-                }
-                Row(Modifier.width(c.status), horizontalArrangement = Arrangement.spacedBy(Space.S5), verticalAlignment = Alignment.CenterVertically) {
-                    val cancelled = lesson.status == "CANCELLED"
-                    Box(Modifier.size(Space.S4).background(if (cancelled) Palette.LineInput else Palette.PrimarySoft, CircleShape))
-                    Text(statusText(lesson.status), style = homeText(Type.Caption, DesignWeight.Medium), color = if (cancelled) Muted else Palette.PrimaryPressed)
+        }
+    }
+}
+
+/** Left accent bar of a lesson inside the week and month boards. */
+private fun Modifier.lessonMark(radius: Dp, bar: Dp): Modifier = clip(RoundedCornerShape(radius)).background(Palette.Surface)
+    .drawBehind { drawRect(Brand, size = Size(bar.toPx(), size.height)) }
+
+/** Seven day columns on tablets (four per row at layout.homeWide and below) and one row per day on phones. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun WeekBoard(week: List<LocalDate>, lessons: List<Lesson>, today: LocalDate, viewport: Dp, modifier: Modifier, onLesson: (Lesson) -> Unit) {
+    val phone = viewport <= LayoutToken.RootNavigationMobile
+    val day: @Composable (LocalDate, Modifier) -> Unit = { date, dayModifier ->
+        val items = lessonsOn(lessons, date)
+        val isToday = date == today
+        val shape = RoundedCornerShape(Corner.R14)
+        val container = dayModifier.background(if (isToday) Palette.Selection else Canvas, shape).then(if (isToday) Modifier.border(2.dp, Brand, shape) else Modifier)
+        val label = @Composable { labelModifier: Modifier, align: TextAlign ->
+            Text("${weekdayLabel(date)} ${date.day}", labelModifier, style = designText(17.sp, DesignWeight.Bold), color = if (isToday) Brand else Palette.MutedAlt, textAlign = align, maxLines = 1, softWrap = false)
+        }
+        val none = @Composable { noneModifier: Modifier ->
+            Text(DesignContent.WeekNoLesson, noneModifier, style = designText(13.sp, DesignWeight.Bold), color = Palette.PrimaryOnDark, textAlign = TextAlign.Center)
+        }
+        val lesson = @Composable { item: Lesson, lessonModifier: Modifier ->
+            Column(lessonModifier.lessonMark(Corner.R10, 4.dp).clickable(role = Role.Button) { onLesson(item) }.padding(start = 12.dp, end = 8.dp, top = 8.dp, bottom = 8.dp)) {
+                Text(clock24(item.startsAt), style = designText(16.sp, DesignWeight.Bold, 16.sp * 1.35f), color = Ink, maxLines = 1, softWrap = false)
+                Text(lessonPeople(item), style = designText(13.sp, DesignWeight.Bold, 13.sp * 1.35f), color = Palette.MutedAlt, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
+        if (phone) FlowRow(container.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            label(Modifier.width(52.dp).align(Alignment.CenterVertically), TextAlign.Start)
+            items.forEach { item -> key(item.id) { lesson(item, Modifier.widthIn(min = 96.dp)) } }
+            if (items.isEmpty()) none(Modifier.align(Alignment.CenterVertically))
+        } else Column(container.padding(horizontal = 8.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            label(Modifier.fillMaxWidth().padding(bottom = 2.dp), TextAlign.Center)
+            items.forEach { item -> key(item.id) { lesson(item, Modifier.fillMaxWidth()) } }
+            if (items.isEmpty()) none(Modifier.fillMaxWidth().padding(top = 24.dp))
+        }
+    }
+    when {
+        phone -> Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) { week.forEach { date -> day(date, Modifier) } }
+        viewport <= LayoutToken.HomeWide -> Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            week.chunked(4).forEach { row ->
+                Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    row.forEach { date -> day(date, Modifier.weight(1f).fillMaxHeight().heightIn(min = 160.dp)) }
+                    repeat(4 - row.size) { Spacer(Modifier.weight(1f)) }
                 }
             }
-            DesignIcon(if (selected) "check" else "chevron", Modifier.size(if (compact) Space.S14 else c.chevron), tint = if (selected) Palette.PrimaryPressed else Palette.LineInput)
         }
-    }
-}
-
-private data class DashboardColumns(val date: Dp, val lesson: Dp, val people: Dp, val status: Dp, val chevron: Dp, val gap: Dp, val padding: Dp)
-private fun dashboardColumns(width: Dp, viewport: Dp): DashboardColumns {
-    val intermediate = viewport <= LayoutToken.DashboardIntermediate
-    val tablet = viewport <= LayoutToken.DashboardFeatureWide
-    val padding = if (tablet) Space.S18 else if (intermediate) Space.S20 else Space.S24
-    val gap = if (tablet) Space.S14 else if (intermediate) Space.S20 else Space.S24
-    val status = if (tablet) Space.S42 else if (intermediate) Space.S50 else Space.S64
-    val chevron = if (tablet) Space.S14 else Space.S16
-    val flexible = (width - padding * 2 - gap * 4 - status - chevron).coerceAtLeast(0.dp)
-    return when {
-        tablet -> { val date = Space.S96 + Space.S4; val rest = (flexible - date).coerceAtLeast(0.dp); DashboardColumns(date, rest * (1.4f / 2.4f), rest / 2.4f, status, chevron, gap, padding) }
-        intermediate -> { val date = Space.S96 + Space.S16; val rest = (flexible - date).coerceAtLeast(0.dp); DashboardColumns(date, rest * (2f / 3f), rest / 3f, status, chevron, gap, padding) }
-        else -> DashboardColumns(flexible * (.8f / 3.9f), flexible * (2f / 3.9f), flexible * (1.1f / 3.9f), status, chevron, gap, padding)
-    }
-}
-
-/** A continuous border across lazy rows avoids doubled dividers and composing offscreen lessons. */
-private fun Modifier.listBoundary(first: Boolean, last: Boolean): Modifier = clip(RoundedCornerShape(
-    topStart = if (first) Corner.R10 else 0.dp, topEnd = if (first) Corner.R10 else 0.dp,
-    bottomStart = if (last) Corner.R10 else 0.dp, bottomEnd = if (last) Corner.R10 else 0.dp)).drawWithContent {
-    drawContent()
-    val half = Space.S1.toPx() / 2; val radius = Corner.R10.toPx(); val right = size.width - half; val bottom = size.height - half
-    val path = Path().apply {
-        moveTo(half, if (first) radius else 0f); lineTo(half, if (last) bottom - radius else bottom)
-        if (last) quadraticTo(half, bottom, radius, bottom)
-        lineTo(if (last) right - radius else right, bottom)
-        if (last) quadraticTo(right, bottom, right, bottom - radius)
-        lineTo(right, if (first) radius else 0f)
-        if (first) { quadraticTo(right, half, right - radius, half); lineTo(radius, half); quadraticTo(half, half, half, radius) }
-    }
-    drawPath(path, Palette.Line, style = Stroke(Space.S1.toPx()))
-}
-
-@Composable
-private fun DashboardEmpty(tab: String, search: String, onClear: () -> Unit) {
-    Surface(Modifier.fillMaxWidth(), color = Palette.White, shape = RoundedCornerShape(Corner.R10), border = BorderStroke(Space.S1, Palette.Line)) {
-        Column(Modifier.fillMaxWidth().heightIn(min = Space.S96 * 2 + Space.S28).padding(Space.S24), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-            DesignIcon(if (search.isNotBlank()) "search" else "calendar", Modifier.size(Space.S26), tint = Muted)
-            Spacer(Modifier.height(Space.S16))
-            Text(if (search.isNotBlank()) "검색된 수업이 없어요" else when (tab) { "live" -> "지금 진행 중인 수업이 없어요"; "history" -> "아직 지난 수업이 없어요"; else -> "예정된 수업이 없어요" }, style = homeText(Type.Body, DesignWeight.SemiBold), color = Palette.TextSecondary)
-            Spacer(Modifier.height(Space.S8))
-            Text(if (search.isNotBlank()) "다른 수업명이나 학생 이름으로 검색해 주세요." else if (tab == "live") "수업이 시작되면 이곳에서 선택할 수 있어요." else "새로운 수업이 등록되면 이곳에 표시됩니다.", style = homeText(Type.Support), color = Muted, textAlign = TextAlign.Center)
-            if (search.isNotBlank()) TextButton(onClear, Modifier.heightIn(min = Space.S44).padding(top = Space.S4)) { Text("전체 수업 보기", style = homeText(Type.Support, DesignWeight.SemiBold), color = Brand) }
+        else -> Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            week.forEach { date -> day(date, Modifier.weight(1f).fillMaxHeight().heightIn(min = 300.dp)) }
         }
     }
 }
 
 @Composable
-private fun DashboardAction(text: String, onClick: () -> Unit, enabled: Boolean, background: Color = Brand, contentColor: Color = Palette.White,
-    fontSize: TextUnit = Type.Label, horizontalPadding: Dp = Space.S18, icon: (@Composable () -> Unit)? = null, trailing: (@Composable () -> Unit)? = null) {
-    Surface(onClick = onClick, enabled = enabled, color = background, contentColor = contentColor, border = BorderStroke(Space.S1, background), shape = RoundedCornerShape(ComponentToken.DashboardControlRadius)) {
-        Row(Modifier.heightIn(min = ComponentToken.ButtonHeight).padding(horizontal = horizontalPadding), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(if (fontSize == Type.Support) Space.S6 else Space.S8)) {
-            icon?.invoke(); Text(text, style = homeText(fontSize, DesignWeight.SemiBold), color = contentColor.copy(alpha = if (enabled) 1f else .45f)); trailing?.invoke()
+private fun MonthBoard(grid: MonthGrid, lessons: List<Lesson>, today: LocalDate, viewport: Dp) {
+    val phone = viewport <= LayoutToken.RootNavigationMobile
+    val gap = if (phone) 3.dp else 6.dp
+    val cellMin = if (phone) 64.dp else if (viewport <= LayoutToken.HomeWide) 84.dp else 104.dp
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(gap)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(gap)) {
+            ScheduleWeekdays.forEach { Text(it, Modifier.weight(1f).padding(vertical = 4.dp), style = designText(14.sp, DesignWeight.Bold), color = Palette.MutedAlt, textAlign = TextAlign.Center) }
+        }
+        grid.weeks.forEach { week ->
+            Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(gap)) {
+                week.forEachIndexed { column, date ->
+                    val cell = Modifier.weight(1f).fillMaxHeight().heightIn(min = cellMin)
+                    if (date == null) Spacer(cell) else MonthCell(date, column, lessonsOn(lessons, date), today, phone, cell)
+                }
+            }
         }
     }
 }
 
 @Composable
-private fun homeText(size: TextUnit, weight: FontWeight = DesignWeight.Regular, height: TextUnit = size * 1.5f): TextStyle = LocalTextStyle.current.copy(fontSize = size, lineHeight = height, fontWeight = weight, letterSpacing = size * if (weight == DesignWeight.Bold && (size == Type.Title || size == Type.Display)) -.025f else -.02f)
-private fun lessonPeople(lesson: Lesson): String = when { lesson.isOpen -> "누구나 참여 가능"; lesson.students.size > 1 -> "${lesson.students.first().name} 외 ${lesson.students.size - 1}명"; else -> lesson.students.firstOrNull()?.name ?: "초대 학생 없음" }
-private fun lessonDuration(lesson: Lesson): String = lesson.endsAt?.let { end -> runCatching { "${((Instant.parse(end) - Instant.parse(lesson.startsAt)).inWholeSeconds / 60f).roundToInt()}분" }.getOrNull() } ?: "종료 시간 없음"
-private fun koreanDate(value: String): String = localDateTime(value)?.let { "${it.month.number}월 ${it.day}일" } ?: value
-private fun koreanTime(value: String): String = localDateTime(value)?.let { "${if (it.hour < 12) "오전" else "오후"} ${if (it.hour % 12 == 0) 12 else it.hour % 12}:${it.minute.toString().padStart(2, '0')}" } ?: ""
-private fun todayLabel(): String = Clock.System.now().toLocalDateTime(Seoul).date.let { "${it.month.number}월 ${it.day}일 ${listOf("월요일", "화요일", "수요일", "목요일", "금요일", "토요일", "일요일")[it.dayOfWeek.ordinal]}" }
+private fun MonthCell(date: LocalDate, column: Int, items: List<Lesson>, today: LocalDate, phone: Boolean, cell: Modifier) {
+    val shape = RoundedCornerShape(Corner.R12)
+    val isToday = date == today
+    Column(cell.alpha(if (date < today) .55f else 1f).background(if (isToday) Palette.Selection else Canvas, shape)
+        .then(if (isToday) Modifier.border(2.dp, Brand, shape) else Modifier)
+        .padding(horizontal = if (phone) 3.dp else 6.dp, vertical = if (phone) 4.dp else 6.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+        Text(date.day.toString(), Modifier.padding(start = 2.dp, end = 2.dp, bottom = 2.dp), style = designText(if (phone) 12.sp else 14.sp, DesignWeight.Bold),
+            color = if (column > 4) Palette.DangerText else if (isToday) Brand else Ink)
+        items.take(3).forEach { item ->
+            Text(buildAnnotatedString {
+                withStyle(SpanStyle(color = Brand, fontSize = if (phone) 10.sp else 11.sp)) { append(clock24(item.startsAt)) }
+                append(" ${lessonPeople(item)}")
+            }, Modifier.fillMaxWidth().lessonMark(5.dp, if (phone) 2.dp else 3.dp).padding(start = if (phone) 5.dp else 8.dp, end = if (phone) 3.dp else 5.dp, top = if (phone) 1.dp else 2.dp, bottom = if (phone) 1.dp else 2.dp),
+                style = designText(if (phone) 10.sp else 12.sp, DesignWeight.Bold), color = Ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        if (items.size > 3) Text(DesignContent.MonthMore.fill("count" to items.size - 3), Modifier.padding(start = if (phone) 0.dp else 4.dp),
+            style = designText(if (phone) 10.sp else 12.sp, DesignWeight.Bold), color = Palette.MutedAlt, maxLines = 1, softWrap = false)
+    }
+}
 
 /** The same status tones as web .badge/.badge-live. Public for detail and prejoin screens. */
 @Composable
@@ -464,7 +527,7 @@ fun StatusBadge(status: String) {
     val color = when (status) { "LIVE" -> Palette.LiveSuccessText; "SCHEDULED" -> Palette.PrimaryPressed; else -> Muted }
     Surface(color = background, shape = RoundedCornerShape(Corner.R5)) {
         Row(Modifier.padding(horizontal = Space.S9, vertical = Space.S5), horizontalArrangement = Arrangement.spacedBy(Space.S6), verticalAlignment = Alignment.CenterVertically) {
-            Text(statusText(status), style = homeText(Type.Caption, DesignWeight.SemiBold), color = color)
+            Text(statusText(status), style = designText(Type.Caption, DesignWeight.SemiBold), color = color)
         }
     }
 }

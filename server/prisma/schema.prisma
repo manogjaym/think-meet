@@ -123,6 +123,8 @@ model Lesson {
   nextLessonId String? @unique @db.Uuid
   nextLesson Lesson? @relation("LessonSubjectSwitch", fields: [nextLessonId], references: [id], onDelete: SetNull)
   previousLesson Lesson? @relation("LessonSubjectSwitch")
+  /// classroom.schedule: lessons created together by one repeat schedule; null for a single lesson.
+  seriesId String? @db.Uuid
   roomName String @unique
   seq Int @default(0)
   share Json?
@@ -142,6 +144,7 @@ model Lesson {
   @@index([teacherId, startsAt])
   @@index([subjectId])
   @@index([accessMode, status, startsAt])
+  @@index([seriesId, startsAt])
 }
 model LessonMember {
   lessonId String @db.Uuid

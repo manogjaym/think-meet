@@ -790,7 +790,7 @@
       },
       "implementation": {
         "server": {"status": "done", "files": ["server/src/lesson-series.ts", "server/src/http/lessons.controller.ts"]},
-        "web": {"status": "done", "files": ["web/src/lib/lessonRepeat.ts", "web/src/components/LessonRepeatField.tsx", "web/src/screens/Lessons.tsx"]},
+        "web": {"status": "done", "files": ["web/src/lib/lessonRepeat.ts", "web/src/screens/Lessons.tsx"]},
         "android": {"status": "done", "files": ["mobile/composeApp/src/commonMain/kotlin/com/woongjin/thinkmeet/ui/LessonRepeat.kt", "mobile/composeApp/src/commonMain/kotlin/com/woongjin/thinkmeet/ui/LessonScreens.kt"]},
         "ios": {"status": "done", "files": ["mobile/composeApp/src/commonMain/kotlin/com/woongjin/thinkmeet/ui/LessonRepeat.kt", "mobile/composeApp/src/commonMain/kotlin/com/woongjin/thinkmeet/ui/LessonScreens.kt"]}
       },
@@ -905,6 +905,27 @@
           }},
         "ios": {"status": "pending", "checks": [], "evidence": []}
       }
+    },
+    {
+      "id": "classroom.schedule",
+      "title": "회원별 1:1 화상 수업 일정",
+      "stage": "in-progress",
+      "requiresRevision": 21,
+      "defaultEnabled": true,
+      "platforms": ["web", "android", "ios"],
+      "spec": "classroom-schedule.md",
+      "contracts": {
+        "operations": ["createLessonSchedule", "rescheduleLesson"],
+        "events": [],
+        "commands": []
+      },
+      "implementation": {
+        "server": {"status": "done", "files": ["server/src/lesson-schedule.ts", "server/src/lessons.ts", "server/src/http/lessons.controller.ts"]},
+        "web": {"status": "done", "files": ["web/src/lib/lessonSchedule.ts", "web/src/screens/Schedule.tsx"]},
+        "android": {"status": "done", "files": ["mobile/composeApp/src/commonMain/kotlin/com/woongjin/thinkmeet/ui/LessonSchedule.kt", "mobile/composeApp/src/commonMain/kotlin/com/woongjin/thinkmeet/ui/ScheduleScreens.kt"]},
+        "ios": {"status": "done", "files": ["mobile/composeApp/src/commonMain/kotlin/com/woongjin/thinkmeet/ui/LessonSchedule.kt", "mobile/composeApp/src/commonMain/kotlin/com/woongjin/thinkmeet/ui/ScheduleScreens.kt"]}
+      },
+      "verification": {}
     }
   ]
 }

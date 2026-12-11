@@ -63,6 +63,8 @@ data class Lesson(
     val nextLessonId: String? = null,
     val participants: List<LessonParticipant> = emptyList(),
     val attendance: List<Attendance> = emptyList(),
+    @EncodeDefault(EncodeDefault.Mode.NEVER)
+    val seriesId: String? = null,
 ) {
     val canJoin: Boolean get() = status == "SCHEDULED" || status == "LIVE"
     val isOpen: Boolean get() = accessMode == "OPEN"
@@ -622,4 +624,37 @@ data class ObserveResult(
     val lesson: Lesson,
     val token: String,
     val livekitUrl: String,
+)
+
+@Serializable
+data class LessonScheduleRepeat(
+    val weekdays: List<Int>,
+    val until: String,
+)
+
+@Serializable
+data class LessonScheduleInput(
+    val studentId: String,
+    val startsAt: String,
+    val repeat: LessonScheduleRepeat? = null,
+    val skipConflicts: Boolean = false,
+)
+
+@Serializable
+data class LessonSchedule(
+    val lessons: List<Lesson>,
+    val skipped: List<String>,
+)
+
+typealias LessonRescheduleScope = String
+
+@Serializable
+data class LessonRescheduleInput(
+    val startsAt: String,
+    val scope: LessonRescheduleScope = "ONE",
+)
+
+@Serializable
+data class LessonReschedule(
+    val lessons: List<Lesson>,
 )

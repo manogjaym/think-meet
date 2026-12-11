@@ -1,5 +1,9 @@
 import { expect, test, type Page, type Route } from "@playwright/test"
 import type { ApiLesson, User } from "../src/lib/api"
+import { CONTRACT_REVISION, FEATURE_DEFINITIONS } from "../src/generated/feature-policy"
+
+/** Baseline features plus classroom.schedule, as a current server reports them. */
+const scheduleCapabilities = { contractRevision: CONTRACT_REVISION, features: Object.fromEntries(FEATURE_DEFINITIONS.map(feature => [feature.id, feature.stage === "baseline" || feature.id === "classroom.schedule"])) }
 
 const previousTeacher: User = {
   id: "previous-teacher",
@@ -27,7 +31,9 @@ const nextStudent: User = {
 }
 
 function lessonFor(teacher: User, student: User): ApiLesson {
-  const startsAt = Date.now() + 86_400_000
+  // Late tonight in Korea: always on today's list, whatever time the suite runs.
+  const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Seoul" }).format(new Date())
+  const startsAt = Date.parse(`${today}T23:00:00+09:00`)
   return {
     id: `lesson-${teacher.id}`,
     title: `${teacher.name} 계정 수업`,
@@ -36,7 +42,7 @@ function lessonFor(teacher: User, student: User): ApiLesson {
     students: [student],
     accessMode: "INVITE_ONLY",
     startsAt: new Date(startsAt).toISOString(),
-    endsAt: new Date(startsAt + 3_600_000).toISOString(),
+    endsAt: new Date(startsAt + 2_400_000).toISOString(),
     status: "SCHEDULED",
     code: teacher.id,
     startedAt: null,
@@ -92,7 +98,8 @@ async function mockDirectory(page: Page) {
   await page.route("**/api/v1/**", async (route) => {
     switch (new URL(route.request().url()).pathname) {
       case "/api/v1/capabilities":
-        return route.fulfill({ status: 404 })
+        // The member list for a new lesson needs classroom.schedule; everything else stays on the baseline.
+        return route.fulfill({ json: scheduleCapabilities })
       case "/api/v1/auth/me":
         authChecks++
         return route.fulfill(user ? { json: user } : unauthorized)
@@ -161,8 +168,8 @@ async function mockDirectory(page: Page) {
 }
 
 async function logout(page: Page) {
-  await page.getByRole("button", { name: "이전 선생님" }).click()
-  await page.getByRole("button", { name: "로그아웃", exact: true }).click()
+  await page.getByRole("button", { name: "교사 프로필", exact: true }).click()
+  await page.getByRole("menuitem", { name: "로그아웃", exact: true }).click()
   await expect(page).toHaveURL(/\/login\?next=/)
 }
 
@@ -189,21 +196,23 @@ test("late lessons and student roster cannot replace another account's directory
   await page.getByLabel("아이디", { exact: true }).fill(nextTeacher.username)
   await page.getByLabel("비밀번호", { exact: true }).fill("fixture-password")
   await page.getByRole("button", { name: "로그인", exact: true }).click()
-  await expect(page.getByText("현재 계정 수업", { exact: true })).toBeVisible()
+  // The schedule lists lessons by student, so the two accounts are told apart by their student's name.
+  const row = (name: string) => page.locator(".today-row").filter({ hasText: name })
+  await expect(row(nextStudent.name)).toBeVisible()
 
   await directory.releasePrevious(false)
 
-  await expect(page.getByText("현재 계정 수업", { exact: true })).toBeVisible()
-  await expect(page.getByText("이전 계정 수업", { exact: true })).toHaveCount(0)
-  await page.getByRole("button", { name: "새 수업 예약", exact: true }).click()
+  await expect(row(nextStudent.name)).toBeVisible()
+  await expect(row(previousStudent.name)).toHaveCount(0)
+  await page.getByRole("button", { name: "화상 수업 만들기", exact: true }).click()
   await expect(
     page
-      .locator(".student-options button")
+      .locator(".member-card")
       .filter({ hasText: nextStudent.name }),
   ).toBeVisible()
   await expect(
     page
-      .locator(".student-options button")
+      .locator(".member-card")
       .filter({ hasText: previousStudent.name }),
   ).toHaveCount(0)
 })
@@ -235,7 +244,7 @@ test("a 401 while the session is still valid re-checks it without remounting the
   })
   await page.goto("/")
   // The account menu lives outside screen content; it only disappears if the whole app unmounts (as a live meeting would).
-  const account = page.getByRole("button", { name: "이전 선생님" })
+  const account = page.getByRole("button", { name: "교사 프로필", exact: true })
   await expect(account).toBeVisible()
   await account.evaluate((element) => { (element as HTMLElement & { kept?: boolean }).kept = true })
   const checks = authChecks

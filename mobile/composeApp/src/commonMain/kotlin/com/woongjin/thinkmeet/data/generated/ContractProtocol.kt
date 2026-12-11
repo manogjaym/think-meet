@@ -6,7 +6,7 @@ class ContractCommand<P>(val type: String, val serializer: kotlinx.serialization
 data class ContractFeature(val id: String, val stage: String, val requiresRevision: Int, val defaultEnabled: Boolean, val platforms: Set<String>)
 
 object ContractProtocol {
-    const val Revision = 20
+    const val Revision = 21
     const val ApiBasePath = "/api/v1"
     const val SocketPath = "/socket.io"
     const val PlatformHeader = "X-ThinkMeet-Platform"
@@ -42,6 +42,7 @@ object ContractProtocol {
         const val MeetingPrivateLesson = "meeting.private-lesson"
         const val MeetingRemoteControl = "meeting.remote-control"
         const val MeetingObserver = "meeting.observer"
+        const val ClassroomSchedule = "classroom.schedule"
     }
     /** Server error codes from contracts/openapi.json ErrorCode; compare exact values, never substrings. */
     object ErrorCodes {
@@ -134,10 +135,12 @@ object ContractProtocol {
         ContractHttpOperation("listLessons", "GET", "/api/v1/lessons", "classroom.core"),
         ContractHttpOperation("createLesson", "POST", "/api/v1/lessons", "classroom.core"),
         ContractHttpOperation("createLessonSeries", "POST", "/api/v1/lesson-series", "classroom.repeat-schedule"),
+        ContractHttpOperation("createLessonSchedule", "POST", "/api/v1/lesson-schedules", "classroom.schedule"),
         ContractHttpOperation("resolveLesson", "GET", "/api/v1/join/{code}", "classroom.core"),
         ContractHttpOperation("getLesson", "GET", "/api/v1/lessons/{id}", "classroom.core"),
         ContractHttpOperation("updateLesson", "PATCH", "/api/v1/lessons/{id}", "classroom.core"),
         ContractHttpOperation("cancelLesson", "POST", "/api/v1/lessons/{id}/cancel", "classroom.core"),
+        ContractHttpOperation("rescheduleLesson", "POST", "/api/v1/lessons/{id}/reschedule", "classroom.schedule"),
         ContractHttpOperation("connectedLesson", "POST", "/api/v1/lessons/{id}/connected", "classroom.core"),
         ContractHttpOperation("endLesson", "POST", "/api/v1/lessons/{id}/end", null),
         ContractHttpOperation("switchLessonSubject", "POST", "/api/v1/lessons/{id}/subject-switch", "classroom.subject-switch"),
@@ -187,6 +190,7 @@ object ContractProtocol {
         ContractFeature("meeting.private-lesson", "in-progress", 18, true, setOf("web", "android", "ios")),
         ContractFeature("meeting.remote-control", "in-progress", 19, true, setOf("web", "android", "ios")),
         ContractFeature("meeting.observer", "in-progress", 20, true, setOf("web", "android", "ios")),
+        ContractFeature("classroom.schedule", "in-progress", 21, true, setOf("web", "android", "ios")),
     )
     private val commandFeatures: Map<String, String?> = mapOf(
         "lesson.start" to "classroom.lesson-modes",

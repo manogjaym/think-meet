@@ -2,53 +2,14 @@ import { test, expect, type Page } from "@playwright/test"
 import { login, password } from "./helpers"
 import { createWaitingAdmission } from "../src/lib/waitingAdmission"
 import { designContent } from "../src/generated/design-content"
+/** A scheduled lesson for 김민준, made through the API (booking through the screens is covered by schedule.spec.ts). */
 async function createLesson(page: Page, title: string) {
-  await page.getByRole("button", { name: "새 수업 예약", exact: true }).click()
-  await page.getByLabel("학습 제목").fill(title)
-  const future = new Date(Date.now() + 7 * 86400000).toISOString().slice(0, 10)
-  await page.getByLabel("날짜").fill(future)
-  await page.getByLabel("시작 시간").fill("16:00")
-  await page.getByLabel("종료 시간", { exact: true }).fill("16:50")
-  await page.locator(".student-options button").filter({ hasText: "김민준" }).click()
-  await page.getByRole("main").getByRole("button", { name: "수업 예약", exact: true }).click()
-  await expect(
-    page.getByRole("heading", { name: "수업 일정이 저장되었어요" }),
-  ).toBeVisible()
-  return new URL(page.url()).pathname.split("/")[2]
+  const student = (await (await page.request.get("/api/v1/students")).json()).find((item: { name: string }) => item.name === "김민준")
+  const startsAt = Date.now() + 7 * 86_400_000
+  const made = await page.request.post("/api/v1/lessons", { data: { title, startsAt: new Date(startsAt).toISOString(), endsAt: new Date(startsAt + 50 * 60_000).toISOString(), studentIds: [student.id] } })
+  expect(made.ok(), await made.text()).toBeTruthy()
+  return (await made.json()).id as string
 }
-test("real login, reservation edit, persistence and cancellation", async ({
-  page,
-}) => {
-  await login(page, "teacher1")
-  const title = `자동 검증 수업 ${Date.now()}`
-  const id = await createLesson(page, title)
-  await page.getByRole("button", { name: "일정 보기", exact: true }).click()
-  await expect(
-    page.getByRole("heading", { name: title, exact: true }),
-  ).toBeVisible()
-  await page.reload()
-  await expect(
-    page.getByRole("heading", { name: title, exact: true }),
-  ).toBeVisible()
-  await page.getByRole("button", { name: "일정 수정", exact: true }).click()
-  await page.getByLabel("학습 제목").fill(`${title} 수정`)
-  await page.getByRole("button", { name: "변경사항 저장", exact: true }).click()
-  await page.getByRole("button", { name: "일정 보기", exact: true }).click()
-  await expect(
-    page.getByRole("heading", { name: `${title} 수정`, exact: true }),
-  ).toBeVisible()
-  await page
-    .getByRole("button", { name: "예정 수업 취소", exact: true })
-    .click()
-  await page.getByRole("button", { name: "수업 취소", exact: true }).click()
-  await expect(
-    page.getByRole("heading", { name: "내 수업", exact: true }),
-  ).toBeVisible()
-  await page.goto(`/lessons/${id}`)
-  await expect(
-    page.getByRole("heading", { name: "취소된 수업이에요" }),
-  ).toBeVisible()
-})
 test("invitation deep link retains destination through login and student waits", async ({
   page,
   browser,

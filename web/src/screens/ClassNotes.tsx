@@ -137,21 +137,26 @@ function useWorksheetSubmission(enabled: boolean, refreshKey: string, onSubmitte
   return { lesson, loading, targetError, dialog, retry: () => setRefresh(value => value + 1), start: () => { setConfirmed(lesson); setOpen(true) } }
 }
 
+/** Home card for students: submit homework for the latest lesson and open the archive and lesson records. */
 export function ClassNotesHome({ refreshKey, onOpen }: { refreshKey: string; onOpen: (tab: NotesTab) => void }) {
   const submission = useWorksheetSubmission(true, refreshKey, () => onOpen("worksheets"))
   const { lesson, loading, targetError } = submission
-  return <section className="note-card note-home" aria-label={copy.notesTitle}>
-    <h2><Icon name="file" size={20} /> {copy.notesTitle}</h2>
-    <div className="note-home-group">
-      <h3>{copy.notesSubmit}</h3>
-      <p>{loading ? "제출할 수업을 확인하고 있어요." : lesson ? lessonLabel(lesson) : targetError || copy.notesTargetEmpty}</p>
-      <div className="note-actions">
-        <button className="primary" disabled={!lesson || loading} onClick={submission.start}>{copy.notesUpload}</button>
-        <button className="secondary" onClick={() => onOpen("worksheets")}>{copy.notesArchive}</button>
-        {targetError && <button className="secondary" onClick={submission.retry}>다시 시도</button>}
-      </div>
+  return <section className="home-card homework-card" aria-label={copy.homeworkTitle}>
+    <h2 className="home-card-title"><span className="home-card-icon"><Icon name="camera" size={26} /></span>{copy.homeworkTitle}</h2>
+    <p className="homework-lead">{copy.homeworkBody}</p>
+    <div className="homework-row">
+      <span className="homework-row-icon"><Icon name="book" size={22} /></span>
+      <div><b>{copy.notesSubmit}</b><span>{loading ? "제출할 수업을 확인하고 있어요." : lesson ? copy.homeworkTargetTeacher.replace("{name}", lesson.teacherName) : targetError || copy.notesTargetEmpty}</span></div>
+      {targetError
+        ? <button className="pill-button is-outline" onClick={submission.retry}>다시 시도</button>
+        : <button className="pill-button" disabled={!lesson || loading} onClick={submission.start}><Icon name="camera" size={20} />{copy.notesUpload}</button>}
     </div>
-    <div className="note-home-group"><h3>{copy.notesRecords}</h3><button className="secondary" onClick={() => onOpen("records")}>{copy.notesRecordArchive}</button></div>
+    <div className="homework-row">
+      <span className="homework-row-icon is-records"><Icon name="folder" size={22} /></span>
+      <div><b>{copy.notesRecords}</b><span>{copy.notesRecordsHint}</span></div>
+      <button className="pill-button is-outline" onClick={() => onOpen("records")}>{copy.notesRecordArchive}</button>
+    </div>
+    <button className="homework-archive" onClick={() => onOpen("worksheets")}><Icon name="checkSquare" size={18} />{copy.homeworkArchive} ›</button>
     {submission.dialog}
   </section>
 }

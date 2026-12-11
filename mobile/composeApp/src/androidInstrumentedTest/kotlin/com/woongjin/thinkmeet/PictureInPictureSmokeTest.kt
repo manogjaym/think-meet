@@ -56,7 +56,7 @@ class PictureInPictureSmokeTest {
         val client = createHttpClient()
         val api = ThinkMeetApi(client, ServerConfig.ORIGIN)
         try {
-            val dashboard = By.text(DesignContent.HomeTitle)
+            val dashboard = By.text(DesignContent.ScheduleToday)
             eventually("login screen or dashboard", 90_000) {
                 visible(dashboard) != null || device.findObjects(By.clazz("android.widget.EditText")).size >= 2
             }

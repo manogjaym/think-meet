@@ -1,29 +1,31 @@
 package com.woongjin.thinkmeet.ui
 
 import com.woongjin.thinkmeet.data.*
+import com.woongjin.thinkmeet.design.generated.DesignContent
 import com.woongjin.thinkmeet.platform.lessonRecordingSupported
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
 import kotlinx.datetime.*
-import kotlin.time.Clock
-import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Instant
 import kotlin.uuid.ExperimentalUuidApi
 import kotlin.uuid.Uuid
 
 sealed interface Route {
     data object Home : Route
+    /** classroom.schedule: the member list that starts a new schedule. */
     data object Create : Route
+    /** classroom.schedule: the schedule form of one member. */
+    data class Schedule(val student: User) : Route
     data class Notes(val tab: NotesTab) : Route
     data object Students : Route
     data class Attendance(val student: User) : Route
 
     sealed interface ForLesson : Route { val lesson: Lesson }
     data class Detail(override val lesson: Lesson) : ForLesson
+    /** classroom.schedule: change or cancel one scheduled lesson. */
     data class Edit(override val lesson: Lesson) : ForLesson
-    /** [seriesCount] is the number of lessons booked by one repeat schedule; [lesson] is the first. */
-    data class Created(override val lesson: Lesson, val seriesCount: Int = 1) : ForLesson
-    data class Prejoin(override val lesson: Lesson) : ForLesson
+    /** [fromDetail]: opened from the lesson detail, so back returns there instead of home (web: location.state.from). */
+    data class Prejoin(override val lesson: Lesson, val fromDetail: Boolean = false) : ForLesson
     data class Waiting(override val lesson: Lesson) : ForLesson
     /**
      * [switched]: this admission continues a lesson whose subject the teacher changed (classroom.subject-switch).
@@ -44,7 +46,6 @@ private fun Route.refreshFrom(lessons: List<Lesson>): Route {
     return when (this) {
         is Route.Detail -> copy(lesson = current)
         is Route.Edit -> copy(lesson = current)
-        is Route.Created -> copy(lesson = current)
         is Route.Prejoin -> copy(lesson = current)
         is Route.Waiting -> copy(lesson = current)
         is Route.Meeting -> if (continued != null) copy(continued = current) else copy(admission = admission.copy(lesson = current))
@@ -65,6 +66,8 @@ data class AppUiState(
     val observerNotice: String? = null,
     val route: Route = Route.Home,
     val error: String? = null,
+    /** Short confirmation of a save that returned to another screen (web: Toast). Not an error. */
+    val notice: String? = null,
     val camera: Boolean = true,
     val microphone: Boolean = false,
     /** The owner chose to record the screen for the next admission from prejoin. */
@@ -168,7 +171,7 @@ class AppState(val api: ThinkMeetApi, private val scope: CoroutineScope) {
         sessionJob = scope.launch {
             state.map { state ->
                 val visible = when (state.route) {
-                    Route.Home, is Route.Detail, is Route.Created -> true
+                    Route.Home, is Route.Detail -> true
                     else -> false
                 }
                 state.user?.id to visible
@@ -222,6 +225,7 @@ class AppState(val api: ThinkMeetApi, private val scope: CoroutineScope) {
 
     fun reload() = work { refresh() }
     fun dismissError() { mutable.update { it.copy(error = null) } }
+    fun dismissNotice() { mutable.update { it.copy(notice = null) } }
     fun logout() = work {
         api.logout()
         sessionVersion++
@@ -246,7 +250,8 @@ class AppState(val api: ThinkMeetApi, private val scope: CoroutineScope) {
     }
     fun prejoin(lesson: Lesson) {
         chooseRecording(false)
-        openLesson(lesson) { Route.Prejoin(it) }
+        val fromDetail = state.value.route is Route.Detail
+        openLesson(lesson) { Route.Prejoin(it, fromDetail) }
     }
 
     private fun openLesson(lesson: Lesson, destination: (Lesson) -> Route.ForLesson) = work {
@@ -258,12 +263,14 @@ class AppState(val api: ThinkMeetApi, private val scope: CoroutineScope) {
     internal fun notes(tab: NotesTab) = show(Route.Notes(tab))
     internal fun attendanceStudents() = show(Route.Students)
     internal fun studentAttendance(student: User) = show(Route.Attendance(student))
+    /** classroom.schedule: choose the member of a new schedule, then make it, or change one lesson. */
     fun form() = show(Route.Create)
+    fun schedule(student: User) = show(Route.Schedule(student))
     fun edit(lesson: Lesson) = show(Route.Edit(lesson))
 
     private fun show(route: Route) {
         cancelWork(); cancelWaiting()
-        mutable.update { it.copy(route = route, error = null) }
+        mutable.update { it.copy(route = route, error = null, notice = null) }
     }
 
     fun detail() {
@@ -275,7 +282,8 @@ class AppState(val api: ThinkMeetApi, private val scope: CoroutineScope) {
         if (route.lesson.id != lessonId) return
         if (status == "ENDED" || status == "CANCELLED") show(Route.Ended(route.lesson.copy(status = status)))
         else {
-            show(Route.Detail(route.lesson))
+            // Home rows open prejoin directly; only a visit that started on the detail screen returns to it.
+            show(if (route.fromDetail) Route.Detail(route.lesson) else Route.Home)
             mutable.update { it.copy(error = message) }
         }
     }
@@ -293,25 +301,33 @@ class AppState(val api: ThinkMeetApi, private val scope: CoroutineScope) {
         cancelWaiting()
         mutable.update { it.copy(route = Route.Prejoin(lesson)) }
     }
-    fun save(input: LessonInput, clearSubject: Boolean = false) = work {
-        val lessonId = when (val route = state.value.route) {
-            Route.Create -> null
-            is Route.Edit -> route.lesson.id
-            else -> return@work
-        }
-        val lesson = api.saveLesson(input, lessonId, clearSubject)
-        mutable.update { it.copy(route = if (lessonId == null) Route.Created(lesson) else Route.Detail(lesson)) }
+    /** classroom.schedule: back to the schedule with a short notice of what was saved (web: scheduleDone). */
+    private suspend fun scheduleDone(notice: String) {
+        // Leaving the screen cancels the request, so the notice never lands on another screen.
+        currentCoroutineContext().ensureActive()
+        mutable.update { it.copy(route = Route.Home, notice = notice) }
         refresh()
     }
-    fun saveSeries(input: LessonInput, repeat: LessonRepeat) = work {
-        if (state.value.route != Route.Create) return@work
-        val lessons = api.createLessonSeries(LessonSeriesInput(input, repeat)).lessons
-        mutable.update { it.copy(route = Route.Created(lessons.first(), lessons.size)) }
-        refresh()
+    /** classroom.schedule: makes the lessons of the member whose form is open. A server error (e.g. an overlap) stays on the form. */
+    fun createSchedule(input: LessonScheduleInput) = work {
+        val route = state.value.route as? Route.Schedule ?: return@work
+        val result = api.createLessonSchedule(input)
+        val text = if (result.skipped.isEmpty()) DesignContent.ScheduleCreated else DesignContent.ScheduleCreatedSkipped
+        scheduleDone(text.fill("name" to route.student.name, "count" to result.lessons.size, "skipped" to result.skipped.size))
     }
+    /** classroom.schedule: moves the lesson on the change screen; [scope] is ONE or FOLLOWING. */
+    fun reschedule(startsAt: String, scope: LessonRescheduleScope) = work {
+        val route = state.value.route as? Route.Edit ?: return@work
+        val moved = api.rescheduleLesson(route.lesson.id, LessonRescheduleInput(startsAt, scope)).lessons
+        val text = if (moved.size > 1) DesignContent.ChangeSavedMany else DesignContent.ChangeSaved
+        scheduleDone(text.fill("name" to lessonPeople(route.lesson), "count" to moved.size))
+    }
+    /** Cancels the scheduled lesson shown on the detail screen, or the one on the change screen (then returns home with a notice). */
     fun cancel() = work {
-        val detail = state.value.route as? Route.Detail ?: return@work
-        val lesson = api.cancel(detail.lesson.id)
+        val route = state.value.route
+        val target = when (route) { is Route.Detail -> route.lesson; is Route.Edit -> route.lesson; else -> return@work }
+        val lesson = api.cancel(target.id)
+        if (route is Route.Edit) return@work scheduleDone(DesignContent.ChangeCancelled.fill("name" to lessonPeople(target)))
         mutable.update { it.copy(route = Route.Detail(lesson)) }
         refresh()
     }
@@ -494,4 +510,3 @@ fun lessonDate(value: String): String = localDateTime(value)?.let {
     "${it.month.number}월 ${it.day}일 · ${it.hour.toString().padStart(2,'0')}:${it.minute.toString().padStart(2,'0')}"
 } ?: value
 fun statusText(value: String) = when(value) { "LIVE" -> "진행 중"; "ENDED" -> "종료"; "CANCELLED" -> "취소"; else -> "예정" }
-fun nextLessonTime(): LocalDateTime = (Clock.System.now() + 60.minutes).toLocalDateTime(Seoul)

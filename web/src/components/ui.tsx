@@ -187,3 +187,19 @@ export function Confirm({
     </div>
   )
 }
+
+/** Pill label. Tones follow the mockup: brand tint, neutral, success, warning and the yellow highlight on the brand gradient. */
+export function Chip({ children, tone = "brand" }: { children: ReactNode; tone?: "brand" | "neutral" | "success" | "warning" | "accent" | "onBrand" }) {
+  return <span className={`chip chip-${tone}`}>{children}</span>
+}
+
+/** Segmented choice (today / week / month). */
+export function Segmented<T extends string>({ label, value, options, onChange }: { label: string; value: T; options: readonly { value: T; label: string }[]; onChange: (value: T) => void }) {
+  return (
+    <div className="segmented" role="tablist" aria-label={label}>
+      {options.map(option => (
+        <button key={option.value} role="tab" aria-selected={option.value === value} className={option.value === value ? "is-on" : ""} onClick={() => onChange(option.value)}>{option.label}</button>
+      ))}
+    </div>
+  )
+}

@@ -7,6 +7,7 @@ import { useLessonDetail } from "./app/useLessonDetail"
 import { useScreenTransition } from "./app/useScreenTransition"
 import { useWaitingRoom } from "./app/useWaitingRoom"
 import { TopBar } from "./components/TopBar"
+import { TeacherNav } from "./components/shell/Shell"
 import { ScreenTransition } from "./components/ScreenTransition"
 import { Login } from "./screens/Login"
 import { ApiError, call, type ApiLesson, type JoinResult } from "./lib/api"
@@ -15,6 +16,7 @@ import { attachRecordingUploads } from "./lib/recordingUploads"
 import { notesFeature } from "./lib/classNotes"
 import { prejoinFeature } from "./lib/prejoin"
 import { useCapabilityRefresh, useFeature } from "./lib/useFeature"
+import { FEATURE_IDS } from "./generated/feature-policy"
 import { useLessonDirectory } from "./lib/useLessonDirectory"
 import type { Screen } from "./models"
 import { exceptionType, parseRoute, screenPath } from "./routes"
@@ -49,11 +51,12 @@ function Application() {
     notes: useFeature(notesFeature),
     attendance: useFeature(attendanceFeature) && user?.role === "teacher",
     prejoin: useFeature(prejoinFeature),
+    schedule: useFeature(FEATURE_IDS.ClassroomSchedule),
   }
   const directory = useLessonDirectory(user, screen !== "meeting" && screen !== "waiting")
   // meeting.observer: observers load lessons through their own screens, never as members.
   const detail = useLessonDetail(isObserverRole(user?.role) ? undefined : user?.id, route, location.pathname, directory.lessons, navigate)
-  const [homeView, setHomeView] = useState<HomeView>({ tab: "upcoming", search: "" })
+  const [homeView, setHomeView] = useState<HomeView>({ tab: "today", month: 0 })
   const [devices, setDevices] = useState<JoinDevices>(initialJoinDevices)
   const [admission, setAdmission] = useState<JoinResult>()
   const waitConfirmed = (location.state as { waitConfirmed?: boolean } | null)?.waitConfirmed === true
@@ -99,10 +102,17 @@ function Application() {
   if (route.page === "login") return <Status />
   // meeting.observer: admin and parent accounts have their own list and read-only lesson screen.
   if (isObserverRole(user.role)) return <Suspense fallback={<Status />}><ObserverApp user={user} route={route} navigate={navigate} onLogout={() => void auth.logout()} /></Suspense>
-  const rootScreen = screen === "home" || (screen === "students" && features.attendance) || (screen === "form" && !lessonId && user.role === "teacher") || (screen === "class-notes" && features.notes)
-  const rootTabs = rootScreen && (user.role === "teacher" || features.notes)
+  // Teachers keep the navigation rail on every management screen; it is hidden from device check to lesson end.
+  const rail = user.role === "teacher" && (screen === "home" || screen === "form" || screen === "detail" || (screen === "students" && features.attendance) || (screen === "attendance" && features.attendance) || (screen === "class-notes" && features.notes))
+  const railRoot = rail && (screen === "home" || screen === "students" || screen === "class-notes")
+  const openNotes = (tab: "worksheets" | "records") => { rememberScroll(); navigate(`/class-notes?tab=${tab}`) }
   return (
-    <div className={`app ${screen === "meeting" ? "app-meeting" : screen === "home" ? "app-home" : ""} ${rootTabs ? "app-with-tabs" : ""}`}>
+    <div className={`app ${screen === "meeting" ? "app-meeting" : screen === "home" ? "app-home" : ""} ${rail ? `app-rail ${railRoot ? "" : "app-rail-sub"}` : ""}`}>
+      {rail && <TeacherNav
+        user={user} screen={screen} notesTab={route.notesTab} notesEnabled={features.notes} attendanceEnabled={features.attendance}
+        isEditing={screen === "form" && !!lessonId} setScreen={setScreen} onNotes={openNotes} onLogout={auth.logout}
+      />}
+      <div className="app-main">
       {!(screen === "attendance" && features.attendance) && <TopBar
         user={user}
         role={user.role}
@@ -113,11 +123,12 @@ function Application() {
         setScreen={setScreen}
         prejoinEnabled={features.prejoin}
         notesEnabled={features.notes}
+        notesTab={route.notesTab}
+        onNotes={openNotes}
         lessonEnded={detail.selected?.status === "ENDED"}
         onBack={() => {
           const from = (location.state as { from?: string } | null)?.from
           if (screen === "prejoin" && from?.startsWith("/") && !from.startsWith("//")) navigate(from)
-          else if (screen === "form" && lessonId) navigate(`/lessons/${lessonId}`)
           else setScreen("home")
         }}
       />}
@@ -131,6 +142,15 @@ function Application() {
           />
         </ScreenTransition>
       </Suspense>
+      </div>
+      <Toast key={location.key} text={(location.state as { notice?: string } | null)?.notice} />
     </div>
   )
+}
+
+/** Short confirmation after a save that returns to another screen (passed as `notice` in the navigation state). */
+function Toast({ text }: { text?: string }) {
+  const [shown, setShown] = useState(Boolean(text))
+  useEffect(() => { if (!text) return; const timer = window.setTimeout(() => setShown(false), 4000); return () => window.clearTimeout(timer) }, [text])
+  return text && shown ? <div className="app-toast" role="status">{text}</div> : null
 }

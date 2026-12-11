@@ -16,6 +16,7 @@ import androidx.test.uiautomator.BySelector
 import androidx.test.uiautomator.Configurator
 import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.UiObject2
+import com.woongjin.thinkmeet.design.generated.DesignContent
 import com.woongjin.thinkmeet.data.ThinkMeetApi
 import com.woongjin.thinkmeet.platform.AppLinks
 import com.woongjin.thinkmeet.platform.createHttpClient
@@ -67,7 +68,8 @@ class DesignParityCaptureTest {
             editors[0].text = arguments.getString("username") ?: "teacher1"
             editors[1].text = arguments.getString("password") ?: "test123"
             revealAndClick("로그인")
-            val dashboardAnchor = By.text(if (arguments.getString("captureUntil") == "prejoin") "내 수업" else "수업 일정")
+            // Teacher home shows the schedule card; student home shows the homework card.
+            val dashboardAnchor = By.text(if (arguments.getString("username")?.startsWith("student") == true) DesignContent.HomeworkTitle else DesignContent.ScheduleToday)
             eventually("authenticated dashboard", 90_000) { visible(dashboardAnchor) != null }
             capture("02-dashboard", dashboardAnchor)
             if (arguments.getString("captureUntil") == "dashboard") { stage("capture-complete"); return }
@@ -97,33 +99,29 @@ class DesignParityCaptureTest {
             val self = runBlocking { api.me() }.id
 
             if (arguments.getString("captureUntil") != "meeting") {
-                stage("opening-history")
-                revealAndClick("지난 수업")
-                val firstPast = runBlocking { api.lessons() }
-                    .filter { it.status in listOf("ENDED", "CANCELLED") }.maxByOrNull { it.startsAt }
-                if (firstPast != null) {
-                    // Locate a visible row, then verify its complete title after opening the detail.
-                    val title = By.textStartsWith(firstPast.title.take(10))
-                    revealSelector(title)
-                    capture("03-history", title)
-                    revealSelector(title).click()
+                stage("opening-record")
+                // A lesson finished today opens the detail screen as the interim record view.
+                if (visible(By.text(DesignContent.RowCheck)) != null) {
+                    capture("03-today", By.text(DesignContent.RowCheck))
+                    revealAndClick(DesignContent.RowCheck)
                     eventually("lesson detail") { visible(By.text("수업 상세")) != null }
-                    eventually("expected lesson detail") { visible(By.text(firstPast.title)) != null }
                     capture("04-detail", By.text("수업 상세"))
                     clickDescription("이전 화면으로 돌아가기")
-                    eventually("dashboard navigation") { visible(By.text("수업 상세")) == null && visible(By.text("내 수업")) != null }
+                    eventually("dashboard navigation") { visible(By.text("수업 상세")) == null && visible(dashboardAnchor) != null }
                 } else {
-                    capture("03-history", By.text("지난 수업"))
-                    stage("detail-not-captured-no-past-lessons")
+                    capture("03-today", dashboardAnchor)
+                    stage("detail-not-captured-no-finished-lesson-today")
                 }
 
-                stage("opening-booking-form")
-                revealAndClick("수업 예약")
-                eventually("booking form") { visible(By.text("수업 정보")) != null }
-                capture("05-form", By.text("수업 정보"))
+                // classroom.schedule: the create action opens the member list; the schedule form follows a member card.
+                stage("opening-schedule-members")
+                clickNavigation(DesignContent.NavCreate, DesignContent.NavCreateShort)
+                eventually("schedule members") { visible(By.text(DesignContent.ScheduleMembersTitle)) != null }
+                capture("05-form", By.text(DesignContent.ScheduleMembersTitle))
                 if (arguments.getString("captureUntil") == "form") { stage("capture-complete"); return }
-                // Only inspect the form; no reservation or existing lesson is changed.
-                revealAndClick("내 수업")
+                // Only inspect the member list; no lesson is made or changed.
+                clickNavigation(DesignContent.NavSchedule)
+                eventually("dashboard navigation") { visible(dashboardAnchor) != null }
             }
 
             if (lessonCode != null && lessonId != null) {
@@ -207,21 +205,20 @@ class DesignParityCaptureTest {
 
     private fun revealSelector(selector: BySelector): UiObject2 {
         visible(selector)?.let { return it }
-        // Restore the schedule position first; fast swipes can fling past the first row
-        // on a busy emulator, and a recycled LazyColumn does not expose offscreen text.
-        for (attempt in 0 until 12) {
-            if (visible(By.text("수업 일정")) != null) break
-            device.swipe((device.displayWidth * .9f).toInt(), (device.displayHeight * .35f).toInt(),
-                (device.displayWidth * .9f).toInt(), (device.displayHeight * .7f).toInt(), 120)
-            SystemClock.sleep(350)
-        }
         repeat(32) {
             visible(selector)?.let { return it }
             device.swipe((device.displayWidth * .9f).toInt(), (device.displayHeight * .7f).toInt(),
                 (device.displayWidth * .9f).toInt(), (device.displayHeight * .6f).toInt(), 120)
             SystemClock.sleep(350)
         }
-        throw AssertionError("Cannot reveal lesson row")
+        throw AssertionError("Cannot reveal $selector")
+    }
+
+    /** Teacher navigation: a text label in the expanded rail and the phone tabs, a description in the icon-only rail. */
+    private fun clickNavigation(vararg labels: String) {
+        eventually("navigation ${labels.first()}") {
+            labels.firstNotNullOfOrNull { visible(By.text(it)) ?: visible(By.desc(it)) }?.let { it.click(); true } ?: false
+        }
     }
 
     private fun capture(name: String, anchor: BySelector) {

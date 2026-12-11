@@ -20,7 +20,7 @@ async function login(page: Page, username: string) {
   await page.getByLabel('아이디', { exact: true }).fill(username)
   await page.getByLabel('비밀번호', { exact: true }).fill(password)
   await page.getByRole('button', { name: '로그인', exact: true }).click()
-  await expect(page.getByRole('heading', { name: '내 수업', exact: true })).toBeVisible()
+  await expect(page.locator('main.teacher-home, main.student-home')).toBeVisible()
 }
 /** Browser-side fetch: host rules apply to the page, not to Playwright's Node request client. */
 async function api(page: Page, method: string, path: string, body?: unknown) {

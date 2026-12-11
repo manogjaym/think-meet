@@ -1,0 +1,36 @@
+{
+  "id": "classroom-schedule",
+  "summary": "목업 적용 2단계입니다. 선생님이 담당 회원을 고른 뒤 날짜·시간만 정해 1:1 화상 수업을 만드는 classroom.schedule을 추가했습니다(계약 revision 21). 수업 길이는 40분 고정이고, 한 번 또는 매주 반복(요일 여러 개, N주 동안 또는 종료일)으로 만듭니다. 같은 선생님의 예정·진행 중 수업과 시간이 겹치면 서버가 CONFLICT(409)로 거부하고, 화면은 겹치는 수업과 비어 있는 시간을 보여 주며 반복 일부만 겹칠 때는 겹치는 회차를 빼고 만들 수 있습니다. 수업 변경 화면에서 한 수업의 날짜·시간을 바꾸거나(반복 수업은 이번 수업부터 앞으로 모두도 가능, 시간만 바꿀 때) 취소합니다. 반복으로 만든 수업은 Lesson.seriesId로 묶습니다(마이그레이션 20261211100000_lesson_schedule). 사용자 결정에 따라 옛 예약 화면(수업 제목·설명, 예약 시 과목 선택, 공개 수업, 학생 여러 명, 종료 시간 없음, 격주, 예약 완료 화면)을 웹·앱에서 뺐습니다. createLesson·createLessonSeries·updateLesson API는 구버전 앱용으로 남깁니다. 제외: 무료체험 고객 수업(URL 공유), 변경·취소 알림, 회원번호·학년·수강 과목 표시(외부 연동 필요), 반복 일정의 요일·기간 수정과 남은 수업 일괄 취소(회원 · 출결 단계). 새 일정으로 만든 수업은 과목이 비어 있으며 입장 시 과목 선택이 들어오기 전까지 수업 중 과목 변경으로 정합니다.",
+  "scope": "shared",
+  "featureIds": [
+    "classroom.schedule",
+    "classroom.repeat-schedule",
+    "classroom.subjects"
+  ],
+  "platforms": {
+    "server": {
+      "status": "implemented"
+    },
+    "web": {
+      "status": "implemented"
+    },
+    "android": {
+      "status": "implemented"
+    },
+    "ios": {
+      "status": "implemented",
+      "reason": "Android와 같은 공통 Compose 코드(ui/LessonSchedule.kt, ui/ScheduleScreens.kt, ui/AppState.kt, App.kt, design/DesignControls.kt)를 사용합니다. Linux 환경이라 Kotlin 소스 컴파일(compileKotlinIosSimulatorArm64)까지만 확인했고 프레임워크 링크·Xcode 빌드·실행은 하지 않았습니다."
+    }
+  },
+  "verification": [
+    "2026-12-11 UTC, 저장소 루트: npm run shared:generate 후 npm run verify 통과(공통 검사, 디자인·계약 테스트, 서버 단위 테스트 93개 — 새 server/test/lesson-schedule.test.ts 4개 포함, 웹 단위 테스트 — 새 web/test/lesson-schedule.test.mjs 4개 포함, 서버·웹 타입 검사, 웹 빌드).",
+    "변경 파일 검사: 1단계(mockup-phase1-shell-home)와 2단계를 한 커밋에 담았고, 전체 변경 파일 목록으로 npm run shared:check -- --changed-files <목록> 통과를 확인했습니다. 1단계 시점의 파일 상태를 따로 남기지 않아 두 단계를 별도 커밋으로 나누지 못했습니다.",
+    "격리 실행 환경: 공용 로컬 DB를 건드리지 않도록 복제 DB(think_meet_p2)에 작업 폴더로 빌드한 API 컨테이너를 띄워 마이그레이션을 적용하고, 웹은 Vite(127.0.0.1:8443) 프록시, 앱은 임시 Caddy(https://10.0.2.2:8444)로 연결했습니다. 확인 후 컨테이너·복제 DB·이미지를 지웠습니다.",
+    "웹 실행(Chromium 1255): e2e/schedule.spec.ts 2개 통과 — 한 번 만들기, 다른 회원의 겹치는 시간 안내와 저장 차단, 반복에서 겹치는 회차 빼고 만들기, 이번 수업부터 앞으로 모두 시간 변경, 다른 수업 시간으로 옮기기 차단, 변경 화면에서 취소, 화면을 거치지 않은 겹침 요청 409, 학생 홈 반영과 학생의 만들기 요청 403. 함께 실행해 통과: e2e/home.spec.ts 4개, e2e/lesson-directory.spec.ts 3개, e2e/app.spec.ts 4개, e2e/open-lessons.spec.ts 1개, e2e/indefinite.spec.ts 1개, e2e/student-attendance.spec.ts 2개. 회원 선택·수업 만들기(한 번·겹침·반복 겹침·빼고 만들기)·수업 변경·취소 확인을 1280×800과 390폭으로 캡처해 목업과 비교했습니다. 증거: features/evidence/classroom-schedule/web-*.png.",
+    "E2E 정리: 옛 예약 화면을 쓰던 테스트(e2e/open-lessons.spec.ts의 폼 테스트 5개, e2e/indefinite.spec.ts의 폼 테스트, e2e/lesson-subjects.spec.ts의 과목 선택 테스트, e2e/app.spec.ts의 예약·수정·취소 테스트)는 화면과 함께 지웠고, 남은 스펙은 수업을 API로 만들도록 바꿨습니다. e2e/lesson-subjects.spec.ts의 남은 1개는 수업방 접속이 필요해 이번에 실행하지 않았습니다.",
+    "Android: mobile/에서 ./gradlew :composeApp:checkDesignTokens :composeApp:checkContracts :composeApp:compilePlayStoreDebugKotlinAndroid :composeApp:compileBookpadDebugKotlinAndroid :composeApp:compilePlayStoreDebugAndroidTestKotlinAndroid :composeApp:testPlayStoreDebugUnitTest :composeApp:compileKotlinIosSimulatorArm64 통과(단위 테스트 72개, 새 LessonScheduleTest 5개 포함). :composeApp:assemblePlayStoreDebug 통과.",
+    "Android 실행: emulator-5554(test_device, 1080×2400)에서 teacher1으로 회원 선택 → 수업 만들기(1회) → 다른 회원 같은 시간의 겹침 안내·비어 있는 시간 → 반복 켜기 → 겹치는 1회 빼고 3회 만들기 → 주간 일정에서 수업 변경(17:00으로 저장) → 변경 화면에서 취소까지 실제로 눌러 확인했고, 복제 DB에서 결과(1회 취소, 반복 3회 예정·묶음 ID)를 확인했습니다. emulator-5556(rc_tablet, 2560×1600)에서 회원 선택·수업 만들기(한 번·반복 겹침)·수업 변경의 두 칸 배치를 확인했습니다. 증거: features/evidence/classroom-schedule/android-*.png. 실행 중 휴대폰 한 칸 배치에서 저장 버튼이 보이지 않는 문제를 발견해 고쳤습니다(ScheduleScreens.kt SummaryActions).",
+    "검증 후 복원: 두 에뮬레이터를 원래 설치된 APK로 되돌렸고(휴대폰은 teacher1 로그인 유지), rc_tablet은 껐습니다. 확인용 수업은 복제 DB에만 만들었습니다.",
+    "미실행: iOS 프레임워크 링크·실행, Android 실기기, Android 계측 테스트 실행, 날짜·시간 선택 창을 직접 조작한 Android 확인(기본값·달력 누르기·추천 시간으로 확인), 원격 CI, 공용 로컬 서버 배포(마이그레이션 미적용)."
+  ]
+}

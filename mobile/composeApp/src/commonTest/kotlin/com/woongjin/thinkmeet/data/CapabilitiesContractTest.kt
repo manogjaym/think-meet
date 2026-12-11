@@ -131,24 +131,27 @@ class CapabilitiesContractTest {
     }
 
     @Test
-    fun generatedOperationAndDtosKeepHttpMethodsEncodingAndExplicitEndNull() = runTest {
+    fun generatedOperationsAndDtosKeepHttpMethodsAndEncoding() = runTest {
         val teacher = User("teacher", "teacher1", "교사", "teacher")
         val lesson = Lesson("room/a b", "수업", teacher = teacher, startsAt = "2027-01-01T07:00:00Z", status = "SCHEDULED", code = "abc")
-        val input = LessonInput("수업", startsAt = lesson.startsAt, endsAt = null)
+        val input = LessonRescheduleInput("2027-01-01T08:00:00Z", "FOLLOWING")
         val methods = mutableListOf<HttpMethod>()
         val client = HttpClient(MockEngine { request ->
             methods += request.method
             assertEquals(clientPlatformId(), request.headers[ContractProtocol.PlatformHeader])
+            // A newer server can add fields without breaking the installed app.
+            val lessonJson = ThinkMeetJson.encodeToString(lesson).dropLast(1) + ",\"futureField\":true}"
             when (request.url.encodedPath) {
                 "/api/v1/auth/login" -> {
                     assertEquals(LoginInput("teacher1", "password"), ThinkMeetJson.decodeFromString<LoginInput>(assertIs<TextContent>(request.body).text))
                     respond(ThinkMeetJson.encodeToString(teacher), headers = jsonHeaders)
                 }
-                "/api/v1/lessons/room%2Fa%20b" -> {
-                    if (request.method == HttpMethod.Patch)
-                        assertEquals(input, ThinkMeetJson.decodeFromString<LessonInput>(assertIs<TextContent>(request.body).text))
-                    // A newer server can add fields without breaking the installed app.
-                    respond(ThinkMeetJson.encodeToString(lesson).dropLast(1) + ",\"futureField\":true}", headers = jsonHeaders)
+                "/api/v1/capabilities" -> respond(ThinkMeetJson.encodeToString(
+                    CapabilitiesResponse(ContractProtocol.Revision, mapOf(ContractProtocol.FeatureIds.ClassroomSchedule to true))), headers = jsonHeaders)
+                "/api/v1/lessons/room%2Fa%20b" -> respond(lessonJson, headers = jsonHeaders)
+                "/api/v1/lessons/room%2Fa%20b/reschedule" -> {
+                    assertEquals(input, ThinkMeetJson.decodeFromString<LessonRescheduleInput>(assertIs<TextContent>(request.body).text))
+                    respond("{\"lessons\":[$lessonJson]}", headers = jsonHeaders)
                 }
                 else -> error("Unexpected route: ${request.url}")
             }
@@ -157,8 +160,11 @@ class CapabilitiesContractTest {
             val api = ThinkMeetApi(client, "https://example.test")
             api.login(" teacher1 ", "password")
             assertEquals(lesson, api.lesson(lesson.id))
-            assertEquals(lesson, api.saveLesson(input, lesson.id))
-            assertEquals(listOf(HttpMethod.Post, HttpMethod.Get, HttpMethod.Patch), methods)
+            // classroom.schedule is not a baseline feature: the request is refused until the server enables it.
+            assertFailsWith<ApiException> { api.rescheduleLesson(lesson.id, input) }
+            api.refreshCapabilities()
+            assertEquals(listOf(lesson), api.rescheduleLesson(lesson.id, input).lessons)
+            assertEquals(listOf(HttpMethod.Post, HttpMethod.Get, HttpMethod.Get, HttpMethod.Post), methods)
         } finally { client.close() }
     }
 }

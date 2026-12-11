@@ -41,8 +41,6 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
-import kotlinx.serialization.json.encodeToJsonElement
-import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 
 private val HttpOperationsById = ContractProtocol.HttpOperations.associateBy { it.id }
@@ -166,24 +164,12 @@ class ThinkMeetApi(internal val client: HttpClient, origin: String) {
     suspend fun lesson(id: String): Lesson = json("getLesson", mapOf("id" to id))
     suspend fun resolve(code: String): Lesson = json("resolveLesson", mapOf("code" to code.trim()))
     suspend fun byCode(code: String): Lesson = resolve(code)
-    suspend fun saveLesson(input: LessonInput, id: String? = null, clearSubject: Boolean = false): Lesson {
-        val payload = ThinkMeetJson.encodeToJsonElement(input).jsonObject
-        val body = if (input.subjectId != null || clearSubject) {
-            requireFeature(ContractProtocol.FeatureIds.ClassroomSubjects)
-            payload
-        } else {
-            // A missing subjectId preserves an existing subject; null clears it.
-            JsonObject(payload - "subjectId")
-        }
-        return json(
-            if (id == null) "createLesson" else "updateLesson",
-            id?.let { mapOf("id" to it) } ?: emptyMap(),
-            body.toString(),
-        )
-    }
-    /** classroom.repeat-schedule: books every repeat date at once; the server creates all or none. */
-    suspend fun createLessonSeries(input: LessonSeriesInput): LessonSeries =
-        json("createLessonSeries", body = ThinkMeetJson.encodeToString(input))
+    /** classroom.schedule: makes one member's 1:1 lessons, once or on every repeat date; the server checks overlaps again. */
+    suspend fun createLessonSchedule(input: LessonScheduleInput): LessonSchedule =
+        json("createLessonSchedule", body = ThinkMeetJson.encodeToString(input))
+    /** classroom.schedule: moves this scheduled lesson, or it and the following lessons of its repeat schedule. */
+    suspend fun rescheduleLesson(id: String, input: LessonRescheduleInput): LessonReschedule =
+        json("rescheduleLesson", mapOf("id" to id), ThinkMeetJson.encodeToString(input))
     /** classroom.subject-switch: ends this live lesson and returns the new live lesson in [subjectId]. */
     suspend fun switchSubject(id: String, subjectId: String): Lesson =
         json("switchLessonSubject", mapOf("id" to id), ThinkMeetJson.encodeToString(LessonSubjectSwitchInput(subjectId)))

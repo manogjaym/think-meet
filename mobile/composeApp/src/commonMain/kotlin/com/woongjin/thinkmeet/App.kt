@@ -75,7 +75,8 @@ fun App() {
         val pendingLink = AppLinks.code.collectAsState().value
         val snackbar = remember { SnackbarHostState() }
         val savedScreens = rememberSaveableStateHolder()
-        ConfigureSystemAppearance((inMeeting || inWorksheetCamera) && user != null)
+        // Dark bars for the dark room, waiting and camera screens; the teacher's light room keeps dark icons.
+        ConfigureSystemAppearance(((inMeeting && !com.woongjin.thinkmeet.meeting.roomLightBars.value) || inWorksheetCamera || route is Route.Waiting) && user != null)
         DisposableEffect(controller) { onDispose { controller.close(); client.close() } }
         LaunchedEffect(pendingLink, user, state.busy, inMeeting, inWorksheetCamera) {
             if (pendingLink != null && user != null && !state.busy && !inMeeting && !inWorksheetCamera) {
@@ -156,7 +157,9 @@ fun App() {
                                     route is Route.Attendance && openStudents != null -> AttendanceHeader(route.student.name, mobile, openStudents)
                                     // classroom.schedule screens draw their own page header beside the rail.
                                     shell.pageHeader -> Unit
-                                    !shell.root -> ScreenAppBar(route, mobile, prejoinEnabled, goBack, controller::home)
+                                    // Mockup: waiting and lesson end are full screens without a bar.
+                                    route is Route.Waiting || route is Route.Ended -> Unit
+                                    !shell.root -> ScreenAppBar(route, mobile, prejoinEnabled, goBack, controller::home, student = !user.isTeacher)
                                     !user.isTeacher -> StudentHeader(user, mobile, controller::home) { menuOpen = true }
                                     mobile -> TeacherPhoneHeader(user, state.busy, actions)
                                     // Tablet teachers get the brand and profile from the rail; only the status bar inset remains.
@@ -165,7 +168,8 @@ fun App() {
                             },
                             bottomBar = { if (shell.rail && mobile) TeacherBottomTabs(route, notesEnabled, attendanceEnabled, actions) },
                         ) { padding ->
-                            Box(Modifier.fillMaxSize().padding(padding).then(if (shell.rail && mobile) Modifier else Modifier.navigationBarsPadding())) {
+                            // The dark waiting screen runs under the navigation bar and pads itself.
+                            Box(Modifier.fillMaxSize().padding(padding).then(if ((shell.rail && mobile) || route is Route.Waiting) Modifier else Modifier.navigationBarsPadding())) {
                                 when (route) {
                                     Route.Home -> savedScreens.SaveableStateProvider("home:${user.id}") { HomeScreen(state, controller, viewport, ::openWorksheetCamera) }
                                     is Route.Notes -> if (notesEnabled) key(user.id) { ClassNotesScreen(api, route.tab, user.isTeacher, controller::notes, ::openWorksheetCamera) }

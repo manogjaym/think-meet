@@ -93,7 +93,7 @@ export const FEATURE_DEFINITIONS = [
   },
   {
     "id": "classroom.textbook-picker",
-    "stage": "ready",
+    "stage": "in-progress",
     "requiresRevision": 11,
     "defaultEnabled": true,
     "platforms": [

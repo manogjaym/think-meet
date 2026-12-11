@@ -1,6 +1,12 @@
 package com.woongjin.thinkmeet.ui
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -59,7 +65,6 @@ import kotlin.time.TimeSource
     var handoff by remember { mutableStateOf(false) }
     val capture = foreground && !handoff
     val owner = lesson.teacher.id == user.id
-    val lessonModes = controller.capabilities.collectAsState().value.supports(ContractProtocol.FeatureIds.ClassroomLessonModes)
     val status = probe?.status ?: lesson.status
     val scheduled = status == "SCHEDULED"
 
@@ -142,151 +147,147 @@ import kotlin.time.TimeSource
         onChoice = { record -> controller.chooseRecording(record); join() },
         onDismiss = { askRecording = false },
     )
-    val heading: @Composable () -> Unit = {
-        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(Space.S8)) {
-            StatusBadge(status)
-            LessonText(lesson.title, fontSize = Type.Title, lineHeight = Type.Title * 1.3462f, fontWeight = DesignWeight.Bold)
-            LessonText("${lesson.teacher.name} 선생님 · ${lessonStartLabel(lesson.startsAt)}", color = Muted, fontSize = Type.Support)
-        }
-    }
-    val account: @Composable () -> Unit = {
-        Row(horizontalArrangement = Arrangement.spacedBy(Space.S12), verticalAlignment = Alignment.CenterVertically) {
-            DesignAvatar(user.name, user.id)
-            Column(verticalArrangement = Arrangement.spacedBy(Space.S4)) {
-                LessonText("다음 계정으로 참여", fontSize = Type.Caption, color = Muted)
-                LessonText("${user.name} ${if (user.isTeacher) "선생님" else "학생"}", fontSize = Type.Body,
-                    fontWeight = DesignWeight.SemiBold, color = Palette.TextSecondary)
-            }
-        }
-    }
     BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         val viewport = maxWidth
         val phone = viewport <= LayoutToken.PrejoinPhone
         val wide = viewport > LayoutToken.PrejoinWide
-        val compact = wide && viewport <= LayoutToken.PrejoinCompactBreakpoint
-        val previewHeightLimit = if (!phone && !wide) maxHeight * .3f else Dp.Infinity
-        val gutter = if (phone) Space.S24 else if (compact) Space.S28 else Space.S40
-        val pageGap = if (compact) Space.S32 else if (wide) (viewport * .05f).coerceIn(Space.S40, Space.S64) else Space.S24
+        val previewHeight = if (wide) (maxHeight - 200.dp).coerceIn(280.dp, 560.dp) else (maxHeight * .38f).coerceIn(200.dp, 300.dp)
         val preview: @Composable (Modifier) -> Unit = { modifier ->
-            Column(modifier) {
-                BoxWithConstraints(Modifier.fillMaxWidth()) {
-                    val ratio = if (phone) 4f / 3f else if (wide) 16f / 10f else 16f / 9f
-                    val previewStatus = mediaState.previewCamera
-                    val visible = capture && camera && (previewStatus == PreviewDevice.Connected)
-                    Surface(Modifier.fillMaxWidth().height((maxWidth / ratio).coerceAtMost(previewHeightLimit)),
-                        color = if (visible) Palette.PrejoinBackground else Palette.PrejoinCameraOff,
-                        shape = RoundedCornerShape(if (phone) Corner.R10 else Corner.R14)) {
-                        Box(contentAlignment = Alignment.Center) {
-                            if (capture && camera) key(cameraRetry) { CameraPreview(media, true, Modifier.fillMaxSize()) }
-                            if (!visible) Column(Modifier.padding(bottom = Space.S24), horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.spacedBy(Space.S12)) {
-                                DesignAvatar(user.name, user.id, size = if (phone) Space.S72 else ComponentToken.PrejoinAvatarSize)
-                                LessonText(if (camera) previewLabel(previewStatus) else "카메라가 꺼져 있습니다", color = Palette.PrejoinHint, fontSize = Type.Support)
-                            }
-                            Surface(Modifier.align(Alignment.TopStart).padding(Space.S16), color = Palette.PrejoinBackground, shape = RoundedCornerShape(Corner.R8)) {
-                                LessonText("${user.name} · 나", Modifier.padding(horizontal = Space.S12, vertical = Space.S4),
-                                    fontSize = Type.Support, color = Palette.Line, fontWeight = DesignWeight.Medium)
-                            }
-                            Row(Modifier.align(Alignment.BottomCenter).padding(bottom = if (phone) Space.S12 else Space.S16),
-                                horizontalArrangement = Arrangement.spacedBy(if (phone) Space.S8 else Space.S12)) {
-                                PreviewControl(if (microphone) "mic" else "micOff", if (microphone) "마이크 끄기" else "마이크 켜기", microphone, phone) {
-                                    microphone = !microphone
-                                    writePreference("devices.microphone", microphone.toString())
-                                }
-                                PreviewControl(if (camera) "video" else "videoOff", if (camera) "카메라 끄기" else "카메라 켜기", camera, phone) {
-                                    camera = !camera
-                                    writePreference("devices.camera", camera.toString())
-                                }
-                                if (visible && mediaState.canFlipPreview)
-                                    PreviewControl("cameraFlip", "카메라 전환", true, phone) {
-                                        scope.launch {
-                                            try { media.flipCamera() }
-                                            catch (cancelled: CancellationException) { throw cancelled }
-                                            catch (_: Exception) { cameraRetry++ }
-                                        }
-                                    }
+            val previewStatus = mediaState.previewCamera
+            val visible = capture && camera && (previewStatus == PreviewDevice.Connected)
+            Surface(modifier.height(previewHeight), color = Palette.RoomTile, shape = RoundedCornerShape(if (wide) Corner.R24 else Corner.R20)) {
+                Box(contentAlignment = Alignment.Center) {
+                    if (capture && camera) key(cameraRetry) { CameraPreview(media, true, Modifier.fillMaxSize()) }
+                    if (!visible) {
+                        // Mockup silhouette while there is no picture.
+                        Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Bottom) {
+                            Box(Modifier.fillMaxHeight(.3f).aspectRatio(1f).background(Palette.RoomSilhouette, CircleShape))
+                            Spacer(Modifier.fillMaxHeight(.08f))
+                            Box(Modifier.fillMaxHeight(.42f).aspectRatio(1.6f).background(Palette.RoomSilhouette, RoundedCornerShape(topStartPercent = 50, topEndPercent = 50)))
+                        }
+                        LessonText(if (camera) previewLabel(previewStatus) else "카메라가 꺼져 있습니다",
+                            Modifier.align(Alignment.BottomStart).padding(Space.S16).background(Palette.Black.copy(alpha = .45f), RoundedCornerShape(percent = 50)).padding(horizontal = Space.S12, vertical = Space.S4),
+                            color = Palette.White, fontSize = Type.Caption, fontWeight = DesignWeight.SemiBold)
+                    }
+                    Row(Modifier.align(Alignment.TopEnd).padding(if (phone) Space.S12 else Space.S20), horizontalArrangement = Arrangement.spacedBy(Space.S8)) {
+                        PrejoinToggle(if (microphone) "mic" else "micOff", if (microphone) "마이크 끄기" else "마이크 켜기", microphone) {
+                            microphone = !microphone
+                            writePreference("devices.microphone", microphone.toString())
+                        }
+                        PrejoinToggle(if (camera) "video" else "videoOff", if (camera) "카메라 끄기" else "카메라 켜기", camera) {
+                            camera = !camera
+                            writePreference("devices.camera", camera.toString())
+                        }
+                        if (visible && mediaState.canFlipPreview) PrejoinToggle("cameraFlip", "카메라 전환", true) {
+                            scope.launch {
+                                try { media.flipCamera() }
+                                catch (cancelled: CancellationException) { throw cancelled }
+                                catch (_: Exception) { cameraRetry++ }
                             }
                         }
                     }
                 }
             }
         }
-        val information: @Composable (Modifier) -> Unit = { modifier ->
-            Column(modifier, verticalArrangement = Arrangement.spacedBy(Space.S16)) {
-                LessonCard(padding = Space.S16) {
-                    LessonText(DesignContent.PrejoinDevices, fontSize = Type.Body, fontWeight = DesignWeight.SemiBold)
-                    val cameraStatus = if (camera) previewLabel(mediaState.previewCamera) else DesignContent.PrejoinOff
-                    val micStatus = if (microphone) previewLabel(microphoneCheck) else DesignContent.PrejoinOff
-                    PrejoinDeviceRow("video", DesignContent.PrejoinCamera, cameraStatus, cameraStatus == DesignContent.PrejoinConnected) {
-                        if (camera && mediaState.previewCamera in previewErrors) TextButton({ cameraRetry++ }) { Text(DesignContent.PrejoinRetry) }
-                    }
-                    PrejoinDeviceRow("mic", DesignContent.PrejoinMicrophone, micStatus, micStatus == DesignContent.PrejoinConnected) {
-                        LinearProgressIndicator(progress = { level }, modifier = Modifier.fillMaxWidth())
-                        if (microphone && microphoneCheck in previewErrors) TextButton({ microphoneRetry++ }) { Text(DesignContent.PrejoinRetry) }
-                    }
-                    PrejoinDeviceRow("speaker", DesignContent.PrejoinSpeaker, sound, sound == DesignContent.PrejoinSoundPlayed) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            LessonText(DesignContent.PrejoinSystemOutput, Modifier.weight(1f), color = Muted, fontSize = Type.Support)
-                            TextButton(::testSound, enabled = capture && sound != DesignContent.PrejoinSoundPlaying) { Text(DesignContent.PrejoinSoundTest) }
-                        }
-                    }
-                    val networkStatus = latency?.let { "$it ms" } ?: if (probeFailed) DesignContent.PrejoinFailed else DesignContent.PrejoinChecking
-                    PrejoinDeviceRow("wifi", DesignContent.PrejoinNetwork, networkStatus, latency != null) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            LessonText(DesignContent.PrejoinServer, Modifier.weight(1f), color = Muted, fontSize = Type.Support)
-                            if (probeFailed) TextButton({ probeRetry++ }) { Text(DesignContent.PrejoinRetry) }
+        fun deviceState(enabled: Boolean, status: PreviewDevice) = when {
+            !enabled -> CheckState.Off
+            status == PreviewDevice.Connected -> CheckState.Ok
+            status in previewErrors -> CheckState.Bad
+            else -> CheckState.Checking
+        }
+        val cards: @Composable (Modifier) -> Unit = { modifier ->
+            val list: @Composable ColumnScope.() -> Unit = {
+                val cameraStatus = if (camera) previewLabel(mediaState.previewCamera) else DesignContent.PrejoinOff
+                val micStatus = if (microphone) previewLabel(microphoneCheck) else DesignContent.PrejoinOff
+                PrejoinCard("video", DesignContent.PrejoinCamera, deviceState(camera, mediaState.previewCamera), cameraStatus, wide, onRetry = { cameraRetry++ })
+                PrejoinCard("mic", DesignContent.PrejoinMicrophone, deviceState(microphone, microphoneCheck), micStatus, wide, onRetry = { microphoneRetry++ }) {
+                    if (microphone && microphoneCheck !in previewErrors) LinearProgressIndicator(progress = { level }, modifier = Modifier.fillMaxWidth().height(Space.S12),
+                        color = Palette.Success, trackColor = Palette.Line, strokeCap = androidx.compose.ui.graphics.StrokeCap.Round, drawStopIndicator = {})
+                }
+                PrejoinCard("speaker", DesignContent.PrejoinSpeaker, when (sound) { DesignContent.PrejoinSoundPlayed -> CheckState.Ok; DesignContent.PrejoinSoundFailed -> CheckState.Bad; else -> CheckState.Checking }, sound, wide) {
+                    Surface(onClick = ::testSound, enabled = capture && sound != DesignContent.PrejoinSoundPlaying, modifier = Modifier.fillMaxWidth().heightIn(min = Space.S44),
+                        shape = RoundedCornerShape(Corner.R12), color = Palette.White, border = androidx.compose.foundation.BorderStroke(1.6.dp, Brand)) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.S8, Alignment.CenterHorizontally)) {
+                            DesignIcon("play", Modifier.size(Space.S16), tint = Brand)
+                            LessonText(DesignContent.PrejoinSoundTest, color = Brand, fontSize = Type.Support, fontWeight = DesignWeight.Bold)
                         }
                     }
                 }
+                PrejoinCard("wifi", DesignContent.PrejoinNetwork, if (latency != null) CheckState.Ok else if (probeFailed) CheckState.Bad else CheckState.Checking,
+                    latency?.let { "$it ms" } ?: if (probeFailed) DesignContent.PrejoinFailed else DesignContent.PrejoinChecking, wide, onRetry = { probeRetry++ })
                 if (owner && scheduled) {
                     val students = probe?.waitingStudents.orEmpty()
-                    LessonCard(padding = Space.S16) {
-                        val title = DesignContent.PrejoinWaitingStudents + if (students.size > 1) " · ${students.size}명" else ""
-                        LessonText(title, fontSize = Type.Body, fontWeight = DesignWeight.SemiBold)
-                        Spacer(Modifier.height(Space.S8))
+                    Column(Modifier.fillMaxWidth().background(Palette.Selection, RoundedCornerShape(Corner.R14)).padding(horizontal = Space.S16, vertical = Space.S12), verticalArrangement = Arrangement.spacedBy(Space.S2)) {
+                        LessonText(DesignContent.PrejoinWaitingStudents + if (students.size > 1) " · ${students.size}명" else "", fontSize = Type.Caption, fontWeight = DesignWeight.Bold)
                         LessonText(when {
                             probeFailed -> DesignContent.PrejoinWaitingFailed
                             probe == null -> DesignContent.PrejoinChecking
                             students.isEmpty() -> DesignContent.PrejoinWaitingEmpty
                             else -> students.joinToString(", ") { it.name }
-                        }, color = Muted, fontSize = Type.Support)
+                        }, color = Muted, fontSize = Type.Caption)
                     }
                 }
-                if (lesson.isOpen) LessonText("공개 수업 · 로그인한 누구나 참여할 수 있어요.", color = Muted, fontSize = Type.Support)
-                if (!scheduled) {
-                    val participants = lesson.onlineOthers(user)
-                    LessonText(if (participants.isNotEmpty()) "${participants.size}명이 먼저 참여하고 있어요" else "아직 참여 중인 사람이 없어요",
-                        color = Muted, fontSize = Type.Support)
-                }
-                state.error?.let { ErrorCard(it) }
-                DesignButton(when {
-                    state.busy || handoff -> "입장 확인 중…"
-                    owner && scheduled -> if (lessonModes) DesignContent.MeetingEnter else "수업 시작하기"
-                    scheduled -> DesignContent.PrejoinWaitAction
-                    else -> "지금 참여하기"
-                }, ::join, Modifier.fillMaxWidth().heightIn(min = Space.S54), enabled = !state.busy && !handoff,
-                    trailingIcon = { DesignIcon("chevron", Modifier.size(Space.S18), tint = Palette.White) },
-                    textStyle = MaterialTheme.typography.bodyLarge)
             }
+            if (wide) Surface(modifier, color = Palette.White, shape = RoundedCornerShape(Corner.R24), border = androidx.compose.foundation.BorderStroke(1.5.dp, Palette.Line)) {
+                Column(Modifier.padding(Space.S20), verticalArrangement = Arrangement.spacedBy(Space.S12), content = list)
+            } else Column(modifier, verticalArrangement = Arrangement.spacedBy(Space.S12), content = list)
         }
-        Column(Modifier.widthIn(max = if (wide) LayoutToken.PrejoinMaxWidth else LayoutToken.PrejoinSingleMaxWidth)
-            .fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = gutter)
-            .padding(top = if (phone) Space.S16 else if (wide) Space.S32 else Space.S24, bottom = if (phone) Space.S32 else Space.S48),
-            verticalArrangement = Arrangement.spacedBy(pageGap)) {
-            if (phone) Column(verticalArrangement = Arrangement.spacedBy(Space.S16)) { heading(); account() }
-            else Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(Space.S16)) {
-                    Box(Modifier.weight(1f)) { heading() }
-                    account()
-                }
-            if (wide) Row(horizontalArrangement = Arrangement.spacedBy(pageGap)) {
-                preview(Modifier.weight(if (compact) 1.2f else 1.45f))
-                information(if (compact) Modifier.width(LayoutToken.PrejoinInfoMinWidth) else Modifier.weight(.9f))
-            }
-            else Column(verticalArrangement = Arrangement.spacedBy(pageGap), horizontalAlignment = Alignment.CenterHorizontally) {
+        Column(Modifier.widthIn(max = 1180.dp).fillMaxWidth().verticalScroll(rememberScrollState())
+            .padding(horizontal = if (wide) Space.S32 else Space.S16).padding(top = if (wide) Space.S24 else Space.S16, bottom = if (wide) Space.S32 else Space.S16),
+            verticalArrangement = Arrangement.spacedBy(if (wide) Space.S20 else Space.S12)) {
+            if (wide) Row(horizontalArrangement = Arrangement.spacedBy(Space.S24)) {
+                preview(Modifier.weight(1.65f))
+                cards(Modifier.weight(1f))
+            } else {
                 preview(Modifier.fillMaxWidth())
-                information(Modifier.fillMaxWidth())
+                cards(Modifier.fillMaxWidth())
+            }
+            state.error?.let { ErrorCard(it) }
+            DesignButton(if (state.busy || handoff) "입장 확인 중…" else if (owner) DesignContent.PrejoinEnterTeacher else DesignContent.PrejoinEnter,
+                ::join, Modifier.fillMaxWidth().heightIn(min = if (wide) Space.S64 else Space.S56), enabled = !state.busy && !handoff,
+                textStyle = MaterialTheme.typography.bodyLarge.copy(fontSize = Type.Heading, lineHeight = Type.Heading * 1.4f, fontWeight = DesignWeight.Bold))
+        }
+    }
+}
+
+private enum class CheckState { Ok, Bad, Checking, Off }
+
+@Composable private fun PrejoinToggle(icon: String, label: String, on: Boolean, onClick: () -> Unit) {
+    Surface(onClick = onClick, modifier = Modifier.size(Space.S48), shape = CircleShape, color = if (on) Palette.White.copy(alpha = .92f) else Palette.Danger) {
+        Box(contentAlignment = Alignment.Center) { DesignIcon(icon, Modifier.size(Space.S22), tint = if (on) Palette.Ink else Palette.White, contentDescription = label) }
+    }
+}
+
+/** Mockup device card: icon tile, name, result mark; a failed device turns red and offers a retry. */
+@Composable private fun PrejoinCard(icon: String, title: String, state: CheckState, status: String, wide: Boolean, onRetry: (() -> Unit)? = null, content: @Composable ColumnScope.() -> Unit = {}) {
+    val bad = state == CheckState.Bad
+    val shape = RoundedCornerShape(if (wide) Corner.R20 else Corner.R18)
+    Column(Modifier.fillMaxWidth().background(if (bad) Palette.DangerSurface else if (wide) Palette.Canvas else Palette.White, shape)
+        .then(if (bad) Modifier.border(1.6.dp, Palette.Danger, shape) else if (!wide) Modifier.border(Space.S1, Palette.Line, shape) else Modifier)
+        .padding(horizontal = Space.S16, vertical = if (wide) Space.S16 else Space.S12), verticalArrangement = Arrangement.spacedBy(Space.S12)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.S12)) {
+            Box(Modifier.size(if (wide) Space.S48 else Space.S44).background(if (wide || bad) Palette.White else Palette.Selection, RoundedCornerShape(Corner.R14)), contentAlignment = Alignment.Center) {
+                DesignIcon(icon, Modifier.size(Space.S22), tint = if (bad) Palette.Danger else Brand)
+            }
+            LessonText(title, Modifier.weight(1f), fontSize = if (wide) Type.Heading else Type.Body, lineHeight = (if (wide) Type.Heading else Type.Body) * 1.4f, fontWeight = DesignWeight.Bold)
+            when (state) {
+                CheckState.Ok -> Box(Modifier.size(Space.S36).background(Palette.LiveSuccessBackground, CircleShape).semantics { contentDescription = status }, contentAlignment = Alignment.Center) {
+                    DesignIcon("check", Modifier.size(Space.S18), tint = Palette.Success)
+                }
+                CheckState.Bad -> Box(Modifier.size(Space.S36).background(Palette.Danger, CircleShape), contentAlignment = Alignment.Center) {
+                    LessonText("!", color = Palette.White, fontSize = Type.Body, fontWeight = DesignWeight.Bold)
+                }
+                else -> LessonText(status, color = Muted, fontSize = Type.Caption, fontWeight = DesignWeight.SemiBold)
             }
         }
+        if (bad) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.S8)) {
+            LessonText(status, Modifier.weight(1f), color = Palette.Danger, fontSize = Type.Support, fontWeight = DesignWeight.Bold)
+            if (onRetry != null) Surface(onClick = onRetry, modifier = Modifier.heightIn(min = Space.S40), shape = RoundedCornerShape(Corner.R12), color = Palette.White,
+                border = androidx.compose.foundation.BorderStroke(1.4.dp, Palette.Danger)) {
+                Box(Modifier.padding(horizontal = Space.S16), contentAlignment = Alignment.Center) { LessonText(DesignContent.PrejoinRetry, color = Palette.Danger, fontSize = Type.Support, fontWeight = DesignWeight.Bold) }
+            }
+        }
+        content()
     }
 }
 
@@ -298,19 +299,4 @@ private fun previewLabel(state: PreviewDevice) = when (state) {
     PreviewDevice.Permission -> DesignContent.PrejoinPermission
     PreviewDevice.Unavailable -> DesignContent.PrejoinUnavailable
     PreviewDevice.Failed -> DesignContent.PrejoinFailed
-}
-
-@Composable private fun PrejoinDeviceRow(icon: String, title: String, status: String, healthy: Boolean, content: @Composable () -> Unit) {
-    Spacer(Modifier.height(Space.S12))
-    HorizontalDivider(color = Palette.Line)
-    Row(Modifier.fillMaxWidth().padding(top = Space.S12), horizontalArrangement = Arrangement.spacedBy(Space.S12)) {
-        DesignIcon(icon, Modifier.size(Space.S20), tint = Brand)
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Space.S4)) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.S8)) {
-                LessonText(title, Modifier.weight(1f), fontSize = Type.Support, fontWeight = DesignWeight.SemiBold)
-                LessonText(status, color = if (healthy) Palette.Success else Muted, fontSize = Type.Caption)
-            }
-            content()
-        }
-    }
 }

@@ -541,6 +541,16 @@ export class Lessons implements OnModuleInit, OnModuleDestroy {
       if (lesson.status !== 'LIVE' || lesson.nextLessonId) throw new ApiError('CONFLICT', '진행 중인 수업에서만 과목을 바꿀 수 있어요.', 409)
       if (lesson.subjectId === subjectId) throw new ApiError('VALIDATION', '지금 진행 중인 과목이에요.')
       await this.validateSubject(lesson.teacherId, subjectId, true)
+      // classroom.schedule lessons start without a subject: the first choice names this lesson instead of
+      // ending it, so there is no subject-less record. Images saved before the choice follow the lesson.
+      if (!lesson.subjectId) {
+        const [{ count }] = await this.db.$transaction([
+          this.db.lesson.updateMany({ where: { id, status: 'LIVE', subjectId: null, nextLessonId: null }, data: { subjectId } }),
+          this.db.classNoteImage.updateMany({ where: { lessonId: id, subjectId: null }, data: { subjectId } }),
+        ])
+        if (!count) throw new ApiError('CONFLICT', '진행 중인 수업에서만 과목을 바꿀 수 있어요.', 409)
+        return { next: null, memberIds: lesson.members.map(member => member.userId) }
+      }
       const now = new Date()
       // Lesson modes continue in the new lesson; its timer restarts with the new lesson.
       const phase = lesson.instructionPhase
@@ -575,7 +585,8 @@ export class Lessons implements OnModuleInit, OnModuleDestroy {
       if (lesson.accessMode === 'OPEN') this.notifyAllUsers()
       return { next, memberIds: lesson.members.map(member => member.userId) }
     })
-    const dto = await this.locked(result.next.id, () => this.broadcast(result.next.id).then(snapshot => snapshot.lesson))
+    const nextId = result.next?.id ?? id
+    const dto = await this.locked(nextId, () => this.broadcast(nextId).then(snapshot => snapshot.lesson))
     this.notifyUsers(result.memberIds)
     return dto
   }

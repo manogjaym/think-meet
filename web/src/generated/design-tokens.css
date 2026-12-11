@@ -90,6 +90,14 @@
   --tm-color-primary-on-dark: #cdbefa;
   --tm-color-primary-pressed: #4a24b8;
   --tm-color-primary-soft: #8b6cf0;
+  --tm-color-room-canvas: #1b1830;
+  --tm-color-room-silhouette: #5c5680;
+  --tm-color-room-soft-text: #c9c2f0;
+  --tm-color-room-stage-empty: #eceaf3;
+  --tm-color-room-tile: #3a3556;
+  --tm-color-room-tile-remote: #4a4568;
+  --tm-color-room-timer-text: #ff9da1;
+  --tm-color-room-waiting-text: #5a5670;
   --tm-color-row-done: #f4f3f8;
   --tm-color-row-done-text: #a7a3b8;
   --tm-color-secondary: #5a2fd6;
@@ -102,6 +110,8 @@
   --tm-color-speaking: #7ae6b4;
   --tm-color-subject-digital: #2f9e8f;
   --tm-color-subject-paper: #f59e0b;
+  --tm-color-subject-pending-surface: #fff1e0;
+  --tm-color-subject-pending-text: #d9680f;
   --tm-color-success: #167a4d;
   --tm-color-success-surface: #e3f6ec;
   --tm-color-surface: #ffffff;

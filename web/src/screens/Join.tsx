@@ -358,6 +358,91 @@ export function Prejoin({
     }
   }
 
+  const submit = () => {
+    // The owner chooses recording first; the browser share picker needs this same click.
+    if (lesson.teacher.id === user.id && recordingFeature && webRecordingSupported()) setAskRecording(true)
+    else void join()
+  }
+  const recordingPrompt = askRecording && (
+    <Confirm
+      title={copy.recordingPromptTitle}
+      copy={copy.recordingPromptCopy}
+      note={copy.recordingWebTabNotice}
+      cancelText={copy.recordingPromptSkip}
+      confirmText={copy.recordingPromptStart}
+      confirmClassName="primary"
+      icon="video"
+      cancel={() => { setAskRecording(false); void join(false) }}
+      confirm={() => { setAskRecording(false); void join(true) }}
+      dismiss={() => setAskRecording(false)}
+    />
+  )
+  if (enhanced) {
+    const owner = lesson.teacher.id === user.id
+    const state = (enabled: boolean, current: string): CheckState =>
+      !enabled ? "off" : current === copy.prejoinConnected ? "ok" : current === copy.prejoinChecking ? "checking" : "bad"
+    const cameraState = state(cam, cameraStatus)
+    const micState = state(mic, micStatus)
+    const many = (kind: MediaDeviceKind) => available.filter(d => d.kind === kind && d.deviceId && d.deviceId !== "default").length > 1
+    return (
+      <>
+        {recordingPrompt}
+        <main className="check-page">
+          <div className="check-grid">
+            <section className={`check-preview ${!showCamera ? "camera-off" : ""}`} aria-label="입장 전 기기 확인">
+              <div className="join-preview">
+                {cam && <video ref={video} autoPlay muted playsInline aria-label="카메라 미리보기" style={!showCamera ? { opacity: 0 } : undefined} />}
+                {!showCamera && <div className="check-silhouette" aria-hidden="true"><i /><i /></div>}
+                {!showCamera && <p className="check-preview-status">{cam ? cameraStatus : "카메라가 꺼져 있습니다"}</p>}
+                <div className="check-toggles">
+                  <button className={!mic ? "off" : ""} onClick={() => update({ mic: !mic })} aria-label={mic ? "마이크 끄기" : "마이크 켜기"} aria-pressed={mic}>
+                    <Icon name={mic ? "mic" : "micOff"} size={22} />
+                  </button>
+                  <button className={!cam ? "off" : ""} onClick={() => update({ cam: !cam })} aria-label={cam ? "카메라 끄기" : "카메라 켜기"} aria-pressed={cam}>
+                    <Icon name={cam ? "video" : "videoOff"} size={22} />
+                  </button>
+                </div>
+              </div>
+            </section>
+            <section className="check-cards" aria-label={copy.prejoinDevices}>
+              <h2 className="sr-only">{copy.prejoinDevices}</h2>
+              <CheckCard icon="video" title={copy.prejoinCamera} state={cameraState} status={deviceStatus(cam, cameraStatus)}
+                error={cameraState === "bad" ? cameraError || cameraStatus : undefined} onRetry={retryMedia}>
+                {many("videoinput") && picker("videoinput", "cameraId", copy.prejoinCamera)}
+              </CheckCard>
+              <CheckCard icon="mic" title={copy.prejoinMicrophone} state={micState} status={deviceStatus(mic, micStatus)}
+                error={micState === "bad" ? microphoneError || micStatus : undefined} onRetry={retryMedia}>
+                {micState !== "bad" && inputMeter}
+                {many("audioinput") && picker("audioinput", "microphoneId", copy.prejoinMicrophone)}
+              </CheckCard>
+              <SpeakerCheck card device={devices.speakerId} visible={visible}
+                picker={"setSinkId" in HTMLMediaElement.prototype && many("audiooutput") ? picker("audiooutput", "speakerId", copy.prejoinSpeaker) : null} />
+              <CheckCard icon="wifi" title={copy.prejoinNetwork}
+                state={probe.state === "connected" ? "ok" : probe.state === "failed" ? "bad" : "checking"}
+                status={probe.state === "connected" ? `${probe.millis} ms` : probe.state === "failed" ? copy.prejoinFailed : copy.prejoinChecking}
+                error={probe.state === "failed" ? copy.prejoinFailed : undefined} onRetry={() => setProbeRetry(value => value + 1)} />
+              {role === "teacher" && scheduled && (
+                <div className="check-waiting" aria-label={copy.prejoinWaitingStudents} role="status">
+                  <strong>{copy.prejoinWaitingStudents}{waiting.length > 1 ? ` · ${waiting.length}명` : ""}</strong>
+                  <span>
+                    {probe.state === "checking" ? copy.prejoinChecking
+                      : probe.state === "failed" ? copy.prejoinWaitingFailed
+                      : waiting.length === 0 ? copy.prejoinWaitingEmpty
+                      : waiting.map(student => student.name).join(", ")}
+                  </span>
+                </div>
+              )}
+            </section>
+          </div>
+          {error && <p className="service-error" role="alert">{error}</p>}
+          <button className="primary check-enter join-submit" disabled={busy} onClick={submit}>
+            {busy ? "입장 확인 중…" : owner ? copy.prejoinEnterTeacher : copy.prejoinEnter}
+          </button>
+        </main>
+      </>
+    )
+  }
+
   return (
     <>
     {askRecording && (
@@ -667,14 +752,48 @@ function CheckRow({
   )
 }
 
+type CheckState = "ok" | "bad" | "checking" | "off"
+
+/** Mockup device card: icon, name, result mark; a failed device turns red and offers a retry. */
+function CheckCard({ icon, title, state, status, error, onRetry, children }: {
+  icon: Parameters<typeof Icon>[0]["name"]
+  title: string
+  state: CheckState
+  status: string
+  error?: string
+  onRetry?: () => void
+  children?: ReactNode
+}) {
+  return (
+    <div className={`check-card ${state === "bad" ? "bad" : ""}`}>
+      <div className="check-card-head">
+        <span className="check-card-icon"><Icon name={icon} size={22} /></span>
+        <strong>{title}</strong>
+        <span className={`check-card-state ${state}`} aria-label={status} title={status}>
+          {state === "ok" ? <Icon name="check" size={18} /> : state === "bad" ? "!" : status}
+        </span>
+      </div>
+      {state === "bad" && (
+        <div className="check-card-error">
+          <span>{error}</span>
+          {onRetry && <button onClick={onRetry}>{copy.prejoinRetry}</button>}
+        </div>
+      )}
+      {children}
+    </div>
+  )
+}
+
 function SpeakerCheck({
   device,
   visible,
   picker,
+  card = false,
 }: {
   device?: string
   visible: boolean
   picker: ReactNode
+  card?: boolean
 }) {
   const [status, setStatus] = useState<string>(copy.prejoinSoundReady)
   const playing = useRef<(() => void) | null>(null)
@@ -709,6 +828,16 @@ function SpeakerCheck({
       complete(copy.prejoinSoundFailed)
     }
   }
+  if (card) return (
+    <CheckCard icon="speaker" title={copy.prejoinSpeaker} status={status}
+      state={status === copy.prejoinSoundFailed ? "bad" : status === copy.prejoinSoundPlayed ? "ok" : "checking"}
+      error={status === copy.prejoinSoundFailed ? status : undefined}>
+      <button className="check-test" disabled={status === copy.prejoinSoundPlaying} onClick={() => void test()}>
+        <Icon name="play" size={16} />{copy.prejoinSoundTest}
+      </button>
+      {picker}
+    </CheckCard>
+  )
   return (
     <CheckRow
       icon="speaker"
@@ -731,7 +860,6 @@ function SpeakerCheck({
 export function Waiting({
   setScreen,
   lesson,
-  user,
   error,
   enhanced = false,
 }: {
@@ -741,39 +869,17 @@ export function Waiting({
   error?: string
   enhanced?: boolean
 }) {
-  const lessonModes = useFeature(FEATURE_IDS.ClassroomLessonModes)
+  const time = new Intl.DateTimeFormat("ko-KR", { hour: "numeric", minute: "2-digit", timeZone: "Asia/Seoul" }).format(new Date(lesson.startsAt))
   return (
-    <main className="center-page join-waiting-page">
-      <section className="waiting-card">
-        <div className="join-waiting-icon">
-          <Icon name="clock" size={28} />
-        </div>
-        <Badge tone="blue">입장 대기 중</Badge>
-        <h1>곧 수업이 시작돼요</h1>
-        <p>
-          {lesson.title} · {lesson.teacher.name} 선생님
-          <br />
-          {lessonModes ? copy.meetingWaitForTeacher : "선생님이 수업을 시작할 때까지 잠시 기다려 주세요."}
-        </p>
-        <div className="wait-account">
-          <Avatar name={user.name} color={colorFor(user.id)} small />
-          <span>
-            {user.name} {user.role === "teacher" ? "선생님" : "학생"}으로 대기
-            중
-          </span>
-        </div>
-        {error && (
-          <p className="service-error" role="status">
-            {error}
-          </p>
-        )}
-        <button className="secondary full" onClick={() => setScreen("prejoin")}>
-          {enhanced ? copy.prejoinRecheck : "카메라·마이크 확인하기"}
-        </button>
-        <button className="ghost full" onClick={() => setScreen("home")}>
-          대기 나가기
-        </button>
-      </section>
+    <main className="room-wait" data-testid="waiting">
+      <div className="room-wait-avatar" aria-hidden="true"><Icon name="user" size={64} /></div>
+      <h1>{copy.waitingTeacherTitle}</h1>
+      <p>{copy.waitingLessonMeta.replace("{time}", time)}</p>
+      {error && <p className="room-wait-error" role="status">{error}</p>}
+      <div className="room-wait-actions">
+        <button onClick={() => setScreen("prejoin")}>{enhanced ? copy.prejoinRecheck : "카메라·마이크 확인하기"}</button>
+        <button onClick={() => setScreen("home")}>{copy.waitingLeave}</button>
+      </div>
     </main>
   )
 }

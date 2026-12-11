@@ -210,7 +210,10 @@ internal val LocalLessonWidth = staticCompositionLocalOf { LayoutToken.PageMaxWi
 internal fun LessonSubjectPickerDialog(
     rows: List<TeacherSubject>?, failed: Boolean, onRetry: () -> Unit, selectedId: String?,
     lessons: List<Lesson>, teacherId: String?, wide: Boolean, required: Boolean,
-    onClose: () -> Unit, onSelect: (TeacherSubject?) -> Unit,
+    onClose: () -> Unit,
+    /** Replace the default heading, e.g. for the first subject of a lesson. */
+    title: String? = null, description: String? = null,
+    onSelect: (TeacherSubject?) -> Unit,
 ) {
     val message = when {
         failed -> DesignContent.LessonSubjectsError
@@ -224,7 +227,8 @@ internal fun LessonSubjectPickerDialog(
             .sortedByDescending { it.third }.distinctBy { it.first.subject?.id }
             .associate { it.first.subject?.id to (it.first.title to it.second) }
     }
-    NoteDialog(DesignContent.LessonSubjectPickerTitle, onClose = onClose) {
+    NoteDialog(title ?: DesignContent.LessonSubjectPickerTitle, onClose = onClose) {
+        if (description != null) LessonText(description, color = Muted, fontSize = Type.Support)
         if (message != null) LessonText(message, color = Muted, fontSize = Type.Support)
         if (failed) DesignButton(DesignContent.LessonSubjectsRetry, onRetry, secondary = true)
         rows.orEmpty().chunked(if (wide) 2 else 1).forEach { row ->
@@ -379,18 +383,29 @@ internal fun LessonSubjectPickerDialog(
 }
 
 @Composable fun WaitingScreen(lesson: Lesson, user: User, state: AppUiState, controller: AppState) {
-    val lessonModes = controller.capabilities.collectAsState().value.supports(ContractProtocol.FeatureIds.ClassroomLessonModes)
-    val waitingCopy = if (lessonModes) DesignContent.MeetingWaitForTeacher else "선생님이 수업을 시작할 때까지 잠시 기다려 주세요."
     val enhanced = controller.capabilities.collectAsState().value.supports(ContractProtocol.FeatureIds.ClassroomPrejoin)
-    CenteredLessonCard(LayoutToken.WaitingCardMaxWidth, waiting = true) {
-        Surface(Modifier.size(ComponentToken.WaitingIconSize), shape = CircleShape, color = Palette.Selection) { Box(contentAlignment = Alignment.Center) { DesignIcon("clock", Modifier.size(Space.S28), tint = Brand) } }
-        Spacer(Modifier.height(Space.S24)); SmallBadge("입장 대기 중", selected = true); Spacer(Modifier.height(Space.S16))
-        LessonText("곧 수업이 시작돼요", fontSize = Type.Title, fontWeight = DesignWeight.Bold, lineHeight = Type.Title * 1.3462f, textAlign = TextAlign.Center); Spacer(Modifier.height(Space.S8))
-        LessonText("${lesson.title} · ${lesson.teacher.name} 선생님\n$waitingCopy", color = Muted, fontSize = Type.Body, lineHeight = Type.Body * 1.5f, textAlign = TextAlign.Center); Spacer(Modifier.height(Space.S32))
-        Surface(Modifier.fillMaxWidth(), color = Palette.Canvas, shape = RoundedCornerShape(Corner.R8)) { Row(Modifier.padding(Space.S16), horizontalArrangement = Arrangement.spacedBy(Space.S12), verticalAlignment = Alignment.CenterVertically) { DesignAvatar(user.name, user.id, small = true); LessonText("${user.name} ${if (user.isTeacher) "선생님" else "학생"}으로 대기 중", color = Muted, fontSize = Type.Support, fontWeight = DesignWeight.Medium) } }
-        Spacer(Modifier.height(Space.S24)); state.error?.let { ErrorCard(it); Spacer(Modifier.height(Space.S12)) }
-        DesignButton(if (enhanced) DesignContent.PrejoinRecheck else "카메라·마이크 확인하기", { controller.prejoin(lesson) }, Modifier.fillMaxWidth(), secondary = true, enabled = !state.busy)
-        TextButton(controller::home, Modifier.fillMaxWidth().heightIn(min = Space.S48)) { LessonText("대기 나가기", color = Muted, fontSize = Type.Label, fontWeight = DesignWeight.SemiBold) }
+    // Mockup: dark full screen with a ringed avatar while the teacher has not arrived.
+    BoxWithConstraints(Modifier.fillMaxSize().background(Palette.RoomCanvas), contentAlignment = Alignment.Center) {
+        val phone = maxWidth <= LayoutToken.RootNavigationMobile
+        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).safeDrawingPadding().padding(Space.S24), horizontalAlignment = Alignment.CenterHorizontally) {
+            Box(Modifier.size(182.dp).border(3.dp, Palette.PrimarySoft.copy(alpha = .45f), CircleShape), contentAlignment = Alignment.Center) {
+                Box(Modifier.size(150.dp).background(Palette.RoomTile, CircleShape), contentAlignment = Alignment.Center) { DesignIcon("user", Modifier.size(Space.S64), tint = Palette.RoomSoftText) }
+            }
+            Spacer(Modifier.height(Space.S32))
+            val titleSize = if (phone) Type.Title else Type.Display
+            LessonText(DesignContent.WaitingTeacherTitle, color = Palette.White, fontSize = titleSize, lineHeight = titleSize * 1.3f, fontWeight = DesignWeight.Bold, textAlign = TextAlign.Center)
+            Spacer(Modifier.height(Space.S12))
+            LessonText(DesignContent.WaitingLessonMeta.replace("{time}", koreanTime(lesson.startsAt)), color = Palette.RoomSoftText, fontSize = if (phone) Type.Body else Type.Heading, fontWeight = DesignWeight.Medium, textAlign = TextAlign.Center)
+            state.error?.let { Spacer(Modifier.height(Space.S12)); LessonText(it, color = Palette.RoomTimerText, fontSize = Type.Support, textAlign = TextAlign.Center) }
+            Spacer(Modifier.height(Space.S40))
+            Row(horizontalArrangement = Arrangement.spacedBy(Space.S12)) {
+                listOf((if (enhanced) DesignContent.PrejoinRecheck else "카메라·마이크 확인하기") to { controller.prejoin(lesson) }, DesignContent.WaitingLeave to controller::home).forEach { (label, action) ->
+                    Surface(onClick = action, enabled = !state.busy, modifier = Modifier.heightIn(min = Space.S44), shape = RoundedCornerShape(percent = 50), color = Palette.White.copy(alpha = .08f)) {
+                        Box(Modifier.padding(horizontal = Space.S20), contentAlignment = Alignment.Center) { LessonText(label, color = Palette.RoomSoftText, fontSize = Type.Support, fontWeight = DesignWeight.SemiBold) }
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -398,43 +413,98 @@ fun attendanceText(lesson: Lesson, userId: String): String {
     val seconds = lesson.attendance.filter { it.userId == userId }.sumOf { runCatching { ((it.leftAt?.let(Instant::parse) ?: lesson.endedAt?.let(Instant::parse) ?: Clock.System.now()) - Instant.parse(it.joinedAt)).inWholeSeconds.coerceAtLeast(0) }.getOrDefault(0) }
     return if (seconds > 0) "${seconds / 60}분 ${seconds % 60}초 참여" else "참여 기록 없음"
 }
+/** classroom.subject-switch: the lessons one sitting was split into, oldest first, ending with [lesson]. */
+private fun lessonChain(lesson: Lesson, lessons: List<Lesson>): List<Lesson> {
+    val chain = mutableListOf(lesson)
+    while (chain.size < 20) chain.add(0, lessons.firstOrNull { it.nextLessonId == chain[0].id } ?: break)
+    return chain
+}
+
 @Composable fun EndedScreen(lesson: Lesson, user: User, state: AppUiState, controller: AppState) {
     val ended = lesson.status == "ENDED"
     val cancelled = lesson.status == "CANCELLED"
     val capabilities = controller.capabilities.collectAsState().value
-    val bySubject = lesson.subject != null && capabilities.supports(ContractProtocol.FeatureIds.ClassroomSubjects)
+    val subjectsEnabled = capabilities.supports(ContractProtocol.FeatureIds.ClassroomSubjects)
     val notesEnabled = capabilities.supports(ContractProtocol.FeatureIds.ClassroomNotes)
-    var saved by remember(lesson.id) { mutableStateOf<Int?>(null) }
-    LaunchedEffect(lesson.id, notesEnabled, cancelled) {
+    val host = lesson.teacher.id == user.id
+    val chain = remember(lesson, state.lessons) { lessonChain(lesson, state.lessons) }
+    val parts = chain.map { it to lessonMinutes(it, user, subjectsEnabled && it.subject != null) }
+    val minutes = parts.mapNotNull { it.second }.takeIf { it.isNotEmpty() }?.sum()
+    var counts by remember(lesson.id) { mutableStateOf<Map<String, Int>?>(null) }
+    LaunchedEffect(chain.map { it.id }, notesEnabled, cancelled) {
         if (!notesEnabled || cancelled) return@LaunchedEffect
-        saved = try { controller.api.noteCaptures().count { it.lesson.id == lesson.id && it.source == "self" } } catch (error: CancellationException) { throw error } catch (_: Exception) { null }
+        counts = try { controller.api.noteCaptures().filter { it.source == "self" }.let { rows -> chain.associate { item -> item.id to rows.count { it.lesson.id == item.id } } } }
+            catch (error: CancellationException) { throw error } catch (_: Exception) { null }
     }
+    val saved = counts?.values?.sum()
+    val subjects = if (subjectsEnabled) parts.filter { it.first.subject != null } else emptyList()
+    val student = lesson.students.singleOrNull()
+    val attended = student != null && chain.any { item -> item.attendance.any { it.userId == student.id } }
     BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         val phone = maxWidth <= LayoutToken.RootNavigationMobile
-        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = if (phone) Space.S18 else Space.S24, vertical = if (phone) Space.S28 else Space.S40), horizontalAlignment = Alignment.CenterHorizontally) {
+        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).safeDrawingPadding().padding(horizontal = if (phone) Space.S18 else Space.S24, vertical = if (phone) Space.S28 else Space.S40), horizontalAlignment = Alignment.CenterHorizontally) {
             Column(Modifier.widthIn(max = 600.dp).fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
                 Surface(Modifier.size(if (phone) Space.S72 else Space.S96), color = Palette.Selection, shape = CircleShape) { Box(contentAlignment = Alignment.Center) { DesignIcon(if (cancelled) "alert" else "check", Modifier.size(Space.S36), tint = Brand) } }
                 Spacer(Modifier.height(if (phone) Space.S24 else Space.S32))
                 val titleSize = if (phone) Type.Title else Type.Display
                 LessonText(if (cancelled) "취소된 수업이에요" else if (ended) DesignContent.EndedTitle else DesignContent.EndedLeftTitle, fontSize = titleSize, lineHeight = titleSize * 1.3462f, fontWeight = DesignWeight.Bold, textAlign = TextAlign.Center)
+                val startedAt = chain.first().startedAt
+                val endedAt = lesson.endedAt
+                if (host && ended && student != null && startedAt != null && endedAt != null) {
+                    Spacer(Modifier.height(Space.S8))
+                    LessonText(DesignContent.EndedLessonMeta.replace("{name}", student.name).replace("{time}", "${koreanTime(startedAt)} ~ ${koreanTime(endedAt).substringAfter(' ')}"),
+                        color = Muted, fontSize = Type.Body, textAlign = TextAlign.Center)
+                }
                 Spacer(Modifier.height(if (phone) Space.S20 else Space.S24))
-                if (!cancelled) Row(if (phone) Modifier.fillMaxWidth() else Modifier, horizontalArrangement = Arrangement.spacedBy(Space.S16, Alignment.CenterHorizontally)) {
-                    val stat = if (phone) Modifier.weight(1f) else Modifier.width(200.dp)
-                    EndedStat(DesignContent.EndedDuration, lessonMinutes(lesson, user, bySubject)?.let { "${it}분" } ?: "–", phone, stat)
+                if (!cancelled) Row(if (phone) Modifier.fillMaxWidth() else Modifier, horizontalArrangement = Arrangement.spacedBy(if (phone) Space.S8 else Space.S16, Alignment.CenterHorizontally)) {
+                    val stat = if (phone) Modifier.weight(1f) else Modifier.width(180.dp)
+                    EndedStat(if (host) DesignContent.EndedJoinTime else DesignContent.EndedDuration, minutes?.let { "${it}분" } ?: "–", phone, stat)
+                    if (host && ended && student != null) EndedStat(DesignContent.EndedAttendance, if (attended) DesignContent.EndedPresent else DesignContent.EndedAbsent, phone, stat)
                     if (notesEnabled) EndedStat(DesignContent.EndedSavedScreens, saved?.let { "${it}장" } ?: "–", phone, stat)
                 }
-                if (lesson.teacher.id == user.id) EndedRecordingUploads(controller, lesson.id)
+                val subjectNames = subjects.mapNotNull { it.first.subject?.name }.distinct()
+                if (!host && !cancelled && subjectNames.isNotEmpty()) {
+                    Spacer(Modifier.height(Space.S16))
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(Space.S8, Alignment.CenterHorizontally), verticalArrangement = Arrangement.spacedBy(Space.S8), itemVerticalAlignment = Alignment.CenterVertically) {
+                        LessonText(DesignContent.EndedSubjects, color = Muted, fontSize = Type.Support, fontWeight = DesignWeight.SemiBold)
+                        subjectNames.forEach { LessonText(it, Modifier.background(Palette.ControlActive, RoundedCornerShape(percent = 50)).padding(horizontal = Space.S12, vertical = Space.S2), color = Brand, fontSize = Type.Support, fontWeight = DesignWeight.Bold) }
+                    }
+                }
+                if (host && !cancelled && subjects.isNotEmpty()) {
+                    Spacer(Modifier.height(Space.S16))
+                    Surface(Modifier.fillMaxWidth(), color = Palette.White, border = BorderStroke(1.5.dp, Palette.Line), shape = RoundedCornerShape(Corner.R20)) {
+                        Column(Modifier.padding(horizontal = Space.S20, vertical = Space.S16)) {
+                            LessonText(DesignContent.EndedSubjectRecords, fontSize = Type.Body, fontWeight = DesignWeight.Bold)
+                            subjects.forEachIndexed { index, (item, itemMinutes) ->
+                                if (index > 0) HorizontalDivider(color = Palette.Line)
+                                Row(Modifier.fillMaxWidth().padding(vertical = Space.S10), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.S12)) {
+                                    LessonText(item.subject?.name.orEmpty(), Modifier.weight(1.4f), fontSize = Type.Support, fontWeight = DesignWeight.Bold)
+                                    LessonText(itemMinutes?.let { "${it}분" } ?: "–", Modifier.width(Space.S72), color = Muted, fontSize = Type.Caption, fontWeight = DesignWeight.Medium)
+                                    LessonText(counts?.takeIf { notesEnabled }?.let { DesignContent.EndedSubjectScreens.replace("{count}", "${it[item.id] ?: 0}") }.orEmpty(), Modifier.weight(1f), color = Muted, fontSize = Type.Caption, fontWeight = DesignWeight.Medium)
+                                }
+                            }
+                        }
+                    }
+                }
+                if (host && ended) {
+                    Spacer(Modifier.height(Space.S16))
+                    Row(Modifier.background(Palette.LiveSuccessBackground, RoundedCornerShape(percent = 50)).padding(horizontal = Space.S24, vertical = Space.S12), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.S8)) {
+                        DesignIcon("check", Modifier.size(Space.S18), tint = Palette.LiveSuccessText)
+                        LessonText(DesignContent.EndedSavedNotice, color = Palette.LiveSuccessText, fontSize = Type.Support, fontWeight = DesignWeight.Bold)
+                    }
+                }
+                if (host) EndedRecordingUploads(controller, lesson.id)
                 state.error?.let { Spacer(Modifier.height(Space.S12)); ErrorCard(it) }
                 Spacer(Modifier.height(Space.S32))
                 val records = { if (notesEnabled) controller.notes(NotesTab.Records) else controller.detail() }
                 val buttonModifier = Modifier.heightIn(min = Space.S56)
-                if (phone) Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(Space.S12)) {
-                    DesignButton(DesignContent.EndedViewRecords, records, buttonModifier.fillMaxWidth())
-                    EndedOutlineButton(DesignContent.EndedHome, controller::home, buttonModifier.fillMaxWidth())
-                } else Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Space.S16)) {
-                    DesignButton(DesignContent.EndedViewRecords, records, buttonModifier.weight(1f))
-                    EndedOutlineButton(DesignContent.EndedHome, controller::home, buttonModifier.weight(1f))
+                // The teacher's next step is home; the student's is the lesson record.
+                val buttons: @Composable (Modifier) -> Unit = { modifier ->
+                    if (host) { EndedOutlineButton(DesignContent.EndedViewRecords, records, modifier); DesignButton(DesignContent.EndedHome, controller::home, modifier) }
+                    else { DesignButton(DesignContent.EndedViewRecords, records, modifier); EndedOutlineButton(DesignContent.EndedHome, controller::home, modifier) }
                 }
+                if (phone) Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(Space.S12)) { buttons(buttonModifier.fillMaxWidth()) }
+                else Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Space.S16)) { buttons(buttonModifier.weight(1f)) }
                 if (!ended && lesson.canJoin) { Spacer(Modifier.height(Space.S12)); TextButton({ controller.prejoin(lesson) }, Modifier.fillMaxWidth().heightIn(min = Space.S48)) { LessonText(DesignContent.EndedRejoin, color = Muted, fontSize = Type.Label, fontWeight = DesignWeight.SemiBold) } }
             }
         }

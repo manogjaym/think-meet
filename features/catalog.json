@@ -619,19 +619,22 @@
           "status": "done",
           "files": [
             "web/src/screens/Meeting.tsx",
-            "web/src/screens/Join.tsx"
+            "web/src/screens/Join.tsx",
+            "web/src/components/meeting/Room.tsx"
           ]
         },
         "android": {
           "status": "done",
           "files": [
-            "mobile/composeApp/src/commonMain/kotlin/com/woongjin/thinkmeet/meeting/MeetingScreen.kt"
+            "mobile/composeApp/src/commonMain/kotlin/com/woongjin/thinkmeet/meeting/MeetingScreen.kt",
+            "mobile/composeApp/src/commonMain/kotlin/com/woongjin/thinkmeet/meeting/Room.kt"
           ]
         },
         "ios": {
           "status": "done",
           "files": [
-            "mobile/composeApp/src/commonMain/kotlin/com/woongjin/thinkmeet/meeting/MeetingScreen.kt"
+            "mobile/composeApp/src/commonMain/kotlin/com/woongjin/thinkmeet/meeting/MeetingScreen.kt",
+            "mobile/composeApp/src/commonMain/kotlin/com/woongjin/thinkmeet/meeting/Room.kt"
           ]
         }
       }
@@ -639,7 +642,7 @@
     {
       "id": "classroom.textbook-picker",
       "title": "수업방 PDF 교재와 쪽 선택",
-      "stage": "ready",
+      "stage": "in-progress",
       "requiresRevision": 11,
       "defaultEnabled": true,
       "platforms": ["web", "android", "ios"],

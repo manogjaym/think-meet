@@ -22,61 +22,108 @@ function lessonMinutes(lesson: Lesson, user: User, role: Role, bySubject: boolea
   return startedAt ? Math.max(0, Date.parse(fallbackFinish) - Date.parse(startedAt)) / 60000 : null
 }
 
-/** Screens this user saved during the lesson; undefined while loading or when the list is unavailable. */
-function useSavedScreens(lessonId: string, enabled: boolean) {
-  const [count, setCount] = useState<number>()
+/** Screens this user saved in each of these lessons; undefined while loading or when the list is unavailable. */
+function useSavedScreens(lessonIds: string[], enabled: boolean) {
+  const [counts, setCounts] = useState<Map<string, number>>()
+  const key = lessonIds.join(",")
   useEffect(() => {
     if (!enabled) return
     const controller = new AbortController()
+    const ids = key.split(",")
     noteCaptures(controller.signal)
-      .then(rows => setCount(rows.filter(row => row.lesson.id === lessonId && row.source === "self").length))
+      .then(rows => setCounts(new Map(ids.map(id => [id, rows.filter(row => row.lesson.id === id && row.source === "self").length]))))
       .catch(() => undefined)
     return () => controller.abort()
-  }, [lessonId, enabled])
-  return count
+  }, [key, enabled])
+  return counts
 }
+
+/** classroom.subject-switch: the lessons one sitting was split into, oldest first, ending with `lesson`. */
+function lessonChain(lesson: Lesson, lessons: Lesson[]) {
+  const chain = [lesson]
+  for (let previous = lessons.find(item => item.nextLessonId === lesson.id); previous && chain.length < 20; previous = lessons.find(item => item.nextLessonId === chain[0].id))
+    chain.unshift(previous)
+  return chain
+}
+
+const clock = (iso: string, withPeriod = true) => new Intl.DateTimeFormat("ko-KR", { hour: "numeric", minute: "2-digit", hour12: true, timeZone: "Asia/Seoul" })
+  .format(new Date(iso)).replace(withPeriod ? /^$/ : /^(오전|오후)\s*/, "")
 
 export function Ended({
   role,
   setScreen,
   lesson,
+  lessons = [],
   user,
   onRecords,
 }: {
   role: Role
   setScreen: (s: Screen) => void
   lesson: Lesson
+  /** The user's lessons, to show every subject of a lesson that changed subject. */
+  lessons?: Lesson[]
   user: User
   onRecords: () => void
 }) {
   const ended = lesson.status === "ENDED"
   const subjectsEnabled = useFeature(FEATURE_IDS.ClassroomSubjects)
   const notesEnabled = useFeature(notesFeature)
-  const minutes = lessonMinutes(lesson, user, role, subjectsEnabled)
-  const saved = useSavedScreens(lesson.id, notesEnabled)
+  const chain = lessonChain(lesson, lessons)
+  const parts = chain.map(item => ({ lesson: item, minutes: lessonMinutes(item, user, role, subjectsEnabled) }))
+  const measured = parts.filter(part => part.minutes !== null)
+  const minutes = measured.length ? measured.reduce((total, part) => total + part.minutes!, 0) : null
+  const counts = useSavedScreens(chain.map(item => item.id), notesEnabled)
+  const saved = counts && [...counts.values()].reduce((total, count) => total + count, 0)
+  const host = lesson.teacher.id === user.id
+  const subjects = subjectsEnabled ? parts.filter(part => part.lesson.subject) : []
+  const subjectNames = [...new Set(subjects.map(part => part.lesson.subject!.name))]
+  const student = lesson.students.length === 1 ? lesson.students[0] : undefined
+  const attended = student && chain.some(item => item.attendance?.some(entry => entry.userId === student.id))
+  const startedAt = chain[0].startedAt, endedAt = lesson.endedAt
   return (
-    <main className="center-page">
+    <main className="center-page ended-page">
       <section className="ended-screen" aria-labelledby="ended-title">
         <div className="ended-check">
           <Icon name="check" size={36} />
         </div>
         <h1 id="ended-title">{ended ? content.endedTitle : content.endedLeftTitle}</h1>
+        {host && ended && student && startedAt && endedAt && <p className="ended-meta">
+          {content.endedLessonMeta.replace("{name}", student.name).replace("{time}", `${clock(startedAt)} ~ ${clock(endedAt, false)}`)}
+        </p>}
         <dl className="ended-stats">
           <div>
-            <dt>{content.endedDuration}</dt>
+            <dt>{host ? content.endedJoinTime : content.endedDuration}</dt>
             <dd>{minutes === null ? "–" : `${Math.round(minutes)}분`}</dd>
           </div>
+          {host && ended && student && <div>
+            <dt>{content.endedAttendance}</dt>
+            <dd>{attended ? content.endedPresent : content.endedAbsent}</dd>
+          </div>}
           {notesEnabled && <div>
             <dt>{content.endedSavedScreens}</dt>
             <dd>{saved === undefined ? "–" : `${saved}장`}</dd>
           </div>}
         </dl>
-        {lesson.teacher.id === user.id && <EndedRecordingUploads lessonId={lesson.id} />}
+        {!host && subjectNames.length > 0 && <p className="ended-subjects">
+          {content.endedSubjects}{subjectNames.map(name => <span key={name}>{name}</span>)}
+        </p>}
+        {host && subjects.length > 0 && <section className="ended-records" aria-labelledby="ended-records-title">
+          <h2 id="ended-records-title">{content.endedSubjectRecords}</h2>
+          <ul>
+            {subjects.map(part => <li key={part.lesson.id}>
+              {part.lesson.subject!.name}
+              <span>{part.minutes === null ? "–" : `${Math.round(part.minutes)}분`}</span>
+              <span>{notesEnabled && counts ? content.endedSubjectScreens.replace("{count}", String(counts.get(part.lesson.id) ?? 0)) : ""}</span>
+            </li>)}
+          </ul>
+        </section>}
+        {host && ended && <p className="ended-saved"><Icon name="check" size={18} />{content.endedSavedNotice}</p>}
+        {host && <EndedRecordingUploads lessonId={lesson.id} />}
         <div className="ended-actions">
-          <button className="primary" onClick={() => notesEnabled ? onRecords() : setScreen("detail")}>
+          <button className={host ? "outline" : "primary"} onClick={() => notesEnabled ? onRecords() : setScreen("detail")}>
             {content.endedViewRecords}
           </button>
-          <button className="outline" onClick={() => setScreen("home")}>
+          <button className={host ? "primary" : "outline"} onClick={() => setScreen("home")}>
             {content.endedHome}
           </button>
         </div>

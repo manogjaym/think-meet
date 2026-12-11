@@ -61,11 +61,13 @@ internal class ParticipantControlState(
     val setMicrophone: suspend (Boolean) -> Unit,
     val setCamera: suspend (Boolean) -> Unit,
     val report: (Throwable) -> Unit,
+    /** Mockup lesson room: no call bar, so the teacher's own controls stay under the tile at phone width too. */
+    val room: Boolean = false,
 ) {
     fun annotationAllowed(userId: String) = participants.firstOrNull { it.user.id == userId }?.annotationAllowed ?: true
     fun online(userId: String) = participants.any { it.user.id == userId && it.online }
     /** Only the teacher sees tile controls: their own (except on [compact] phone layouts, where the call bar has them) and each student's. Students use the call bar for their own devices. */
-    fun visibleFor(userId: String, self: Boolean, compact: Boolean) = viewerId == teacherId && (if (self) !compact else userId != teacherId)
+    fun visibleFor(userId: String, self: Boolean, compact: Boolean) = viewerId == teacherId && (if (self) !compact || room else userId != teacherId)
 }
 
 internal val LocalParticipantControls = compositionLocalOf<ParticipantControlState?> { null }
@@ -124,10 +126,12 @@ internal fun ParticipantControlsRow(userId: String, name: String, participant: M
 
 @Composable
 private fun ControlButton(icon: String, label: String?, description: String, off: Boolean, selected: Boolean, enabled: Boolean, height: Dp, modifier: Modifier = Modifier, onClick: () -> Unit) {
-    val background = when { off -> Palette.MicMuted; selected -> Palette.Selection; else -> Palette.MeetingControl }
-    val ink = when { off -> Palette.MeetingMutedInk; selected -> Palette.PrimaryPressed; else -> Palette.MeetingText }
-    Surface(onClick = onClick, enabled = enabled, shape = RoundedCornerShape(Corner.R8), color = background,
-        border = if (off || selected) null else BorderStroke(Space.S1, Palette.MeetingBorder),
+    // Teacher's light room: white chips with a line border; 판서 허용 on = primary fill. Off keeps the red tint.
+    val light = LocalLightStage.current
+    val background = when { off -> Palette.MicMuted; selected -> if (light) Palette.Primary else Palette.Selection; light -> Palette.White; else -> Palette.MeetingControl }
+    val ink = when { off -> Palette.MeetingMutedInk; selected -> if (light) Palette.White else Palette.PrimaryPressed; light -> Palette.Ink; else -> Palette.MeetingText }
+    Surface(onClick = onClick, enabled = enabled, shape = RoundedCornerShape(if (light) Corner.R12 else Corner.R8), color = background,
+        border = if (off || selected) null else BorderStroke(if (light) 1.5.dp else Space.S1, if (light) Palette.Line else Palette.MeetingBorder),
         modifier = modifier.widthIn(min = height).height(height).alpha(if (enabled) 1f else .45f)
             .semantics { contentDescription = description; role = Role.Button; this.selected = selected || off }) {
         Row(Modifier.padding(horizontal = if (label == null) Space.S6 else Space.S10), horizontalArrangement = Arrangement.spacedBy(Space.S4, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically) {

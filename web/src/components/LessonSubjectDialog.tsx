@@ -14,9 +14,12 @@ type Props = {
   onRetry: () => void
   onClose: () => void
   onSelect: (id: string | null) => void
+  /** Replaces the default heading, e.g. for the first subject of a lesson. */
+  heading?: string
+  description?: string
 }
 
-export function LessonSubjectDialog({ subjects, selectedId, failed, required = false, lessons, teacherId, onRetry, onClose, onSelect }: Props) {
+export function LessonSubjectDialog({ subjects, selectedId, failed, required = false, lessons, teacherId, onRetry, onClose, onSelect, heading, description }: Props) {
   const title = useId()
   const dialogRef = useRef<HTMLDialogElement>(null)
   const closeRef = useRef<HTMLButtonElement>(null)
@@ -41,7 +44,7 @@ export function LessonSubjectDialog({ subjects, selectedId, failed, required = f
     onCancel={event => { event.preventDefault(); onClose() }}>
     <div className="lesson-subject-dialog-content">
       <header className="lesson-subject-dialog-header">
-        <h2 id={title}>{designContent.lessonSubjectPickerTitle}</h2>
+        <div><h2 id={title}>{heading ?? designContent.lessonSubjectPickerTitle}</h2>{description && <p className="lesson-subject-description">{description}</p>}</div>
         <button ref={closeRef} type="button" className="lesson-subject-close" aria-label={designContent.lessonSubjectPickerClose} onClick={onClose}>
           <Icon name="close" size={20} />
         </button>

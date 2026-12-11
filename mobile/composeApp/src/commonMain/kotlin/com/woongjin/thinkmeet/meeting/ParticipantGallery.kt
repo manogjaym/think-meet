@@ -158,16 +158,19 @@ private fun VideoTileContent(person: User, teacher: Boolean, raised: Boolean, me
     val name = person.name.removeSuffix(" 선생님")
     val cameraVisible = participant?.camera == true && LocalMeetingVideoRendering.current
     val speaking = participant?.speaking == true
-    val avatar = if (teacher) Palette.MeetingAvatarBlue else Palette.MeetingAvatarSage
-    val avatarInk = if (teacher) Palette.MeetingAvatarBlueText else Palette.MeetingAvatarSageText
+    // Lesson room: room colours, pill name tags "나" / "나 (선생님)" / "○○○ 선생님".
+    val room = LocalRoomLayout.current
+    val own = participant?.local == true || person.id == LocalParticipantControls.current?.viewerId
+    val avatar = if (room) Palette.RoomSilhouette else if (teacher) Palette.MeetingAvatarBlue else Palette.MeetingAvatarSage
+    val avatarInk = if (room) Palette.White else if (teacher) Palette.MeetingAvatarBlueText else Palette.MeetingAvatarSageText
     val strip = small && !speakerThumbnail
-    val tileRadius = if (strip) Corner.R8 else if (compact) Corner.R9 else Corner.R12
+    val tileRadius = if (strip) (if (room) Corner.R12 else Corner.R8) else if (room) Corner.R20 else if (compact) Corner.R9 else Corner.R12
     val avatarSize = when { small && speakerThumbnail -> if (compact) FontSize.S18 else FontSize.S24; strip -> if (compact) FontSize.S17 else FontSize.S21; compact || short -> FontSize.S25; else -> (LocalMeetingViewportWidth.current.value * .03f).coerceIn(27f, 38f).sp }
     val avatarDiameter = when { small && speakerThumbnail -> if (compact) Space.S40 else Space.S64; strip -> if (compact) 38.dp else Space.S52; compact -> 66.dp; short -> 68.dp; else -> (LocalMeetingViewportWidth.current * .09f).coerceIn(76.dp, 112.dp) }
     val tagSize = if (strip) Type.Caption else Type.Support
     val tagInset = if (strip) Space.S8 else if (compact) Space.S10 else Space.S16
     Box(modifier.clip(RoundedCornerShape(tileRadius))
-        .background(Palette.MeetingTile).border(Space.S2, if (speaking) Palette.PrimaryOnDark else androidx.compose.ui.graphics.Color.Transparent,
+        .background(if (!room) Palette.MeetingTile else if (own) Palette.RoomTile else Palette.RoomTileRemote).border(Space.S2, if (speaking) Palette.PrimaryOnDark else androidx.compose.ui.graphics.Color.Transparent,
             RoundedCornerShape(tileRadius)), contentAlignment = Alignment.Center) {
         if (cameraVisible) VideoSurface(media, person.id, modifier = Modifier.fillMaxSize())
         else Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(Space.S12)) {
@@ -181,11 +184,15 @@ private fun VideoTileContent(person: User, teacher: Boolean, raised: Boolean, me
             }
         }
         Row(Modifier.align(Alignment.BottomStart).padding(start = tagInset, end = tagInset, bottom = if (small && speakerThumbnail && compact) Space.S7 else tagInset)
-            .then(if (cameraVisible) Modifier.background(Palette.Black.copy(alpha = .53f), RoundedCornerShape(Corner.R6)).padding(horizontal = Space.S8, vertical = Space.S4) else Modifier),
+            .then(if (room) Modifier.background(Palette.Black.copy(alpha = .45f), RoundedCornerShape(percent = 50)).padding(horizontal = Space.S12, vertical = Space.S2)
+                else if (cameraVisible) Modifier.background(Palette.Black.copy(alpha = .53f), RoundedCornerShape(Corner.R6)).padding(horizontal = Space.S8, vertical = Space.S4) else Modifier),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.S6)) {
-            if (teacher) Text("선생님", Modifier.border(Space.S1, Palette.MeetingAvatarBorder, RoundedCornerShape(Corner.R4)).padding(horizontal = Space.S5, vertical = Space.S2),
+            if (teacher && !room) Text("선생님", Modifier.border(Space.S1, Palette.MeetingAvatarBorder, RoundedCornerShape(Corner.R4)).padding(horizontal = Space.S5, vertical = Space.S2),
                 color = Palette.MeetingMuted, style = MaterialTheme.typography.labelSmall.copy(fontSize = FontSize.S12, lineHeight = FontSize.S12 * 1.5f))
-            Text(name + if (participant?.local == true) " (나)" else "", color = Palette.MeetingSubtle,
+            val tag = if (!room) name + (if (participant?.local == true) " (나)" else "")
+                else if (own) (if (teacher) DesignContent.RoomSelfTeacher else DesignContent.RoomSelf)
+                else if (teacher) DesignContent.RoomTeacherName.replace("{teacher}", name) else name
+            Text(tag, color = if (room) Palette.White else Palette.MeetingSubtle,
                 style = MaterialTheme.typography.labelMedium.copy(fontSize = tagSize, lineHeight = tagSize * 1.5f), fontWeight = DesignWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         // Small strip tiles keep only the hand icon so the badge stays inside a 4:3 tile.

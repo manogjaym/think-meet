@@ -54,6 +54,8 @@ internal fun ColumnScope.TextbookPicker(
     busy: Boolean,
     connected: Boolean,
     unclassifiedTag: Boolean = false,
+    /** Lesson room: pressing a page puts it on stage at once; there is no separate open button. */
+    direct: Boolean = false,
     onOpen: (Material, Int) -> Unit,
     onDelete: (Material) -> Unit,
 ) {
@@ -100,7 +102,7 @@ internal fun ColumnScope.TextbookPicker(
     key(material.id) {
         var attempt by remember { mutableIntStateOf(0) }
         key(attempt) {
-            TextbookPages(api, material, page, busy, connected,
+            TextbookPages(api, material, page, busy, connected, direct,
                 onSelect = { selection = TextbookSelection(material.id, it) },
                 onOpen = { selection = TextbookSelection(material.id, it); onOpen(material, it) },
                 onRetry = { attempt++ })
@@ -115,6 +117,7 @@ private fun ColumnScope.TextbookPages(
     page: Int,
     busy: Boolean,
     connected: Boolean,
+    direct: Boolean,
     onSelect: (Int) -> Unit,
     onOpen: (Int) -> Unit,
     onRetry: () -> Unit,
@@ -158,13 +161,13 @@ private fun ColumnScope.TextbookPages(
             ) {
                 items(count, key = { it + 1 }) { index ->
                     val number = index + 1
-                    TextbookPage(current, rendering, number, thumbnailHeight, selected == number, !busy,
-                        { onSelect(number) }, { failed = true })
+                    TextbookPage(current, rendering, number, thumbnailHeight, selected == number, !busy && (!direct || connected),
+                        { if (direct) onOpen(number) else onSelect(number) }, { failed = true })
                 }
             }
         }
     } else Spacer(Modifier.weight(1f))
-    DesignButton(
+    if (!direct) DesignButton(
         DesignContent.TextbookOpenPage.replace("{page}", selected.toString()),
         onClick = { onOpen(selected) }, modifier = Modifier.fillMaxWidth(),
         enabled = count > 0 && connected && !busy,

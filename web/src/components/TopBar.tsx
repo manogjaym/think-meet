@@ -51,7 +51,7 @@ export function TopBar({
       "class-notes": notesTab === "records" ? designContent.menuRecords : designContent.menuHomework,
       students: designContent.attendanceStudents,
       attendance: designContent.attendanceTitle,
-      prejoin: prejoinEnabled ? designContent.prejoinTitle : "입장 준비",
+      prejoin: prejoinEnabled ? (role === "student" ? designContent.prejoinStudentTitle : designContent.prejoinTitle) : "입장 준비",
       waiting: "입장 대기",
       // A student who only left sees the lesson continuing; match the end card badge.
       ended: lessonEnded ? "수업 종료" : "수업에서 나감",

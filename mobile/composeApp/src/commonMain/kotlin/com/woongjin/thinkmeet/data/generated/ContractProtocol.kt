@@ -180,7 +180,7 @@ object ContractProtocol {
         ContractFeature("classroom.attendance", "in-progress", 8, true, setOf("web", "android", "ios")),
         ContractFeature("classroom.prejoin", "in-progress", 9, true, setOf("web", "android", "ios")),
         ContractFeature("classroom.lesson-modes", "in-progress", 10, true, setOf("web", "android", "ios")),
-        ContractFeature("classroom.textbook-picker", "ready", 11, true, setOf("web", "android", "ios")),
+        ContractFeature("classroom.textbook-picker", "in-progress", 11, true, setOf("web", "android", "ios")),
         ContractFeature("meeting.participant-controls", "in-progress", 13, true, setOf("web", "android", "ios")),
         ContractFeature("classroom.recording", "in-progress", 14, true, setOf("web", "android", "ios")),
         ContractFeature("classroom.subject-storage", "in-progress", 15, true, setOf("web", "android", "ios")),

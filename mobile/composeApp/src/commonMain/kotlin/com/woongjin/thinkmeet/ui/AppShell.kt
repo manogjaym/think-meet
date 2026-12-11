@@ -294,14 +294,14 @@ internal fun TeacherBottomTabs(route: Route, notesEnabled: Boolean, attendanceEn
 
 /** Back/close bar of every screen that is not a root (web: .screen-appbar). */
 @Composable
-internal fun ScreenAppBar(route: Route, mobile: Boolean, prejoinEnabled: Boolean, onBack: () -> Unit, onClose: () -> Unit) {
+internal fun ScreenAppBar(route: Route, mobile: Boolean, prejoinEnabled: Boolean, onBack: () -> Unit, onClose: () -> Unit, student: Boolean = false) {
     val canBack = route is Route.Prejoin || route is Route.Edit || route is Route.Detail || route is Route.Notes
     val title = when (route) {
         is Route.Notes -> if (route.tab == NotesTab.Records) DesignContent.MenuRecords else DesignContent.MenuHomework
         Route.Students -> DesignContent.AttendanceStudents
         is Route.Attendance -> DesignContent.AttendanceTitle
         is Route.Detail -> "수업 상세"
-        is Route.Prejoin -> if (prejoinEnabled) DesignContent.PrejoinTitle else "입장 준비"
+        is Route.Prejoin -> if (!prejoinEnabled) "입장 준비" else if (student) DesignContent.PrejoinStudentTitle else DesignContent.PrejoinTitle
         is Route.Edit -> DesignContent.ChangeTitle
         is Route.Waiting -> "입장 대기"
         // A student who only left sees the lesson continuing; match the end card badge (web: TopBar).

@@ -146,7 +146,7 @@ test("another teacher can discover an open lesson without receiving host control
   ).toHaveCount(0)
   await page.getByRole("button", { name: "입장 준비", exact: true }).click()
   await expect(
-    page.getByRole("button", { name: "지금 참여하기", exact: true }),
+    page.getByRole("button", { name: "입장하기", exact: true }),
   ).toBeVisible()
   await expect(
     page.getByRole("button", { name: "수업 시작하기", exact: true }),

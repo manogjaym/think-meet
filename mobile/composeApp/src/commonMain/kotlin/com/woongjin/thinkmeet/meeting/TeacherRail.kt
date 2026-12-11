@@ -78,7 +78,12 @@ private fun MaterialsButton(
 internal fun TeacherStageGuide(
     snapshot: MeetingSnapshot?, enabled: Boolean, onShare: () -> Unit, onPickStudent: () -> Unit,
     onCancelRequest: () -> Unit, cancelEnabled: Boolean, modifier: Modifier = Modifier,
+    /** Lesson room: white card on the teacher's light canvas. */
+    light: Boolean = false,
 ) {
+    val ink = if (light) Palette.Ink else Palette.MeetingText
+    val line = if (light) Palette.Line else Palette.MeetingBorder
+    val radius = if (light) Corner.R20 else Corner.R12
     val phase = snapshot?.instruction?.phase
     val session = snapshot?.assistance
     val student = session?.let { current -> snapshot.participants.firstOrNull { it.user.id == current.studentId }?.user?.name }
@@ -90,17 +95,17 @@ internal fun TeacherStageGuide(
         phase == "mirroring" -> DesignContent.MeetingStageMirroring
         else -> DesignContent.MeetingStagePreparing
     }
-    Column(modifier.background(Palette.MeetingTile, RoundedCornerShape(Corner.R12)).border(Space.S1, Palette.MeetingBorder, RoundedCornerShape(Corner.R12))
+    Column(modifier.background(if (light) Palette.White else Palette.MeetingTile, RoundedCornerShape(radius)).border(Space.S1, line, RoundedCornerShape(radius))
         .padding(Space.S24).semantics { liveRegion = LiveRegionMode.Polite },
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(Space.S16, Alignment.CenterVertically)) {
-        Box(Modifier.size(88.dp).background(Palette.MeetingMediaActive, CircleShape), contentAlignment = Alignment.Center) {
-            DesignIcon("screen", Modifier.size(34.dp), Palette.PrimaryOnDark)
+        Box(Modifier.size(88.dp).background(if (light) Palette.ControlActive else Palette.MeetingMediaActive, CircleShape), contentAlignment = Alignment.Center) {
+            DesignIcon("screen", Modifier.size(34.dp), if (light) Palette.Primary else Palette.PrimaryOnDark)
         }
         val size = if (waiting) Type.Heading else Type.Body
-        Text(message, Modifier.widthIn(max = 420.dp), textAlign = TextAlign.Center, color = Palette.MeetingText,
+        Text(message, Modifier.widthIn(max = 420.dp), textAlign = TextAlign.Center, color = ink,
             style = MaterialTheme.typography.bodyLarge.copy(fontSize = size, lineHeight = size * 1.5f), fontWeight = if (waiting) DesignWeight.Bold else DesignWeight.SemiBold)
         if (waiting) Surface(onClick = onCancelRequest, enabled = cancelEnabled, shape = RoundedCornerShape(percent = 50), color = Color.Transparent,
-            contentColor = Palette.MeetingMuted, border = BorderStroke(Space.S1, Palette.MeetingBorder)) {
+            contentColor = if (light) Palette.Muted else Palette.MeetingMuted, border = BorderStroke(Space.S1, line)) {
             Box(Modifier.heightIn(min = Space.S44).widthIn(min = 200.dp).padding(horizontal = Space.S24), contentAlignment = Alignment.Center) {
                 Text(if (session?.status == "pending") DesignContent.MeetingLessonCancelRequest else DesignContent.RemoteAssistStop,
                     style = MaterialTheme.typography.bodyMedium.copy(fontSize = Type.Support, lineHeight = Type.Support * 1.5f), fontWeight = DesignWeight.SemiBold)

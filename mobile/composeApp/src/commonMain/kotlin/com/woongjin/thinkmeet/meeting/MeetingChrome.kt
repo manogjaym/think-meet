@@ -61,9 +61,9 @@ internal fun MeetingLightTheme(content: @Composable () -> Unit) {
 }
 
 @Composable
-internal fun MeetingLightPanel(modifier: Modifier, overlay: Boolean = false, content: @Composable () -> Unit) {
+internal fun MeetingLightPanel(modifier: Modifier, overlay: Boolean = false, /** Lesson room rail card on the light canvas. */ room: Boolean = false, content: @Composable () -> Unit) {
     MeetingLightTheme {
-        Surface(modifier, shape = RoundedCornerShape(Corner.R12), color = Palette.White, contentColor = Palette.Ink, border = if (overlay) BorderStroke(Space.S1, Palette.Line) else null, shadowElevation = if (overlay) Space.S12 else 0.dp) { content() }
+        Surface(modifier, shape = RoundedCornerShape(if (room) Corner.R20 else Corner.R12), color = Palette.White, contentColor = Palette.Ink, border = if (overlay) BorderStroke(Space.S1, Palette.Line) else if (room) BorderStroke(1.5.dp, Palette.Line) else null, shadowElevation = if (overlay) Space.S12 else 0.dp) { content() }
     }
 }
 

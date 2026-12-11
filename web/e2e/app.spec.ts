@@ -40,15 +40,15 @@ test("invitation deep link retains destination through login and student waits",
     await expect(student).toHaveURL(new RegExp(`/lessons/${id}/prejoin`))
     // With the prejoin check, a student waits for a scheduled lesson instead of joining directly.
     await student
-      .getByRole("button", { name: designContent.prejoinWaitAction, exact: true })
+      .getByRole("button", { name: designContent.prejoinEnter, exact: true })
       .click()
     await expect(student).toHaveURL(new RegExp(`/lessons/${id}/waiting`))
     await expect(
-      student.getByRole("heading", { name: "곧 수업이 시작돼요" }),
+      student.getByRole("heading", { name: "선생님을 기다리고 있어요" }),
     ).toBeVisible()
     await student.reload()
     await expect(
-      student.getByRole("heading", { name: "곧 수업이 시작돼요" }),
+      student.getByRole("heading", { name: "선생님을 기다리고 있어요" }),
     ).toBeVisible()
   } finally {
     await context.close()

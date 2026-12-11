@@ -106,12 +106,16 @@ fun MeetingScreen(
     val assistance = snapshot?.assistance
     // The student's screen is on stage: the share bar alone carries the stop action and the guidance stays on the stage.
     val mirroredOnStage = assistance?.takeIf { it.status == "active" && snapshot?.share?.id == it.shareId && snapshot?.share?.assistanceId == it.id }
-    val phase = snapshot?.instruction?.phase
+    // Until the first snapshot the admitted lesson says whether this is a lesson-mode room.
+    val phase = (if (snapshot != null) snapshot.instruction else lesson.instruction)?.phase
     val lessonModes = capabilities.supports(ContractProtocol.FeatureIds.ClassroomLessonModes)
+    // Mockup lesson room: every lesson that uses lesson modes. Rooms without them keep the earlier call layout.
+    val roomLayout = lessonModes && phase != null
+    val started = phase == "classroom" || phase == "mirroring"
     val canShare = snapshot != null && (phase == null || (owner && phase == "classroom"))
-    val showMaterials = owner && canShare
+    val showMaterials = owner && (canShare || (roomLayout && snapshot != null))
     val textbookEnabled = showMaterials && capabilities.supports(ContractProtocol.FeatureIds.ClassroomTextbookPicker)
-    val textbookLayout = textbookEnabled && snapshot.share?.type == "document"
+    val textbookLayout = textbookEnabled && snapshot?.share?.type == "document"
     val modeReady = subscribed && mediaState.connected &&
         snapshot?.participants?.any { it.user.id == user.id && it.online } == true
     var showMirroringStudents by remember { mutableStateOf(false) }
@@ -209,7 +213,7 @@ fun MeetingScreen(
             catch (_: Exception) { active.stopRecording(); recordAgain = true }
         }
         latestContinued(next)
-        next.subject?.let { showMessage(DesignContent.MeetingSubjectSwitched.replace("{subject}", it.name)) }
+        next.subject?.let { showMessage((if (next.teacher.id == user.id) DesignContent.MeetingSubjectSwitched else DesignContent.RoomSubjectChangedStudent).replace("{subject}", it.name)) }
     }
     DisposableEffect(recorder) { onDispose { recorder?.stopRecording() } }
     val screenShare = remember(api, realtime, media, user.id) {
@@ -227,18 +231,57 @@ fun MeetingScreen(
     DisposableEffect(assistanceSession) { onDispose { assistanceSession.close() } }
     fun execute(block: suspend () -> Unit) { scope.launch { try { block() } catch (e: Throwable) { report(e) } } }
 
-    fun openMode(mode: String) {
-        panel = null
-        if (mode == "mirroring") showMirroringStudents = true
-        else if (ownScreen == null || phase != "classroom") screenShare.startCapture()
+    // ---- Lesson room: no mode buttons. Materials enter classroom mode, the mirroring button enters mirroring.
+    var roomBusy by remember { mutableStateOf(false) }
+    val modeBusy = roomBusy
+    var roomConfirm by remember { mutableStateOf<Pair<String, kotlinx.coroutines.CompletableDeferred<Boolean>>?>(null) }
+    suspend fun askRoom(kind: String): Boolean {
+        val answer = kotlinx.coroutines.CompletableDeferred<Boolean>()
+        roomConfirm = kind to answer
+        return try { answer.await() } finally { roomConfirm = null }
     }
-    val latestOpenMode by rememberUpdatedState(::openMode)
-    val modes = remember(realtime) {
-        LessonModeController(RealtimeLessonModeTransport(realtime), scope, { latestReport(it) }, openMaterials = { panel = Panel.Materials }) { latestOpenMode(it) }
+    val onlineStudents = snapshot?.participants.orEmpty().filter { it.online && it.user.role == "student" && it.user.id != user.id && !privateView.hidden(it.user.id) }.map { it.user }
+    var subjectPicker by remember { mutableStateOf(false) }
+    fun startLesson() {
+        if (!modeReady || roomBusy || phase != "preparing") return
+        roomBusy = true
+        scope.launch {
+            try { realtime.send(ContractProtocol.Commands.LessonStart, EmptyPayload()) }
+            catch (error: Throwable) { report(error) } finally { roomBusy = false }
+        }
     }
-    val modeBusy = modes.busy
-    /** `materials` opens the textbook panel instead of the mode's own popup once the mode is entered. */
-    fun selectMode(mode: String, materials: Boolean = false) = modes.select(mode, phase, modeReady, snapshot?.share?.id, assistance?.id, materials)
+    /** Before a textbook, file or screen goes on stage: leave mirroring mode, asking first when the student's screen is in use. */
+    suspend fun ensureClassroom(): Boolean {
+        if (phase != "mirroring") return phase == "classroom"
+        if ((assistance != null || snapshot?.share != null) && !askRoom("classroom")) return false
+        val current = realtime.snapshot.value
+        roomBusy = true
+        return try {
+            realtime.send(ContractProtocol.Commands.LessonModeSet, LessonModeSetPayload("classroom", "mirroring", current?.share?.id, current?.assistance?.id)).instruction?.phase == "classroom"
+        } catch (error: CancellationException) { throw error } catch (error: Exception) { report(error); false } finally { roomBusy = false }
+    }
+    fun startMirroring() {
+        if (!modeReady || roomBusy || !started) return
+        if (onlineStudents.isEmpty()) { showMessage(DesignContent.RoomMirroringNoStudent); return }
+        scope.launch {
+            try {
+                if (snapshot?.share != null && !askRoom("mirroring")) return@launch
+                roomBusy = true
+                val current = realtime.snapshot.value
+                if (current?.instruction?.phase != "mirroring") {
+                    val updated = realtime.send(ContractProtocol.Commands.LessonModeSet, LessonModeSetPayload("mirroring", "classroom", current?.share?.id, null))
+                    if (updated.instruction?.phase != "mirroring") return@launch
+                } else current.share?.let { screenShare.stop(it.id) }
+                if (onlineStudents.size == 1) realtime.send(ContractProtocol.Commands.AssistanceRequest, AssistanceRequestPayload(onlineStudents[0].id))
+                else showMirroringStudents = true
+            } catch (error: Throwable) { report(error) } finally { roomBusy = false }
+        }
+    }
+    val mirroringState = when { mirroredOnStage != null -> MirroringState.Active; assistance != null -> MirroringState.Pending; else -> MirroringState.Idle }
+    // After something was shared, an empty stage is the closing greeting.
+    var hadShare by remember(lesson.id) { mutableStateOf(false) }
+    var everConnected by remember(lesson.id) { mutableStateOf(false) }
+    SideEffect { if (snapshot?.share != null) hadShare = true; if (mediaState.connected) everConnected = true }
 
     val privateEndsShare = snapshot?.share != null || assistance != null
     suspend fun setPrivateLesson(studentId: String?) {
@@ -259,7 +302,6 @@ fun MeetingScreen(
 
     val subjectSwitch = onFollow != null && owner && capabilities.supports(ContractProtocol.FeatureIds.ClassroomSubjectSwitch) &&
         capabilities.supports(ContractProtocol.FeatureIds.ClassroomSubjects)
-    var subjectPicker by remember { mutableStateOf(false) }
     // Phone width (opened from the more menu) shows the subject cards in one column, as in the lesson form.
     var subjectPickerCompact by remember { mutableStateOf(false) }
     var subjectTarget by remember { mutableStateOf<TeacherSubject?>(null) }
@@ -285,10 +327,11 @@ fun MeetingScreen(
         scope.launch {
             try {
                 followRecording.value = recorder?.recording?.value?.active == true
-                api.switchSubject(currentLesson.id, target.id)
+                val next = api.switchSubject(currentLesson.id, target.id)
                 subjectTarget = null
                 subjectPicker = false
-                showMessage(DesignContent.MeetingSubjectSwitching)
+                // The first subject names this same lesson; only a change moves on to a new one.
+                showMessage(if (next.id == currentLesson.id) DesignContent.RoomSubjectReady.replace("{subject}", target.name) else DesignContent.MeetingSubjectSwitching)
                 // The ENDED snapshot with nextLessonId moves this session to the new lesson.
                 realtime.accept(api.snapshot(currentLesson.id))
             } catch (error: CancellationException) { throw error }
@@ -297,7 +340,14 @@ fun MeetingScreen(
         }
     }
     LaunchedEffect(Unit) {
-        if (switched) currentLesson.subject?.let { showMessage(DesignContent.MeetingSubjectSwitched.replace("{subject}", it.name)) }
+        if (switched) currentLesson.subject?.let { showMessage((if (owner) DesignContent.MeetingSubjectSwitched else DesignContent.RoomSubjectChangedStudent).replace("{subject}", it.name)) }
+    }
+    // The teacher names the lesson before the student arrives (classroom.schedule lessons have no subject yet).
+    var firstSubjectAsked by remember(lesson.id) { mutableStateOf(false) }
+    LaunchedEffect(roomLayout, subjectSwitch, subscribed, currentLesson.status, currentLesson.subject?.id) {
+        if (firstSubjectAsked || !roomLayout || !subjectSwitch || !subscribed || snapshot == null || currentLesson.status != "LIVE" || currentLesson.subject != null) return@LaunchedEffect
+        firstSubjectAsked = true
+        subjectPicker = true
     }
 
     LaunchedEffect(showMaterials, panel) {
@@ -393,7 +443,7 @@ fun MeetingScreen(
     val participantControls = if (capabilities.supports(ContractProtocol.FeatureIds.MeetingParticipantControls) && snapshot != null) {
         ParticipantControlState(user.id, currentLesson.teacher.id, phase != null, snapshot.participants,
             control = { payload -> realtime.send(ContractProtocol.Commands.ParticipantControl, payload) },
-            setMicrophone = { media.setMicrophone(it) }, setCamera = { media.setCamera(it) }, report = report)
+            setMicrophone = { media.setMicrophone(it) }, setCamera = { media.setCamera(it) }, report = report, room = roomLayout)
     } else null
     LaunchedEffect(snapshot?.messages?.lastOrNull()?.id, panel) { chat.update(snapshot?.messages, panel == Panel.Chat) }
     LaunchedEffect(notification?.id) {
@@ -403,19 +453,30 @@ fun MeetingScreen(
     }
 
     // One panel body for both the docked column and the narrow-screen overlay.
-    val panelContent: @Composable (closeAfterTextbook: Boolean) -> Unit = { closeAfterTextbook ->
-        panel?.let { current ->
+    val shareScreen: () -> Unit = {
+        if (ownScreen != null) screenShare.stop(ownScreen.id)
+        else if (mediaState.screenCaptureId != 0L) screenShare.stopCapture()
+        else scope.launch { try { if (ensureClassroom()) screenShare.startCapture() } catch (error: Throwable) { report(error) } }
+    }
+    val panelContent: @Composable (shown: Panel?, closeAfterTextbook: Boolean) -> Unit = { shown, closeAfterTextbook ->
+        shown?.let { current ->
             MeetingPanel(current, api, currentLesson, user, snapshot, realtime, onClose = { panel = null }, report = report,
                 chatDraft = chatDraft, media = media, mediaState = mediaState, onPanel = { panel = it }, unread = unread,
                 miniVisible = miniVisible, onMini = { miniPreference = !miniVisible }, pipState = pipState, pipEnabled = pipEnabled,
                 textbookEnabled = textbookEnabled, textbookConnected = modeReady, closeAfterTextbook = closeAfterTextbook,
                 onSubject = if (subjectSwitch) ({ panel = null; subjectPicker = true }) else null,
+                roomMode = roomLayout, ensureClassroom = if (roomLayout) ({ ensureClassroom() }) else null,
+                onShareScreen = shareScreen.takeIf { roomLayout && owner }, screenSharing = ownScreen != null || mediaState.screenCaptureId != 0L,
                 onPip = { execute { api.requireFeature(ContractProtocol.FeatureIds.MeetingPip); try { pip.enter() } catch (error: Throwable) { if (error is CancellationException || pip.state.value.error == null) throw error } } })
         }
     }
 
     MeetingStageTheme {
-    BoxWithConstraints(Modifier.fillMaxSize().background(Palette.MeetingCanvas)) {
+    val canvas = if (!roomLayout) Palette.MeetingCanvas else if (owner) Palette.Canvas else Palette.RoomCanvas
+    // The entering overlay is dark; after it the teacher's room is light.
+    val lightBars = roomLayout && owner && everConnected
+    DisposableEffect(lightBars) { roomLightBars.value = lightBars; onDispose { roomLightBars.value = false } }
+    BoxWithConstraints(Modifier.fillMaxSize().background(canvas)) {
         var retainedSize by remember { mutableStateOf<DpSize?>(null) }
         val currentSize = DpSize(maxWidth, maxHeight)
         SideEffect { if (!compactSystemPip) retainedSize = currentSize }
@@ -424,20 +485,28 @@ fun MeetingScreen(
         // Preserve document/annotation/chat state while only the compact native renderer is visible.
         val presentation = if (compactSystemPip) Modifier.alpha(0f).clearAndSetSemantics {} else Modifier
         CompositionLocalProvider(LocalMeetingVideoRendering provides !compactSystemPip) {
-        BoxWithConstraints(mainSize.then(presentation).background(Palette.MeetingCanvas).safeDrawingPadding()) {
+        BoxWithConstraints(mainSize.then(presentation).background(canvas).safeDrawingPadding()) {
             val windowWidth = maxWidth
             val compact = windowWidth <= LayoutToken.MeetingCompactBreakpoint
             SideEffect { subjectPickerCompact = compact }
             val overlayPanel = maxWidth <= LayoutToken.MeetingOverlayBreakpoint
             val dockedTextbook = !overlayPanel && textbookLayout && panel == Panel.Materials
             // Wide owner screens keep participant videos and the materials card in a right rail; a panel replaces the card.
-            val teacherRail = owner && lessonModes && phase != null && !overlayPanel && !compactSystemPip
+            val teacherRail = owner && roomLayout && started && !overlayPanel && !compactSystemPip
             val sideWidth = if (overlayPanel) LayoutToken.MeetingPanelWidth else if (maxWidth <= LayoutToken.MeetingMediumBreakpoint) LayoutToken.MeetingPanelNarrowWidth else LayoutToken.MeetingPanelWidth
             val bodyPadding = if (compact) Space.S10 else if (maxWidth <= LayoutToken.MeetingMediumBreakpoint) Space.S16 else Space.S20
             CompositionLocalProvider(LocalMeetingCompact provides compact, LocalMeetingViewportWidth provides maxWidth, LocalMeetingShort provides (maxHeight <= LayoutToken.MeetingShortHeight && !compact),
-                LocalParticipantControls provides participantControls) {
+                LocalParticipantControls provides participantControls, LocalRoomLayout provides roomLayout, LocalLightStage provides (roomLayout && owner)) {
             Column(Modifier.fillMaxSize()) {
-                MeetingHeader(currentLesson, mediaState, socketConnected, snapshot?.serverTime, grid, compact, windowWidth,
+                if (roomLayout) RoomTopBar(currentLesson, owner, currentLesson.subject?.name.takeIf { capabilities.supports(ContractProtocol.FeatureIds.ClassroomSubjects) },
+                    snapshot?.instruction?.startedAt ?: currentLesson.startedAt, snapshot?.serverTime, showTimer = started, recording = recordingState.active,
+                    connected = mediaState.connected && socketConnected, reconnecting = mediaState.reconnecting, unread = unread, chatOpen = panel == Panel.Chat,
+                    microphone = mediaState.microphone, camera = mediaState.camera, compact = compact,
+                    onMicrophone = if (participantControls == null) ({ execute { media.setMicrophone(!mediaState.microphone) } }) else null,
+                    onCamera = if (participantControls == null) ({ execute { media.setCamera(!mediaState.camera) } }) else null,
+                    onChat = { panel = if (panel == Panel.Chat) null else Panel.Chat }, onSubject = if (subjectSwitch) ({ subjectPicker = true }) else null,
+                    subjectEnabled = socketConnected && !busy && !subjectBusy && currentLesson.status == "LIVE", onEnd = { confirmLeave = true }, onLeave = { confirmLeave = true })
+                else MeetingHeader(currentLesson, mediaState, socketConnected, snapshot?.serverTime, grid, compact, windowWidth,
                     instructionPhase = phase, instructionStartedAt = snapshot?.instruction?.startedAt,
                     subjectName = currentLesson.subject?.name.takeIf { capabilities.supports(ContractProtocol.FeatureIds.ClassroomSubjects) },
                     showLayout = !teacherRail && snapshot?.share == null && !waitingPrivate, recording = recordingState.active, onLayout = { grid = !grid })
@@ -452,11 +521,6 @@ fun MeetingScreen(
                         }
                     }
                 }
-                if (owner && lessonModes && phase != null && !compactSystemPip) {
-                    MeetingLessonModes(activeLessonMode(phase, snapshot?.share, assistance), modeReady && !modeBusy && !busy, assistanceEnabled, onMode = ::selectMode,
-                        privateActive = privateView.active.takeIf { privateSupported }, privateEnabled = modeReady && !privateBusy && !busy,
-                        onPrivate = { panel = null; showPrivateLesson = true })
-                }
                 if (privateView.active && !waitingPrivate && !compactSystemPip) {
                     val studentName = people.firstOrNull { it.id == privateView.studentId }?.name ?: "학생"
                     PrivateLessonStatus(if (owner) DesignContent.MeetingPrivateActiveTeacher.replace("{name}", studentName) else DesignContent.MeetingPrivateActiveStudent,
@@ -464,7 +528,7 @@ fun MeetingScreen(
                         onEnd = if (owner && privateSupported) ::endPrivateLesson else null, enabled = modeReady && !privateBusy && !busy)
                 }
                 // The owner rail's stage guide shows a pending/preparing request and its cancel button itself.
-                if (assistanceEnabled && assistance != null && (owner || assistance.studentId == user.id) && !(teacherRail && snapshot?.share == null) && mirroredOnStage == null) {
+                if (assistanceEnabled && assistance != null && (owner || assistance.studentId == user.id) && !(owner && roomLayout && snapshot?.share == null) && mirroredOnStage == null) {
                     RemoteAssistanceControls(assistance, user, remoteState.supported && (pipState.supported || !remote.showsPointerOverOtherApps), assistanceBusy,
                         Modifier.fillMaxWidth().padding(horizontal = bodyPadding, vertical = Space.S4),
                         onApprove = { assistanceSession.approve(assistance.id) },
@@ -478,7 +542,7 @@ fun MeetingScreen(
                         Modifier.fillMaxWidth().padding(horizontal = bodyPadding).background(Palette.WarningSurface, RoundedCornerShape(Corner.R8)).padding(Space.S10),
                         style = MaterialTheme.typography.bodySmall, color = Palette.Ink)
                 }
-                Box(Modifier.weight(1f).fillMaxWidth().padding(horizontal = bodyPadding).padding(bottom = Space.S12)) {
+                Box(Modifier.weight(1f).fillMaxWidth().padding(horizontal = bodyPadding).padding(top = if (roomLayout) Space.S12 else 0.dp, bottom = Space.S12)) {
                     Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(Space.S16)) {
                         Box(Modifier.weight(1f).fillMaxHeight()) {
                             val current = snapshot
@@ -489,10 +553,17 @@ fun MeetingScreen(
                                 captureEnabled = notesEnabled && admission.admissionId != null && !compactSystemPip,
                                 onCapture = capture::capture,
                                 textbookLayout = textbookLayout, dockedParticipants = dockedTextbook || teacherRail)
-                            else if (teacherRail) TeacherStageGuide(current, enabled = modeReady && !modeBusy && !busy,
-                                onShare = { selectMode("classroom") }, onPickStudent = { selectMode("mirroring") },
-                                onCancelRequest = { assistance?.let { current -> execute { assistanceSession.stop(current.id) } } }, cancelEnabled = !assistanceBusy,
-                                modifier = Modifier.fillMaxSize())
+                            else if (roomLayout && owner && assistance != null) TeacherStageGuide(current, enabled = false, onShare = {}, onPickStudent = {},
+                                onCancelRequest = { execute { assistanceSession.stop(assistance.id) } }, cancelEnabled = !assistanceBusy,
+                                modifier = Modifier.fillMaxSize(), light = true)
+                            else if (teacherRail) RoomStageGuide(Modifier.fillMaxSize())
+                            else if (roomLayout) RoomFaces(currentLesson, user, current, media, visibleMedia, compact, Modifier.fillMaxSize()) {
+                                if (owner) { if (!started) RoomGreetBar(currentLesson, current, currentLesson.subject?.name, compact, enabled = modeReady && !modeBusy && !busy,
+                                    onStart = { if (subjectSwitch && currentLesson.subject == null) subjectPicker = true else startLesson() },
+                                    onSubject = if (subjectSwitch) ({ subjectPicker = true }) else null) }
+                                else com.woongjin.thinkmeet.ui.LessonText(if (hadShare) DesignContent.RoomStudentBye else DesignContent.RoomStudentGreet, Modifier.fillMaxWidth().padding(vertical = Space.S4),
+                                    color = Palette.RoomSoftText, fontSize = Type.Support, fontWeight = DesignWeight.SemiBold, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                            }
                             else ParticipantGallery(current, currentLesson, user, media, visibleMedia, grid, Modifier.fillMaxSize())
                             if (miniVisible && miniTarget != null && !pipState.active && !pipState.transitioning && fatalError == null && !exited && !busy) {
                                 FloatingMiniVideo(media, visibleMedia, miniTarget, videoName(miniTarget), !compact, miniPosition,
@@ -501,20 +572,22 @@ fun MeetingScreen(
                         }
                         if (teacherRail || (!overlayPanel && panel != null)) {
                             BoxWithConstraints(Modifier.width(sideWidth).fillMaxHeight()) {
-                            // Spare height goes to the rail videos first (two tiles up to 200dp), then to the materials card.
-                            val railVideos = (maxHeight - 300.dp).coerceIn(184.dp, 408.dp)
-                            Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(if (teacherRail) Space.S12 else Space.S8)) {
+                            // The room rail keeps about 370dp for the materials panel (tabs, add button, book and its pages) plus the
+                            // mirroring button; the videos take what is left (two tiles up to 200dp) and page when both do not fit.
+                            val railVideos = (maxHeight - if (teacherRail) 440.dp else 300.dp).coerceIn(184.dp, 408.dp)
+                            Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(if (teacherRail) Space.S10 else Space.S8)) {
                                 val current = snapshot
-                                if (current != null && teacherRail && panel == null) {
+                                // Room rail: student and own tiles, then the materials panel (chat takes its place), then mirroring.
+                                if (current != null && teacherRail) {
                                     SharedParticipants(current, user, media, visibleMedia, Modifier.fillMaxWidth().height(railVideos), horizontal = false, docked = true, rail = true)
-                                } else if (current != null && (dockedTextbook || teacherRail)) {
+                                } else if (current != null && dockedTextbook) {
                                     SharedParticipants(current, user, media, visibleMedia, Modifier.fillMaxWidth(), horizontal = true, docked = true)
                                 }
-                                if (panel != null) MeetingLightPanel(Modifier.weight(1f).fillMaxWidth()) {
-                                    panelContent(false)
-                                } else MaterialsCard(textbookEnabled = modeReady && !modeBusy && !busy, onTextbook = { selectMode("classroom", materials = true) },
-                                    modifier = Modifier.weight(1f).fillMaxWidth(), subjectEnabled = socketConnected && !busy && !subjectBusy && currentLesson.status == "LIVE",
-                                    onSubject = if (subjectSwitch) ({ subjectPicker = true }) else null)
+                                MeetingLightPanel(Modifier.weight(1f).fillMaxWidth(), room = teacherRail) {
+                                    panelContent(panel ?: Panel.Materials.takeIf { teacherRail }, false)
+                                }
+                                if (teacherRail) MirroringButton(mirroringState, modeReady && !modeBusy && !busy && assistanceEnabled && !assistanceBusy, Modifier.fillMaxWidth(),
+                                    onStart = ::startMirroring, onStop = { assistance?.let { session -> execute { assistanceSession.stop(session.id) } } })
                             }
                             }
                         }
@@ -524,10 +597,15 @@ fun MeetingScreen(
                         // Match the web's side overlay; no separate native dialog covers system PiP.
                         Box(Modifier.fillMaxSize().background(Palette.Black.copy(alpha = .33f)).clickable { panel = null })
                         MeetingLightPanel(Modifier.align(Alignment.CenterEnd).width(sideWidth.coerceAtMost(windowWidth - Space.S32)).fillMaxHeight(), overlay = true) {
-                            panelContent(true)
+                            panelContent(panel, true)
                         }
                     }
                 }
+                if (roomLayout) {
+                    if (owner && started && !teacherRail && !compactSystemPip) RoomActions(panel == Panel.Materials, mirroringState, modeReady && !modeBusy && !busy && assistanceEnabled && !assistanceBusy,
+                        onMaterials = { panel = if (panel == Panel.Materials) null else Panel.Materials }, onStart = ::startMirroring,
+                        onStop = { assistance?.let { session -> execute { assistanceSession.stop(session.id) } } })
+                } else
                 MeetingControls(
                     compact = compact, owner = owner, microphone = mediaState.microphone, camera = mediaState.camera,
                     sharing = ownScreen != null || mediaState.screenCaptureId != 0L || (assistance?.studentId == user.id && mediaState.screenSharing),
@@ -556,6 +634,8 @@ fun MeetingScreen(
                     modifier = Modifier.align(Alignment.BottomEnd).padding(horizontal = if (compact) Space.S12 else Space.S24).padding(bottom = if (compact) 100.dp else 112.dp).widthIn(max = 360.dp).fillMaxWidth())
             }
             SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(bottom = Space.S96))
+            if (lessonModes && !everConnected && fatalError == null && (roomLayout || snapshot == null) && !compactSystemPip)
+                RoomEntering(owner, currentLesson.teacher.name, compact, Modifier.fillMaxSize())
             }
         }
         }
@@ -577,23 +657,23 @@ fun MeetingScreen(
             }
         }
     }
-    modes.confirm?.takeUnless { compactSystemPip }?.let {
+    roomConfirm?.takeUnless { compactSystemPip }?.let { (kind, answer) ->
         MeetingLightTheme {
-            AlertDialog(onDismissRequest = modes::dismiss,
-                title = { Text(DesignContent.MeetingLessonSwitchTitle) },
-                text = { Text(DesignContent.MeetingLessonSwitchCopy) },
-                confirmButton = { TextButton(enabled = modeReady && !modeBusy, onClick = { modes.confirmChange(modeReady) }) { Text(DesignContent.MeetingLessonSwitchAction) } },
-                dismissButton = { TextButton(onClick = modes::dismiss) { Text("취소") } })
+            AlertDialog(onDismissRequest = { answer.complete(false) },
+                title = { Text(if (kind == "classroom") DesignContent.RoomTextbookEndsMirroringTitle else DesignContent.RoomMirroringEndsShareTitle) },
+                text = { Text(if (kind == "classroom") DesignContent.RoomTextbookEndsMirroring else DesignContent.RoomMirroringEndsShare) },
+                confirmButton = { TextButton(enabled = modeReady, onClick = { answer.complete(true) }) { Text(DesignContent.MeetingLessonSwitchAction) } },
+                dismissButton = { TextButton(onClick = { answer.complete(false) }) { Text("취소") } })
         }
     }
     if (showMirroringStudents && owner && phase == "mirroring" && !compactSystemPip) {
         MeetingLightTheme {
             MirroringStudentDialog(
-                students = snapshot.participants.filter { it.online && it.user.role == "student" && it.user.id != user.id && !privateView.hidden(it.user.id) }.map { it.user },
+                students = onlineStudents,
                 connected = modeReady,
                 blocked = when {
                     assistance != null -> DesignContent.MeetingMirroringRequestInProgress
-                    snapshot.share != null -> DesignContent.RemoteAssistStopShareFirst
+                    snapshot?.share != null -> DesignContent.RemoteAssistStopShareFirst
                     else -> null
                 },
                 onClose = { showMirroringStudents = false },
@@ -620,9 +700,13 @@ fun MeetingScreen(
             dismissButton = { TextButton(onClick = { privateEndConfirm = false }) { Text("취소") } })
     }
     if (subjectSwitch && subjectPicker && subjectTarget == null && !compactSystemPip) MeetingLightTheme {
+        // A lesson made without a subject takes its first one in place: nothing ends, so there is nothing to confirm.
+        val first = currentLesson.subject == null
         LessonSubjectPickerDialog(subjects, subjectsFailed, { subjectRetry++ }, currentLesson.subject?.id, subjectLessons, currentLesson.teacher.id,
-            wide = !subjectPickerCompact, required = true, onClose = { subjectPicker = false }) { selected ->
-            if (selected != null && selected.id != currentLesson.subject?.id) subjectTarget = selected
+            wide = !subjectPickerCompact, required = true, onClose = { subjectPicker = false },
+            title = DesignContent.RoomFirstSubjectTitle.takeIf { first }, description = DesignContent.RoomFirstSubjectCopy.takeIf { first }) { selected ->
+            if (selected == null || selected.id == currentLesson.subject?.id) return@LessonSubjectPickerDialog
+            if (first) switchSubject(selected) else subjectTarget = selected
         }
     }
     subjectTarget?.takeUnless { compactSystemPip }?.let { target ->
@@ -643,7 +727,14 @@ fun MeetingScreen(
     if (recordAgain && recorder != null && !compactSystemPip) MeetingLightTheme {
         RecordingPromptDialog(onChoice = { record -> recordAgain = false; if (record) beginRecording(recorder) }, onDismiss = { recordAgain = false })
     }
-    if (confirmLeave && !compactSystemPip) AlertDialog(
+    if (confirmLeave && !compactSystemPip && roomLayout) MeetingLightTheme {
+        AlertDialog(onDismissRequest = { if (!busy) confirmLeave = false },
+            title = { Text(if (owner) DesignContent.RoomEndTitle else DesignContent.RoomLeaveTitle) },
+            text = { Text(if (owner) DesignContent.RoomEndCopy else DesignContent.RoomLeaveCopy) },
+            confirmButton = { TextButton(enabled = !busy, onClick = { session.leave(owner) }) { Text(if (owner) DesignContent.RoomEnd else DesignContent.RoomLeaveAction, color = Palette.Danger) } },
+            dismissButton = { TextButton(enabled = !busy, onClick = { confirmLeave = false }) { Text("취소") } })
+    }
+    else if (confirmLeave && !compactSystemPip) AlertDialog(
         onDismissRequest = { if (!busy) confirmLeave = false },
         title = { Text(if (owner) "수업에서 나갈까요?" else "수업을 나갈까요?") },
         text = { Text(if (owner) "혼자 나가면 수업이 계속됩니다. 모두 종료하면 참여자의 연결이 종료됩니다." else "수업이 진행 중이면 다시 입장할 수 있어요.") },

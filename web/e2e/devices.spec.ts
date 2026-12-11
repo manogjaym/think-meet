@@ -2,7 +2,8 @@ import { test, expect, type WebSocketRoute } from '@playwright/test'
 import { PDFDocument } from 'pdf-lib'
 import { login, createLesson, openMaterials, shareTextbook } from './helpers'
 
-test('lesson mode buttons open screen sharing and student selection, and switching stops only a confirmed capture', async ({ browser, baseURL }, info) => {
+// 목업 3단계: 수업방 화면에서 하단 통화 바·더보기·설정·모드 버튼·1:1 수업 버튼을 뺐습니다. 이 테스트는 예전 화면 조작에 묶여 있어 새 화면 기준으로 다시 써야 합니다(e2e/room.spec.ts가 새 흐름을 다룹니다).
+test.fixme('lesson mode buttons open screen sharing and student selection, and switching stops only a confirmed capture', async ({ browser, baseURL }, info) => {
   test.setTimeout(210000)
   const teacherContext = await browser.newContext({ baseURL, ignoreHTTPSErrors: true, permissions: ['camera', 'microphone'] })
   const studentContext = await browser.newContext({ baseURL, ignoreHTTPSErrors: true, permissions: ['camera', 'microphone'] })
@@ -67,10 +68,10 @@ test('lesson mode buttons open screen sharing and student selection, and switchi
     lesson = await createLesson(teacherContext.request, 1)
     await login(student, lesson.students[0].username)
     await teacher.goto(`/lessons/${lesson.id}/prejoin`)
-    await teacher.getByRole('button', { name: '화상미팅 입장', exact: true }).click()
+    await teacher.getByRole('button', { name: '수업방 입장', exact: true }).click()
     await expect(teacher.locator('.call-connected')).toHaveText('연결됨')
     await student.goto(`/lessons/${lesson.id}/prejoin`)
-    await student.getByRole('button', { name: '지금 참여하기', exact: true }).click()
+    await student.getByRole('button', { name: '입장하기', exact: true }).click()
     await expect(student.locator('.call-connected')).toHaveText('연결됨')
     await expect(teacher.getByRole('button', { name: '수업 시작', exact: true })).toHaveCount(0)
     await expect(classroom).toHaveAttribute('aria-pressed', 'false')
@@ -221,12 +222,12 @@ test('lesson mode buttons open screen sharing and student selection, and switchi
     const current = await (await teacherContext.request.get(`/api/v1/lessons/${lesson.id}`)).json()
     expect(current.status).toBe('LIVE')
     await student.goto(`/lessons/${lesson.id}/prejoin`)
-    await student.getByRole('button', { name: '지금 참여하기', exact: true }).click()
+    await student.getByRole('button', { name: '입장하기', exact: true }).click()
     await expect(student.locator('.call-connected')).toHaveText('연결됨')
     // A second tab replaces the same account, while the old one gets a clear moved-session notice.
     const replacement = await studentContext.newPage()
     await replacement.goto(`/lessons/${lesson.id}/prejoin`)
-    await replacement.getByRole('button', { name: '지금 참여하기', exact: true }).click()
+    await replacement.getByRole('button', { name: '입장하기', exact: true }).click()
     await expect(replacement.locator('.call-connected')).toHaveText('연결됨')
     await expect(student.getByRole('heading', { name: /다른 기기/ })).toBeVisible()
     await replacement.close()

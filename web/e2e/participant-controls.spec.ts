@@ -53,16 +53,18 @@ test('teacher controls a student microphone, camera and annotation permission; s
     const studentUser = lesson.students[0]
     await login(student, studentUser.username)
     await teacher.goto(`/lessons/${lesson.id}/prejoin`)
-    await teacher.getByRole('button', { name: '화상미팅 입장', exact: true }).click()
+    await teacher.getByRole('button', { name: '수업방 입장', exact: true }).click()
     await teacher.getByRole('dialog', { name: '화면 녹화를 진행할까요?' }).getByRole('button', { name: '녹화 없이 시작', exact: true }).click()
     await expect(teacher.locator('.call-connected')).toHaveText('연결됨')
     await student.goto(`/lessons/${lesson.id}/prejoin`)
-    await student.getByRole('button', { name: '지금 참여하기', exact: true }).click()
+    await student.getByRole('button', { name: '입장하기', exact: true }).click()
     await expect(student.locator('.call-connected')).toHaveText('연결됨')
 
-    // Start the lesson in classroom mode and dismiss the screen picker; annotation permission needs lesson modes.
-    await teacher.getByRole('button', { name: '수업방 모드', exact: true }).click()
-    await teacher.getByRole('dialog', { name: '화면 공유', exact: true }).getByRole('button', { name: '취소', exact: true }).click()
+    // Start the lesson; annotation permission needs lesson modes.
+    // A lesson without a subject opens the first-subject picker; choose one so the room is free.
+    await teacher.locator('.lesson-subject-card').first().click({ timeout: 5000 }).catch(() => {})
+    await teacher.getByRole('button', { name: '수업 시작', exact: true }).click()
+    await expect(teacher.locator('.room-stage-guide')).toBeVisible()
 
     const studentName = studentUser.name
     const teacherName = lesson.teacher.name
@@ -70,26 +72,28 @@ test('teacher controls a student microphone, camera and annotation permission; s
     await expect(remoteControls).toBeVisible()
     // The owner rail shows one tile per page here, with the teacher's own tile on the next page.
     const ownTile = teacher.locator(`.video-tile[data-participant="${lesson.teacher.id}"]`)
-    const ownControls = teacher.getByRole('group', { name: `${teacherName} 참여자 제어` })
+    const ownControls = teacher.getByRole('group', { name: '나 (선생님) 참여자 제어' })
     const nextPage = teacher.getByRole('button', { name: '다음 참가자 페이지', exact: true })
-    if (!await ownTile.isVisible() && await nextPage.isEnabled()) await nextPage.click()
+    if (!await ownTile.isVisible() && await nextPage.count() && await nextPage.isEnabled()) await nextPage.click()
     await expect(ownControls).toBeVisible()
-    // At phone width the teacher's own mic/camera stay in the call bar only.
+    // The lesson room has no call bar: at phone width the teacher's own mic/camera stay under the tile too.
     await teacher.setViewportSize({ width: 390, height: 844 })
     await expect(ownTile).toBeVisible()
-    await expect(ownControls).toHaveCount(0)
+    await expect(ownControls).toBeVisible()
     await teacher.setViewportSize({ width: 1280, height: 800 })
     const previousPage = teacher.getByRole('button', { name: '이전 참가자 페이지', exact: true })
-    if (await previousPage.isEnabled()) await previousPage.click()
+    if (await previousPage.count() && await previousPage.isEnabled()) await previousPage.click()
     await expect(remoteControls).toBeVisible()
     await expect(student.getByRole('group', { name: `${studentName} 참여자 제어` })).toHaveCount(0)
-    await expect(student.getByRole('group', { name: `${teacherName} 참여자 제어` })).toHaveCount(0)
+    await expect(student.getByRole('group', { name: /참여자 제어$/ })).toHaveCount(0)
     await expect(student.getByRole('button', { name: /판서 허용/ })).toHaveCount(0)
 
     // Microphone and camera off/on reach the student's device and show a notice there.
     await remoteControls.getByRole('button', { name: `${studentName} 마이크 끄기`, exact: true }).click()
     await expect(student.getByRole('status').filter({ hasText: '선생님이 마이크를 껐어요.' })).toBeVisible()
-    await expect(student.locator('.call-controls').getByRole('button', { name: '마이크 켜기', exact: true })).toBeVisible()
+    // The student only sees the state in the top bar; the teacher controls the devices.
+    await expect(student.locator('.room-top').getByRole('img', { name: '마이크 꺼짐', exact: true })).toBeVisible()
+    await expect(student.locator('.room-top button')).toHaveCount(1)
     await expect(remoteControls.getByRole('button', { name: `${studentName} 마이크 켜기`, exact: true })).toBeVisible()
     await remoteControls.getByRole('button', { name: `${studentName} 카메라 끄기`, exact: true }).click()
     await expect(student.getByRole('status').filter({ hasText: '선생님이 카메라를 껐어요.' })).toBeVisible()
@@ -100,10 +104,6 @@ test('teacher controls a student microphone, camera and annotation permission; s
     await expect(remoteControls.getByRole('button', { name: `${studentName} 마이크 끄기`, exact: true })).toBeVisible()
     await remoteControls.getByRole('button', { name: `${studentName} 카메라 켜기`, exact: true }).click()
     await expect(remoteControls.getByRole('button', { name: `${studentName} 카메라 끄기`, exact: true })).toBeVisible()
-
-    // The student's own call bar button still works and the teacher sees the real state.
-    await student.locator('.call-controls').getByRole('button', { name: '마이크 끄기', exact: true }).click()
-    await expect(remoteControls.getByRole('button', { name: `${studentName} 마이크 켜기`, exact: true })).toBeVisible()
 
     // Annotation permission is stored and announced to the student.
     const annotation = remoteControls.getByRole('button', { name: `${studentName} 판서 허용`, exact: true })
@@ -117,7 +117,8 @@ test('teacher controls a student microphone, camera and annotation permission; s
     await expect(student.getByRole('status').filter({ hasText: '선생님이 판서 허용을 해제했어요.' })).toBeVisible()
 
     // On a shared screen the student's annotation tools follow the permission.
-    await teacher.getByRole('button', { name: '수업방 모드', exact: true }).click()
+    await teacher.locator('.room-tabs').getByRole('button', { name: '파일' }).click()
+    await teacher.getByRole('button', { name: '내 화면 공유', exact: true }).click()
     const sourceDialog = teacher.getByRole('dialog', { name: '화면 공유', exact: true })
     await sourceDialog.getByRole('button', { name: '전체 화면', exact: false }).click()
     await sourceDialog.getByRole('button', { name: '화면 공유하기', exact: true }).click()

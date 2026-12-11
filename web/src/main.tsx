@@ -6,6 +6,7 @@ import "./home.css"
 import "./lessons.css"
 import "./join.css"
 import "./meeting.css"
+import "./room.css"
 import "./navigation.css"
 
 ReactDOM.createRoot(document.getElementById("root")!).render(

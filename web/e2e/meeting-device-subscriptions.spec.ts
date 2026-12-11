@@ -85,7 +85,8 @@ function installStudentMicrophone() {
   }
 }
 
-test("participant and speaker updates keep the camera preview and microphone meter running", async ({ browser, baseURL }) => {
+// 목업 3단계: 수업방 화면에서 하단 통화 바·더보기·설정·모드 버튼·1:1 수업 버튼을 뺐습니다. 이 테스트는 예전 화면 조작에 묶여 있어 새 화면 기준으로 다시 써야 합니다(e2e/room.spec.ts가 새 흐름을 다룹니다).
+test.fixme("participant and speaker updates keep the camera preview and microphone meter running", async ({ browser, baseURL }) => {
   const contextOptions = { baseURL, ignoreHTTPSErrors: true, permissions: ["camera", "microphone"] }
   // The teacher's gallery speaker view exists below the owner rail breakpoint (wide owner screens show the rail instead).
   const teacherContext = await browser.newContext({ ...contextOptions, viewport: { width: 860, height: 1000 } })
@@ -104,7 +105,7 @@ test("participant and speaker updates keep the camera preview and microphone met
 
     const prejoin = `/lessons/${lesson.id}/prejoin`
     await teacher.goto(prejoin)
-    await teacher.getByRole("button", { name: "화상미팅 입장", exact: true }).click()
+    await teacher.getByRole("button", { name: "수업방 입장", exact: true }).click()
     await expect(teacher.locator(".call-connected")).toHaveText("연결됨")
     const controls = teacher.locator(".call-controls")
     await controls.getByRole("button", { name: "더보기", exact: true }).click()
@@ -128,7 +129,7 @@ test("participant and speaker updates keep the camera preview and microphone met
 
     await teacher.getByRole("button", { name: "발표자 보기로 전환" }).click()
     await student.goto(prejoin)
-    await student.getByRole("button", { name: "지금 참여하기", exact: true }).click()
+    await student.getByRole("button", { name: "입장하기", exact: true }).click()
     await expect(student.locator(".call-connected")).toHaveText("연결됨")
     const tiles = teacher.locator(".video-grid [data-participant]")
     const studentTile = tiles.and(teacher.locator(`[data-participant="${studentUser.id}"]`))

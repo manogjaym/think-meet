@@ -113,7 +113,7 @@ function Application() {
         isEditing={screen === "form" && !!lessonId} setScreen={setScreen} onNotes={openNotes} onLogout={auth.logout}
       />}
       <div className="app-main">
-      {!(screen === "attendance" && features.attendance) && <TopBar
+      {!(screen === "attendance" && features.attendance) && screen !== "waiting" && screen !== "ended" && <TopBar
         user={user}
         role={user.role}
         onLogout={auth.logout}

@@ -399,18 +399,20 @@ function CaptureArchive({ role }: { role: Role }) {
   const subjects = useSubjectFilter(lessons, key => { if (!keepTitle(lessons, title, key)) setTitle("") })
   const visible = entries?.filter(entry => subjects.matches(entry.lesson) && (!title || entry.lesson.title === title)) ?? []
   // Newest first, so a lesson that only has a recording sorts like one with saved screens.
-  const groups = groupBy([...visible].sort((a, b) => Date.parse(b.time) - Date.parse(a.time)), entry => entry.lesson.id)
+  // Students see one card per day of lessons: a lesson that changed subject is several lessons of one sitting.
+  const groups = groupBy([...visible].sort((a, b) => Date.parse(b.time) - Date.parse(a.time)), entry => role === "student" ? noteDay(entry.lesson.startsAt) : entry.lesson.id)
   const sources = role === "teacher" ? ["self"] as const : ["self", "teacher"] as const
   const error = list.error ?? recordings.error
   return <>
     {subjects.chips}
-    <LessonChips lessons={lessons.filter(subjects.matches)} title={title} onChange={setTitle} />
+    {role !== "student" && <LessonChips lessons={lessons.filter(subjects.matches)} title={title} onChange={setTitle} />}
     {!entries ? <ListStatus error={error} retry={() => { list.reload(); recordings.reload() }} /> : !groups.length ? <Empty icon="camera">{copy.notesCapturesEmpty}</Empty> : <div className="note-grid">
       {groups.map(([key, rows]) => {
         const captures = rows.flatMap(row => row.capture ? [row.capture] : [])
         const lessonVideos = rows.flatMap(row => row.recording ? [row.recording] : [])
         return <article key={key} className="note-card note-capture-card">
-          <h3>{noteDateLabel(rows[0].lesson.startsAt)} · {rows[0].lesson.title}</h3>
+          <h3>{noteDateLabel(rows[0].lesson.startsAt)} · {role === "student" ? copy.notesLessonOneToOne : rows[0].lesson.title}</h3>
+          {role === "student" && <p className="note-subject-tags">{[...new Set(rows.flatMap(row => row.lesson.subject ? [row.lesson.subject.name] : []))].map(name => <span key={name}>{name}</span>)}</p>}
           {sources.map(source => {
             const images = captures.filter(row => row.source === source)
             return <button key={source} className={`note-row ${source === "teacher" ? "accent" : ""}`} disabled={!images.length} onClick={() => { setIndex(0); setGroup(images) }}>

@@ -103,23 +103,25 @@ function Application() {
   // meeting.observer: admin and parent accounts have their own list and read-only lesson screen.
   if (isObserverRole(user.role)) return <Suspense fallback={<Status />}><ObserverApp user={user} route={route} navigate={navigate} onLogout={() => void auth.logout()} /></Suspense>
   // Teachers keep the navigation rail on every management screen; it is hidden from device check to lesson end.
-  const rail = user.role === "teacher" && (screen === "home" || screen === "form" || screen === "detail" || (screen === "students" && features.attendance) || (screen === "attendance" && features.attendance) || (screen === "class-notes" && features.notes))
-  const railRoot = rail && (screen === "home" || screen === "students" || screen === "class-notes")
+  const rail = user.role === "teacher" && (screen === "home" || screen === "records" || screen === "form" || screen === "detail" || (screen === "students" && features.attendance) || (screen === "attendance" && features.attendance) || (screen === "class-notes" && features.notes))
+  const railRoot = rail && (screen === "home" || screen === "records" || screen === "students" || screen === "class-notes")
+  // A teacher's finished or cancelled lesson opens as its record, which has its own header.
+  const teacherRecord = screen === "detail" && user.role === "teacher" && detail.selected?.id === lessonId && (detail.selected?.status === "ENDED" || detail.selected?.status === "CANCELLED")
   const openNotes = (tab: "worksheets" | "records") => { rememberScroll(); navigate(`/class-notes?tab=${tab}`) }
   return (
     <div className={`app ${screen === "meeting" ? "app-meeting" : screen === "home" ? "app-home" : ""} ${rail ? `app-rail ${railRoot ? "" : "app-rail-sub"}` : ""}`}>
       {rail && <TeacherNav
         user={user} screen={screen} notesTab={route.notesTab} notesEnabled={features.notes} attendanceEnabled={features.attendance}
-        isEditing={screen === "form" && !!lessonId} setScreen={setScreen} onNotes={openNotes} onLogout={auth.logout}
+        isEditing={screen === "form" && (!!lessonId || !!route.seriesId)} recordOpen={teacherRecord} setScreen={setScreen} onNotes={openNotes} onLogout={auth.logout}
       />}
       <div className="app-main">
-      {!(screen === "attendance" && features.attendance) && screen !== "waiting" && screen !== "ended" && <TopBar
+      {!(screen === "attendance" && features.attendance) && screen !== "waiting" && screen !== "ended" && !teacherRecord && <TopBar
         user={user}
         role={user.role}
         onLogout={auth.logout}
         screen={screen}
         attendanceEnabled={features.attendance}
-        isEditing={screen === "form" && !!lessonId}
+        isEditing={screen === "form" && (!!lessonId || !!route.seriesId)}
         setScreen={setScreen}
         prejoinEnabled={features.prejoin}
         notesEnabled={features.notes}

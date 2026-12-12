@@ -13,6 +13,10 @@ export type Route = {
   lessonId?: string
   joinCode?: string
   studentId?: string
+  /** classroom.schedule-edit: the member schedule being edited. */
+  seriesId?: string
+  /** Tab of the member detail (회원 · 출결). */
+  memberTab: "records" | "attendance" | "homework"
   exception: ExceptionType
   notesTab: "worksheets" | "records"
 }
@@ -20,14 +24,17 @@ export type Route = {
 export function parseRoute(pathname: string, search = ""): Route {
   const parts = pathname.split("/").filter(Boolean)
   const query = new URLSearchParams(search)
-  const base = { exception: "failed" as ExceptionType, notesTab: query.get("tab") === "records" ? "records" as const : "worksheets" as const, lessonId: query.get("lesson") || undefined }
+  const tab = query.get("tab")
+  const base = { memberTab: (tab === "records" || tab === "homework" ? tab : "attendance") as Route["memberTab"], exception: "failed" as ExceptionType, notesTab: query.get("tab") === "records" ? "records" as const : "worksheets" as const, lessonId: query.get("lesson") || undefined }
   const screen = (screen: Screen, extra: Partial<Route> = {}): Route => ({ ...base, page: "screen", screen, ...extra })
   const [first, second, third, ...rest] = parts
   if (!first) return screen("home")
   if (first === "login" && !second) return { ...base, page: "login", screen: "home" }
   if (first === "join" && second && !third) return { ...base, page: "join", screen: "home", joinCode: decodeURIComponent(second) }
   if (first === "class-notes" && !second) return screen("class-notes")
+  if (first === "records" && !second) return screen("records")
   if (first === "students" && !second) return screen("students")
+  if (first === "students" && second && third === "schedule" && rest.length === 1) return screen("form", { studentId: decodeURIComponent(second), seriesId: decodeURIComponent(rest[0]) })
   if (first === "students" && second && third === "attendance" && !rest.length) return screen("attendance", { studentId: decodeURIComponent(second) })
   if (first === "error" && !third) return screen("exception", { exception: EXCEPTION_TYPES.includes(second as ExceptionType) ? second as ExceptionType : "failed" })
   if (first === "lessons" && second === "new" && !third) return screen("form")
@@ -46,6 +53,7 @@ export function screenPath(next: Screen, current: { screen: Screen; lessonId?: s
   const { lessonId } = current
   if (next === "home") return { to: "/" }
   if (next === "students") return { to: "/students" }
+  if (next === "records") return { to: "/records" }
   if (next === "class-notes") return { to: "/class-notes" }
   if (next === "form") return { to: lessonId && current.screen === "detail" ? `/lessons/${lessonId}/edit` : "/lessons/new" }
   if (next === "exception") return { to: `/error/failed${lessonId ? `?lesson=${lessonId}` : ""}` }

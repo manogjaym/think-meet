@@ -301,8 +301,9 @@ private fun DetailImage(api: ThinkMeetApi, id: String, label: String) {
 
 // ---- Teacher: members and their homework ---------------------------------------------------------------------------
 
+/** [fixedStudentId] shows one member's homework without the member list (member detail). */
 @Composable
-internal fun ColumnScope.TeacherHomework(api: ThinkMeetApi) {
+internal fun ColumnScope.TeacherHomework(api: ThinkMeetApi, fixedStudentId: String? = null) {
     var refresh by remember { mutableIntStateOf(0) }
     var studentsRetry by remember { mutableIntStateOf(0) }
     var listRetry by remember { mutableIntStateOf(0) }
@@ -314,10 +315,10 @@ internal fun ColumnScope.TeacherHomework(api: ThinkMeetApi) {
     val wide = LocalLessonWidth.current > Layout.RootNavigationMobile
     val students = loadNote(refresh, studentsRetry) { api.homeworkStudents() }
     // Wide screens open the first member who is waiting for marking; phones start on the member list.
-    val studentId = chosen ?: if (wide) (students.value?.firstOrNull { it.pending > 0 } ?: students.value?.firstOrNull())?.student?.id else null
+    val studentId = fixedStudentId ?: chosen ?: if (wide) (students.value?.firstOrNull { it.pending > 0 } ?: students.value?.firstOrNull())?.student?.id else null
     val current = students.value?.firstOrNull { it.student.id == studentId }
     val list = loadNote(studentId to refresh, listRetry) { studentId?.let { api.homework(studentId = it) } ?: emptyList() }
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.S6)) {
+    if (fixedStudentId == null) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.S6)) {
         DesignIcon("alert", Modifier.size(Space.S16), Palette.Muted)
         Text(Copy.HomeworkMembersHint, style = MaterialTheme.typography.bodySmall, color = Palette.Muted)
     }
@@ -349,7 +350,7 @@ internal fun ColumnScope.TeacherHomework(api: ThinkMeetApi) {
             if (current == null) Text(Copy.HomeworkPickMember, color = Palette.Muted)
             else {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.S8)) {
-                    if (!wide) RoundButton("back", "회원 목록으로") { chosen = null }
+                    if (!wide && fixedStudentId == null) RoundButton("back", "회원 목록으로") { chosen = null }
                     Text(current.student.name, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, fontWeight = DesignWeight.Bold, color = Palette.Ink)
                     Text("${Copy.HomeworkPendingCount.replace("{count}", current.pending.toString())} · ${Copy.HomeworkMarkedCount.replace("{count}", current.marked.toString())}",
                         style = MaterialTheme.typography.labelMedium, fontWeight = DesignWeight.SemiBold, color = Palette.Muted)
@@ -374,7 +375,8 @@ internal fun ColumnScope.TeacherHomework(api: ThinkMeetApi) {
             }
         }
     }
-    if (wide) Row(horizontalArrangement = Arrangement.spacedBy(Space.S16), verticalAlignment = Alignment.Top) { members(Modifier.width(240.dp)); homework(Modifier.weight(1f)) }
+    if (fixedStudentId != null) homework(Modifier.fillMaxWidth())
+    else if (wide) Row(horizontalArrangement = Arrangement.spacedBy(Space.S16), verticalAlignment = Alignment.Top) { members(Modifier.width(240.dp)); homework(Modifier.weight(1f)) }
     else if (current == null) members(Modifier.fillMaxWidth()) else { BackHandler { chosen = null }; homework(Modifier.fillMaxWidth()) }
 }
 

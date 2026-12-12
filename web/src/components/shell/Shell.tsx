@@ -112,14 +112,15 @@ function ProfileMenu({ user, onLogout, children, className }: { user: User; onLo
 const RAIL_KEY = "think-meet.nav-collapsed"
 
 /** Teacher navigation: a left rail on tablets and desktops, bottom tabs with a slim brand header on phones. */
-export function TeacherNav({ user, screen, notesTab, notesEnabled, attendanceEnabled, isEditing, setScreen, onNotes, onLogout }: ShellProps & { attendanceEnabled: boolean; isEditing: boolean }) {
+/** `recordOpen`: the lesson on the detail screen is shown as its record, which belongs to 수업 기록. */
+export function TeacherNav({ user, screen, notesTab, notesEnabled, attendanceEnabled, isEditing, recordOpen = false, setScreen, onNotes, onLogout }: ShellProps & { attendanceEnabled: boolean; isEditing: boolean; recordOpen?: boolean }) {
   const [collapsed, setCollapsed] = useState(() => { try { return localStorage.getItem(RAIL_KEY) === "1" } catch { return false } })
   const toggle = () => setCollapsed(value => { try { localStorage.setItem(RAIL_KEY, value ? "0" : "1") } catch { /* private mode */ } return !value })
   const creating = screen === "form" && !isEditing
   const items = [
-    { key: "schedule", icon: "calendar", label: copy.navSchedule, active: screen === "home" || screen === "detail" || (screen === "form" && isEditing), go: () => setScreen("home") },
+    { key: "schedule", icon: "calendar", label: copy.navSchedule, active: screen === "home" || (screen === "detail" && !recordOpen) || (screen === "form" && isEditing), go: () => setScreen("home") },
     ...(notesEnabled ? [
-      { key: "records", icon: "file", label: copy.navRecords, active: screen === "class-notes" && notesTab === "records", go: () => onNotes("records") },
+      { key: "records", icon: "file", label: copy.navRecords, active: screen === "records" || (screen === "detail" && recordOpen), go: () => setScreen("records") },
       { key: "homework", icon: "checkSquare", label: copy.navHomework, active: screen === "class-notes" && notesTab === "worksheets", go: () => onNotes("worksheets") },
     ] : []),
     ...(attendanceEnabled ? [{ key: "members", icon: "users", label: copy.navMembers, active: screen === "students" || screen === "attendance", go: () => setScreen("students") }] : []),

@@ -1,0 +1,38 @@
+{
+  "id": "mockup-phase5-records",
+  "summary": "목업 적용 5단계(수업 기록 · 회원 · 출결)입니다. 선생님 '수업 기록'(끝난·취소·열리지 않은 수업의 달별 요약과 날짜별 표), 한 수업 자세히(입장·퇴장 이력, 과목별 기록, 저장한 화면·녹화), '회원 · 출결' 목록(화상 스케줄 칩), 회원 상세 탭(수업 기록 | 출결 | 숙제)을 추가했습니다. 출결은 출석·결석 두 가지로 고르고 취소·열리지 않은 수업은 '출결 제외'로 보여 줍니다. classroom.schedule-edit를 추가했습니다(계약 revision 23, PUT·DELETE /lesson-schedules/{seriesId}, DB 변경 없음): 회원의 화상 스케줄을 다음 수업부터 바꾸거나 남은 수업을 모두 취소합니다. 학생 수업 기록은 수업일 하루에 카드 한 장으로 묶고 과목 태그를 붙였습니다. 스케줄 수정 외에는 새 API 없이 수업 목록의 입·퇴장 기록으로 화면을 그립니다. 선생님의 끝난 수업 상세와 수업 종료 화면의 '수업 기록 보기'는 새 기록 화면으로 엽니다. 이전 학생 관리 목록과 출석률·지각 요약 화면은 새 화면으로 바꿨고 쓰지 않는 웹 스타일을 지웠습니다. 제외: 회원 목록의 학년·수강 과목·회원 번호(외부 연동 확정 전까지 제외하기로 한 결정), 지각 상태 선택과 출석률 카드(목업 규칙). 지각(LATE)과 출석률은 API에 남아 있습니다. 한계: 기록은 앱이 받은 수업 목록에서 계산하므로 목록에 없는 수업은 나오지 않습니다. 앱의 스케줄 수정 안내 문구는 태블릿 제목 옆에만 나옵니다.",
+  "scope": "shared",
+  "featureIds": [
+    "classroom.schedule-edit",
+    "classroom.attendance",
+    "classroom.schedule",
+    "classroom.notes",
+    "classroom.homework"
+  ],
+  "platforms": {
+    "server": {
+      "status": "implemented"
+    },
+    "web": {
+      "status": "implemented"
+    },
+    "android": {
+      "status": "implemented"
+    },
+    "ios": {
+      "status": "implemented",
+      "reason": "Android와 같은 공통 Compose 코드(ui/Records.kt, ui/LessonRecords.kt, ui/StudentAttendance.kt, ui/ScheduleScreens.kt, ui/ClassNotes.kt, ui/AppShell.kt, ui/AppState.kt)를 사용합니다. Linux 환경이라 Kotlin 소스 컴파일(compileKotlinIosSimulatorArm64)까지만 확인했고 프레임워크 링크·Xcode 빌드·실행은 하지 않았습니다."
+    }
+  },
+  "verification": [
+    "2026-12-12 UTC, 저장소 루트: npm run shared:generate 후 npm run verify 통과(공통 14개, 서버 단위 96개 — server/test/lesson-schedule.test.ts 5개 포함, 웹 단위 32개 — 새 web/test/lesson-records.test.mjs 3개 포함, 서버·웹 타입 검사, 웹 빌드). 변경 파일 목록으로 npm run shared:check -- --changed-files 통과.",
+    "격리 실행 환경: 공용 로컬 DB를 복제한 DB에 작업 폴더로 빌드한 API 컨테이너(revision 23)를 띄우고 임시 Caddy(https://10.0.2.2:8444)로 연결했습니다. 확인 후 컨테이너·복제 DB를 지웠습니다.",
+    "웹 E2E(Chromium 1255, 실제 API): 새 e2e/records.spec.ts 2개 통과 — 회원 화상 스케줄 표시·다음 수업부터 변경·삭제, 끝난 수업이 수업 기록에 나오고 기록 화면으로 열림. 새 화면에 맞게 고친 e2e/student-attendance.spec.ts 2개(393px·1024px) 통과. 같은 환경에서 함께 실행해 통과: app 4, home 4, homework 1, lesson-directory 3, schedule 2. 3단계에서 보류한 4개 스펙(meeting, devices, meeting-device-subscriptions, private-lesson)은 그대로 test.fixme이고 이번에 실행하지 않았습니다.",
+    "웹 화면: 선생님·학생 계정으로 1280×800과 390×844에서 수업 기록 → 한 수업 자세히 → 회원 · 출결 → 회원 상세(출결·수업 기록·숙제 탭) → 출결 수정 창 → 스케줄 수정(시각 변경 저장) → 스케줄 삭제 → 학생 수업 기록까지 실행했고 콘솔·네트워크 오류는 없었습니다. 실행 중 찾은 문제를 고쳤습니다: 회원 상세 페이지와 표 칸이 같은 클래스 이름을 써서 칸 간격과 안내 글자색이 어긋나던 것, 출결 수정 창의 출석·결석 버튼이 세 칸 중 두 칸만 차지하던 것, 끝난 수업 기록을 볼 때 내비게이션이 '수업 일정'을 선택하던 것('수업 기록'으로 변경). 증거: features/evidence/classroom-records/web-tablet-*.png, web-phone-*.png.",
+    "Android 빌드: mobile/에서 THINK_MEET_SERVER_ORIGIN 지정 후 ./gradlew :composeApp:checkDesignTokens :composeApp:checkContracts :composeApp:compilePlayStoreDebugKotlinAndroid :composeApp:compileBookpadDebugKotlinAndroid :composeApp:compilePlayStoreDebugAndroidTestKotlinAndroid :composeApp:testPlayStoreDebugUnitTest :composeApp:compileKotlinIosSimulatorArm64 통과(단위 테스트 78개, 새 LessonRecordsTest 3개 포함 — 웹 단위 테스트와 같은 사례). :composeApp:assemblePlayStoreDebug 통과.",
+    "Android 실행(emulator-5554 test_device 1080×2400): 선생님 계정으로 수업 기록 목록 → 한 수업 자세히 → '전체 기록 · 출결'로 회원 상세 → 출결 탭 → 출결 수정 창에서 결석 저장 후 출석으로 되돌림(건수 5/1 → 4/2 → 5/1) → 숙제 탭 → 회원 목록 → 스케줄이 있는 회원의 스케줄 수정(금요일 추가, 6회 → 8회 저장) → 스케줄 삭제(서버에서 8회 모두 취소 확인). 학생 계정으로 수업 기록 카드(하루 한 장, 과목 태그)를 확인했습니다. 웹 휴대폰 화면과 같은 계정·데이터로 비교했습니다. 증거: features/evidence/classroom-records/android-phone-*.png.",
+    "Android 태블릿(emulator-5556 rc_tablet 2560×1600): 선생님 계정으로 수업 기록 표, 한 수업 자세히(시간 축 눈금 포함), 회원 목록, 회원 출결 표, 출결 수정 창, 스케줄 수정 두 칸 배치를 확인했습니다. 증거: features/evidence/classroom-records/android-tablet-*.png. 태블릿에서는 저장·삭제를 누르지 않았고 학생 화면은 실행하지 않았습니다.",
+    "검증 후 복원: 휴대폰 에뮬레이터를 원래 설치된 APK로 되돌렸고 teacher1 로그인 상태를 확인했습니다. rc_tablet은 이번 확인을 위해 켜서 앱을 설치했다가 지우고 껐습니다. 확인용으로 만든 화상 스케줄은 삭제했습니다.",
+    "미실행: iOS 프레임워크 링크·실행, Android 계측 테스트 실행, 앱에서 수업 종료 화면의 '수업 기록 보기' 누르기, 앱의 회원·과목 고르기와 이름 검색 입력, 저장한 화면·녹화가 있는 수업의 앱 기록 화면, 스케줄 수정 중 다른 수업과 겹치는 경우의 앱 화면, 북패드 flavor 실행, 원격 CI, 공용 로컬 서버 배포."
+  ]
+}

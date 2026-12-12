@@ -1,5 +1,5 @@
 // Generated from contracts/openapi.json and realtime.json. Do not edit.
-export const CONTRACT_REVISION = 22 as const;
+export const CONTRACT_REVISION = 23 as const;
 export const API_BASE_PATH = "/api/v1" as const;
 export const SOCKET_PATH = "/socket.io" as const;
 export const SOCKET_EVENTS = {
@@ -165,6 +165,8 @@ export type ApiOperations = {
   openHomeworkMaterial: { method: "POST"; path: "/homework/{id}/material"; params: { id: string }; query: undefined; body: undefined; response: Material };
   getHomeworkMarking: { method: "GET"; path: "/homework/pages/{id}/marking"; params: { id: string }; query: undefined; body: undefined; response: HomeworkMarking };
   saveHomeworkMarking: { method: "PUT"; path: "/homework/pages/{id}/marking"; params: { id: string }; query: undefined; body: FormData; response: ClassNoteImage };
+  replaceLessonSchedule: { method: "PUT"; path: "/lesson-schedules/{seriesId}"; params: { seriesId: string }; query: undefined; body: LessonScheduleInput; response: LessonSchedule };
+  cancelLessonSchedule: { method: "DELETE"; path: "/lesson-schedules/{seriesId}"; params: { seriesId: string }; query: undefined; body: undefined; response: LessonReschedule };
 };
 export type ApiOperationId = keyof ApiOperations;
 export const API_OPERATIONS = {
@@ -387,6 +389,14 @@ export const API_OPERATIONS = {
   "saveHomeworkMarking": {
     "method": "PUT",
     "path": "/homework/pages/{id}/marking"
+  },
+  "replaceLessonSchedule": {
+    "method": "PUT",
+    "path": "/lesson-schedules/{seriesId}"
+  },
+  "cancelLessonSchedule": {
+    "method": "DELETE",
+    "path": "/lesson-schedules/{seriesId}"
   }
 } as const satisfies Record<ApiOperationId, { method: string; path: string }>;
 export type CommandType = "lesson.start" | "lesson.mode.set" | "lesson.private.set" | "chat.send" | "hand.set" | "share.start" | "share.stop" | "media.update" | "document.page" | "document.open" | "stroke.add" | "stroke.erase" | "annotation.undo" | "annotation.redo" | "annotation.clear" | "assistance.request" | "assistance.respond" | "assistance.start" | "assistance.geometry" | "assistance.stop" | "assistance.control.request" | "assistance.control.respond" | "assistance.control.stop" | "participant.control";

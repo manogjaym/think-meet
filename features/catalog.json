@@ -440,19 +440,22 @@
         "web": {
           "status": "done",
           "files": [
-            "web/src/screens/StudentAttendance.tsx"
+            "web/src/screens/StudentAttendance.tsx",
+            "web/src/screens/Records.tsx"
           ]
         },
         "android": {
           "status": "done",
           "files": [
-            "mobile/composeApp/src/commonMain/kotlin/com/woongjin/thinkmeet/ui/StudentAttendance.kt"
+            "mobile/composeApp/src/commonMain/kotlin/com/woongjin/thinkmeet/ui/StudentAttendance.kt",
+            "mobile/composeApp/src/commonMain/kotlin/com/woongjin/thinkmeet/ui/Records.kt"
           ]
         },
         "ios": {
           "status": "done",
           "files": [
-            "mobile/composeApp/src/commonMain/kotlin/com/woongjin/thinkmeet/ui/StudentAttendance.kt"
+            "mobile/composeApp/src/commonMain/kotlin/com/woongjin/thinkmeet/ui/StudentAttendance.kt",
+            "mobile/composeApp/src/commonMain/kotlin/com/woongjin/thinkmeet/ui/Records.kt"
           ]
         }
       },
@@ -478,15 +481,15 @@
             "phone": {
               "status": "passed",
               "evidence": [
-                "features/evidence/student-attendance/web-phone-list.png",
-                "features/evidence/student-attendance/web-phone-edit.png"
+                "features/evidence/classroom-records/web-phone-member-attendance.png",
+                "features/evidence/classroom-records/web-phone-attendance-edit.png"
               ]
             },
             "tablet": {
               "status": "passed",
               "evidence": [
-                "features/evidence/student-attendance/web-tablet-list.png",
-                "features/evidence/student-attendance/web-tablet-edit.png"
+                "features/evidence/classroom-records/web-tablet-member-attendance.png",
+                "features/evidence/classroom-records/web-tablet-attendance-edit.png"
               ]
             }
           }
@@ -503,15 +506,15 @@
             "phone": {
               "status": "passed",
               "evidence": [
-                "features/evidence/student-attendance/android-phone-list.png",
-                "features/evidence/student-attendance/android-phone-edit.png"
+                "features/evidence/classroom-records/android-phone-member-attendance.png",
+                "features/evidence/classroom-records/android-phone-attendance-edit.png"
               ]
             },
             "tablet": {
               "status": "passed",
               "evidence": [
-                "features/evidence/student-attendance/android-tablet-list.png",
-                "features/evidence/student-attendance/android-tablet-edit.png"
+                "features/evidence/classroom-records/android-tablet-member-attendance.png",
+                "features/evidence/classroom-records/android-tablet-attendance-edit.png"
               ]
             }
           }
@@ -984,6 +987,61 @@
           "files": [
             "mobile/composeApp/src/commonMain/kotlin/com/woongjin/thinkmeet/ui/Homework.kt",
             "mobile/composeApp/src/commonMain/kotlin/com/woongjin/thinkmeet/ui/ClassNotes.kt"
+          ]
+        }
+      },
+      "verification": {}
+    },
+    {
+      "id": "classroom.schedule-edit",
+      "title": "회원 화상 스케줄 수정·삭제",
+      "stage": "in-progress",
+      "requiresRevision": 23,
+      "defaultEnabled": true,
+      "platforms": [
+        "web",
+        "android",
+        "ios"
+      ],
+      "spec": "classroom-records.md",
+      "contracts": {
+        "operations": [
+          "replaceLessonSchedule",
+          "cancelLessonSchedule"
+        ],
+        "events": [],
+        "commands": []
+      },
+      "implementation": {
+        "server": {
+          "status": "done",
+          "files": [
+            "server/src/lessons.ts",
+            "server/src/http/lessons.controller.ts"
+          ]
+        },
+        "web": {
+          "status": "done",
+          "files": [
+            "web/src/screens/Schedule.tsx",
+            "web/src/screens/Records.tsx",
+            "web/src/lib/lessonRecords.ts"
+          ]
+        },
+        "android": {
+          "status": "done",
+          "files": [
+            "mobile/composeApp/src/commonMain/kotlin/com/woongjin/thinkmeet/ui/ScheduleScreens.kt",
+            "mobile/composeApp/src/commonMain/kotlin/com/woongjin/thinkmeet/ui/Records.kt",
+            "mobile/composeApp/src/commonMain/kotlin/com/woongjin/thinkmeet/ui/LessonRecords.kt"
+          ]
+        },
+        "ios": {
+          "status": "done",
+          "files": [
+            "mobile/composeApp/src/commonMain/kotlin/com/woongjin/thinkmeet/ui/ScheduleScreens.kt",
+            "mobile/composeApp/src/commonMain/kotlin/com/woongjin/thinkmeet/ui/Records.kt",
+            "mobile/composeApp/src/commonMain/kotlin/com/woongjin/thinkmeet/ui/LessonRecords.kt"
           ]
         }
       },

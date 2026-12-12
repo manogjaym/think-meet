@@ -218,7 +218,8 @@ function PageStrip({ pages, index, onIndex, marks }: { pages: HomeworkPage[]; in
 
 // ---- Teacher: members and their homework ------------------------------------------------------------------------------
 
-export function TeacherHomework() {
+/** `studentId` shows one member's homework without the member list (member detail). */
+export function TeacherHomework({ studentId: fixedStudentId }: { studentId?: string } = {}) {
   const [refresh, setRefresh] = useState(0)
   const students = useNotesList(signal => homeworkStudents(signal), `students:${refresh}`)
   const [chosen, setChosen] = useState<string>()
@@ -226,15 +227,15 @@ export function TeacherHomework() {
   const [subject, setSubject] = useState("")
   const [marking, setMarking] = useState<Homework>()
   // The first member who is waiting for marking opens by default.
-  const studentId = chosen ?? (students.value?.find(row => row.pending) ?? students.value?.[0])?.student.id
+  const studentId = fixedStudentId ?? chosen ?? (students.value?.find(row => row.pending) ?? students.value?.[0])?.student.id
   const current = students.value?.find(row => row.student.id === studentId)
   const list = useNotesList(signal => studentId ? homeworkList({ studentId }, signal) : Promise.resolve([] as Homework[]), `${studentId}:${refresh}`)
   if (marking) return <HomeworkMarkingScreen homework={marking} onClose={() => { setMarking(undefined); setRefresh(value => value + 1) }} />
   const items = filterHomework(list.value ?? [], subject)
   return <section className="hw-teacher" aria-label={copy.homeworkMembersTitle}>
-    <p className="hw-teacher-hint"><Icon name="alert" size={16} />{copy.homeworkMembersHint}</p>
-    <div className="hw-teacher-grid">
-      <aside className="hw-members">
+    {!fixedStudentId && <p className="hw-teacher-hint"><Icon name="alert" size={16} />{copy.homeworkMembersHint}</p>}
+    <div className={fixedStudentId ? "hw-teacher-grid single" : "hw-teacher-grid"}>
+      {!fixedStudentId && <aside className="hw-members">
         <label className="hw-search"><Icon name="search" size={17} /><input value={search} onChange={event => setSearch(event.target.value)} placeholder={copy.homeworkSearch} aria-label={copy.homeworkSearch} /></label>
         {!students.value ? <ListStatus error={students.error} retry={students.reload} /> : <ul>
           {students.value.filter(row => row.student.name.includes(search.trim())).map(row => <li key={row.student.id}>
@@ -244,7 +245,7 @@ export function TeacherHomework() {
             </button>
           </li>)}
         </ul>}
-      </aside>
+      </aside>}
       <div className="hw-member-homework">
         {!current ? <Empty icon="file">{copy.homeworkPickMember}</Empty> : <>
           <header><h2>{current.student.name}</h2><span>{fill(copy.homeworkPendingCount, { count: current.pending })} · {fill(copy.homeworkMarkedCount, { count: current.marked })}</span></header>

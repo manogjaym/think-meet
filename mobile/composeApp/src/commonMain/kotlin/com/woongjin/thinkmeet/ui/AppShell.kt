@@ -56,26 +56,31 @@ import com.woongjin.thinkmeet.platform.BackHandler
 
 /** Navigation targets of the shell. Feature checks stay with the caller. */
 internal class ShellActions(
-    val home: () -> Unit, val create: () -> Unit, val notes: (NotesTab) -> Unit, val students: () -> Unit, val logout: () -> Unit,
+    val home: () -> Unit, val create: () -> Unit, val notes: (NotesTab) -> Unit, val records: () -> Unit, val students: () -> Unit, val logout: () -> Unit,
 )
 
 /**
  * [rail]: the teacher navigation stays visible. [root]: the screen shows the brand header instead of the back bar.
  * [pageHeader]: the screen draws its own page header, so the shell adds no bar above it (web: TopBar returns null, .app-rail-sub).
  */
-internal data class ShellLayout(val rail: Boolean, val root: Boolean, val pageHeader: Boolean = false)
+/** [ownHead]: the page shows its own head inside its content; the shell only keeps clear of the status bar (web: TopBar hidden). */
+internal data class ShellLayout(val rail: Boolean, val root: Boolean, val pageHeader: Boolean = false, val ownHead: Boolean = false)
+
+/** A teacher's finished or cancelled lesson opens as its record, which has its own head (web: App.tsx teacherRecord). */
+internal fun Route.isRecordDetail(): Boolean = this is Route.Detail && (lesson.status == "ENDED" || lesson.status == "CANCELLED")
 
 /** classroom.schedule: member list, schedule form and lesson change. */
 internal fun Route.isSchedule(): Boolean = this == Route.Create || this is Route.Schedule || this is Route.Edit
 /** The create action is current on the member list and the form it leads to (web: screen "form" without a lesson). */
-private fun Route.isCreating(): Boolean = this == Route.Create || this is Route.Schedule
+private fun Route.isCreating(): Boolean = this == Route.Create || (this is Route.Schedule && series == null)
 
 /** Teachers keep the navigation on every management screen; students have one root screen (web: App.tsx rail, TopBar isRoot). */
 internal fun shellLayout(route: Route, teacher: Boolean, notesEnabled: Boolean, attendanceEnabled: Boolean): ShellLayout {
     if (!teacher) return ShellLayout(rail = false, root = route == Route.Home)
-    val root = route == Route.Home || (route == Route.Students && attendanceEnabled) || (route is Route.Notes && notesEnabled)
+    val root = route == Route.Home || route == Route.Records || (route == Route.Students && attendanceEnabled) || (route is Route.Notes && notesEnabled)
     val schedule = route.isSchedule()
-    return ShellLayout(rail = root || schedule || route is Route.Detail || (route is Route.Attendance && attendanceEnabled), root = root, pageHeader = schedule)
+    val ownHead = (route is Route.Attendance && attendanceEnabled) || route.isRecordDetail()
+    return ShellLayout(rail = root || schedule || route is Route.Detail || (route is Route.Attendance && attendanceEnabled), root = root, pageHeader = schedule, ownHead = ownHead)
 }
 
 @Composable
@@ -181,9 +186,9 @@ private fun ProfileMenu(user: User, busy: Boolean, onLogout: () -> Unit, modifie
 private class NavItem(val icon: String, val label: String, val active: Boolean, val go: () -> Unit)
 
 private fun teacherNavItems(route: Route, notesEnabled: Boolean, attendanceEnabled: Boolean, actions: ShellActions) = buildList {
-    add(NavItem("calendar", DesignContent.NavSchedule, route == Route.Home || route is Route.Detail || route is Route.Edit, actions.home))
+    add(NavItem("calendar", DesignContent.NavSchedule, route == Route.Home || (route is Route.Detail && !route.isRecordDetail()) || route is Route.Edit || (route is Route.Schedule && route.series != null), actions.home))
     if (notesEnabled) {
-        add(NavItem("file", DesignContent.NavRecords, route == Route.Notes(NotesTab.Records)) { actions.notes(NotesTab.Records) })
+        add(NavItem("file", DesignContent.NavRecords, route == Route.Records || route.isRecordDetail(), actions.records))
         add(NavItem("checkSquare", DesignContent.NavHomework, route == Route.Notes(NotesTab.Worksheets)) { actions.notes(NotesTab.Worksheets) })
     }
     if (attendanceEnabled) add(NavItem("users", DesignContent.NavMembers, route == Route.Students || route is Route.Attendance, actions.students))

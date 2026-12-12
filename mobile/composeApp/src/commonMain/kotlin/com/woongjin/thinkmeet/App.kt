@@ -57,7 +57,7 @@ fun App() {
         val scheduleEnabled = capabilities.supports(ContractProtocol.FeatureIds.ClassroomSchedule)
         val user = state.user
         val attendanceEnabled = user?.isTeacher == true && capabilities.supports(ContractProtocol.FeatureIds.ClassroomAttendance)
-        val openStudents = (controller::attendanceStudents).takeIf { attendanceEnabled }
+        val scheduleEditEnabled = scheduleEnabled && capabilities.supports(ContractProtocol.FeatureIds.ClassroomScheduleEdit)
         val route = state.route
         // The teacher's choice to collapse the navigation rail survives the lesson screens that hide it.
         var railCollapsed by rememberSaveable { mutableStateOf(false) }
@@ -106,8 +106,9 @@ fun App() {
         val goBack = {
             when {
                 route is Route.Prejoin && route.fromDetail -> controller.detail()
-                route is Route.Schedule -> controller.form()
-                route is Route.Attendance && openStudents != null -> openStudents()
+                route is Route.Schedule -> if (route.series != null) controller.studentAttendance(route.student) else controller.form()
+                route is Route.Attendance -> controller.attendanceStudents()
+                route is Route.Detail && route.back != null -> controller.back(route.back)
                 else -> controller.home()
             }
         }
@@ -158,7 +159,7 @@ fun App() {
                     val viewport = maxWidth
                     val mobile = viewport <= LayoutToken.RootNavigationMobile
                     val shell = shellLayout(route, user.isTeacher, notesEnabled, attendanceEnabled)
-                    val actions = ShellActions(controller::home, controller::form, controller::notes, controller::attendanceStudents, controller::logout)
+                    val actions = ShellActions(controller::home, controller::form, controller::notes, controller::records, controller::attendanceStudents, controller::logout)
                     var menuOpen by remember(user.id) { mutableStateOf(false) }
                     Row(Modifier.fillMaxSize()) {
                         if (shell.rail && !mobile) {
@@ -169,7 +170,7 @@ fun App() {
                             snackbarHost = { SnackbarHost(snackbar) },
                             topBar = {
                                 when {
-                                    route is Route.Attendance && openStudents != null -> AttendanceHeader(route.student.name, mobile, openStudents)
+                                    shell.ownHead -> Spacer(Modifier.statusBarsPadding())
                                     // classroom.schedule screens draw their own page header beside the rail.
                                     shell.pageHeader -> Unit
                                     // Mockup: waiting and lesson end are full screens without a bar.
@@ -189,20 +190,32 @@ fun App() {
                                     Route.Home -> savedScreens.SaveableStateProvider("home:${user.id}") { HomeScreen(state, controller, viewport, ::openWorksheetCamera, ::openHomeworkCamera) }
                                     is Route.Notes -> if (notesEnabled) key(user.id) { ClassNotesScreen(api, route.tab, user.isTeacher, controller::notes, ::openWorksheetCamera, ::openHomeworkCamera) }
                                         else PageColumn { ErrorCard("수업 노트를 이용할 수 없어요.") }
-                                    Route.Students -> if (attendanceEnabled) key(user.id) { AttendanceStudentsScreen(api, controller::studentAttendance) }
-                                        else PageColumn { ErrorCard(DesignContent.AttendanceUnavailable) }
-                                    is Route.Attendance -> if (attendanceEnabled) key(user.id, route.student.id) { StudentAttendanceScreen(api, route.student.id) }
-                                        else PageColumn { ErrorCard(DesignContent.AttendanceUnavailable) }
+                                    Route.Records -> if (user.isTeacher) key(user.id) { TeacherRecordsScreen(state, user) { controller.open(it, route) } }
+                                        else PageColumn { ErrorCard("수업 기록을 이용할 수 없어요.") }
+                                    Route.Students -> if (attendanceEnabled) key(user.id) {
+                                        MemberListScreen(state, { controller.studentAttendance(it) }, if (scheduleEnabled) ({ student -> controller.schedule(student) }) else null)
+                                    } else PageColumn { ErrorCard(DesignContent.AttendanceUnavailable) }
+                                    is Route.Attendance -> if (attendanceEnabled) key(user.id, route.student.id) {
+                                        MemberDetailScreen(route.student, route.tab, state, controller, user, goBack, { controller.studentAttendance(route.student, it) },
+                                            onOpenRecord = { controller.open(it, route) },
+                                            onEditSchedule = if (scheduleEditEnabled) ({ schedule -> controller.schedule(route.student, schedule) }) else null,
+                                            onMakeSchedule = if (scheduleEnabled) ({ controller.schedule(route.student) }) else null)
+                                    } else PageColumn { ErrorCard(DesignContent.AttendanceUnavailable) }
                                     // classroom.schedule: teachers choose a member, make the lessons, and change one scheduled lesson of their own.
                                     Route.Create, is Route.Schedule, is Route.Edit -> when {
                                         !scheduleEnabled || (!user.isTeacher && route !is Route.Edit) -> ScheduleUnavailableScreen(DesignContent.ScheduleUnavailable, shell.pageHeader)
-                                        route is Route.Schedule -> key(user.id, route.student.id) { ScheduleFormScreen(route.student, state, controller, viewport, goBack) }
+                                        route is Route.Schedule && route.series != null && !scheduleEditEnabled -> ScheduleUnavailableScreen(DesignContent.ScheduleUnavailable, shell.pageHeader)
+                                        route is Route.Schedule -> key(user.id, route.student.id, route.series?.seriesId) { ScheduleFormScreen(route.student, state, controller, viewport, goBack, route.series) }
                                         route !is Route.Edit -> key(user.id) { ScheduleMembersScreen(state.students, viewport, goBack, controller::schedule) }
                                         route.lesson.isOwner(user) && route.lesson.status == "SCHEDULED" ->
                                             key(route.lesson.id) { LessonChangeScreen(route.lesson, state, controller, viewport, goBack) }
                                         else -> ScheduleUnavailableScreen(DesignContent.ChangeUnavailable, shell.pageHeader)
                                     }
-                                    is Route.Detail -> LessonDetail(route.lesson, state, controller, api.origin)
+                                    // A teacher's finished or cancelled lesson opens as its record (mockup 수업 기록 · 한 수업 자세히).
+                                    is Route.Detail -> if (shell.ownHead) key(route.lesson.id) {
+                                        RecordDetailScreen(route.lesson, state, controller, user, goBack,
+                                            if (attendanceEnabled) ({ student -> controller.studentAttendance(student, MemberTab.Records) }) else null)
+                                    } else LessonDetail(route.lesson, state, controller, api.origin)
                                     is Route.Prejoin -> PrejoinScreen(route.lesson, user, state, controller)
                                     is Route.Waiting -> WaitingScreen(route.lesson, user, state, controller)
                                     is Route.Ended -> EndedScreen(route.lesson, user, state, controller)

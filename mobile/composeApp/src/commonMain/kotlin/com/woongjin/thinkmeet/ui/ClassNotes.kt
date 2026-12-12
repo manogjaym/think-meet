@@ -262,7 +262,7 @@ private fun subjectOptions(lessons: List<ClassNoteLesson>): List<Pair<String, St
 
 /** Subject chips (with subject storage) narrow the lesson-title chips; returns the rows both filters keep. */
 @Composable
-private fun <T> NoteFilters(api: ThinkMeetApi, rows: List<T>, title: String, onTitle: (String) -> Unit, lesson: (T) -> ClassNoteLesson): List<T> {
+private fun <T> NoteFilters(api: ThinkMeetApi, rows: List<T>, title: String, onTitle: (String) -> Unit, titles: Boolean = true, lesson: (T) -> ClassNoteLesson): List<T> {
     val bySubject = api.capabilities.collectAsState().value.supports(ContractProtocol.FeatureIds.ClassroomSubjectStorage)
     var subject by remember { mutableStateOf("") }
     val subjects = if (bySubject) subjectOptions(rows.map(lesson)) else emptyList()
@@ -272,7 +272,7 @@ private fun <T> NoteFilters(api: ThinkMeetApi, rows: List<T>, title: String, onT
         subject = key
         if (title.isNotEmpty() && rows.none { lesson(it).title == title && (key.isEmpty() || lesson(it).subjectKey() == key) }) onTitle("")
     }
-    LessonFilter(inSubject.map(lesson), title, onTitle)
+    if (titles) LessonFilter(inSubject.map(lesson), title, onTitle)
     return inSubject.filter { title.isEmpty() || lesson(it).title == title }
 }
 
@@ -553,8 +553,9 @@ private fun CaptureArchive(api: ThinkMeetApi, teacher: Boolean) {
             recordings.value.mapNotNull { recording -> recording.lesson?.takeIf { recording.status == "ready" }?.let { RecordEntry(it, recording.startedAt, recording = recording) } }
     val sources = if (teacher) listOf("self") else listOf("self", "teacher")
     // Newest first, so a lesson that only has a recording sorts like one with saved screens.
-    val groups = NoteFilters(api, entries.orEmpty(), title, { title = it }) { it.lesson }
-        .sortedByDescending { runCatching { Instant.parse(it.time) }.getOrNull() }.groupBy { it.lesson.id }.values.toList()
+    // Students see one card per day of lessons: a lesson that changed subject is several lessons of one sitting.
+    val groups = NoteFilters(api, entries.orEmpty(), title, { title = it }, titles = teacher) { it.lesson }
+        .sortedByDescending { runCatching { Instant.parse(it.time) }.getOrNull() }.groupBy { if (teacher) it.lesson.id else date(it.lesson.startsAt).toString() }.values.toList()
     if (entries == null) NoteLoadStatus(list.error ?: recordings.error) { retry++ }
     else if (groups.isEmpty()) NotesEmpty("camera", Copy.NotesCapturesEmpty)
     else NoteGrid(groups) { rows, modifier ->
@@ -562,7 +563,14 @@ private fun CaptureArchive(api: ThinkMeetApi, teacher: Boolean) {
         val captures = rows.mapNotNull { it.capture }
         val lessonVideos = rows.mapNotNull { it.recording }
         NotesCard(modifier, gap = Space.S12) {
-            Text("${dateLabel(lesson.startsAt)} · ${lesson.title}", style = MaterialTheme.typography.bodyLarge, fontWeight = DesignWeight.Bold, color = Palette.Ink)
+            Text("${dateLabel(lesson.startsAt)} · ${if (teacher) lesson.title else Copy.NotesLessonOneToOne}", style = MaterialTheme.typography.bodyLarge, fontWeight = DesignWeight.Bold, color = Palette.Ink)
+            val subjects = rows.mapNotNull { it.lesson.subject?.name }.distinct()
+            if (!teacher && subjects.isNotEmpty()) Row(horizontalArrangement = Arrangement.spacedBy(Space.S6)) {
+                subjects.forEach {
+                    Text(it, Modifier.background(Palette.SubjectPendingSurface, RoundedCornerShape(Radius.R8)).padding(horizontal = Space.S10, vertical = Space.S2),
+                        fontSize = Type.Caption, fontWeight = DesignWeight.Bold, color = Palette.SubjectPendingText, maxLines = 1)
+                }
+            }
             sources.forEach { source ->
                 val images = captures.filter { it.source == source }
                 NoteRow(if (source == "self") "camera" else "user", if (source == "self") Copy.NotesOwnCapture else Copy.NotesTeacherCapture,

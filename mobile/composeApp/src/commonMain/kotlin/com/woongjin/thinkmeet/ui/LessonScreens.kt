@@ -496,7 +496,8 @@ private fun lessonChain(lesson: Lesson, lessons: List<Lesson>): List<Lesson> {
                 if (host) EndedRecordingUploads(controller, lesson.id)
                 state.error?.let { Spacer(Modifier.height(Space.S12)); ErrorCard(it) }
                 Spacer(Modifier.height(Space.S32))
-                val records = { if (notesEnabled) controller.notes(NotesTab.Records) else controller.detail() }
+                // Teachers open this lesson's record; students open their saved screens (web: Ended onRecords).
+                val records = { if (host) controller.open(lesson) else if (notesEnabled) controller.notes(NotesTab.Records) else controller.detail() }
                 val buttonModifier = Modifier.heightIn(min = Space.S56)
                 // The teacher's next step is home; the student's is the lesson record.
                 val buttons: @Composable (Modifier) -> Unit = { modifier ->

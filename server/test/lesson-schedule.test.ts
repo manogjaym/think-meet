@@ -22,11 +22,18 @@ function service(rows: any[] = []) {
     create: async ({ data }: any) => { const row = { ...data, id: randomUUID(), status: 'SCHEDULED' }; rows.push(row); return { ...row, members: [] } },
     findMany: async ({ where }: any) => rows.filter(row => row.teacherId === teacher.id
       && (!where.status?.in || where.status.in.includes(row.status)) && (!where.status || typeof where.status !== 'string' || row.status === where.status)
-      && !(where.id?.notIn || []).includes(row.id) && (!where.seriesId || row.seriesId === where.seriesId)
+      && !(where.id?.notIn || []).includes(row.id) && (!where.id?.in || where.id.in.includes(row.id)) && (!where.seriesId || row.seriesId === where.seriesId)
       && (!where.startsAt?.gte || row.startsAt >= where.startsAt.gte) && (!where.startsAt?.lt || row.startsAt < where.startsAt.lt))
-      .sort((a, b) => a.startsAt - b.startsAt),
+      .sort((a, b) => a.startsAt - b.startsAt)
+      // Rows made through `create` keep Prisma's nested write shape; readers get the member list.
+      .map(row => Array.isArray(row.members) ? row : { ...row, members: row.members?.create ?? [] }),
     findUnique: async ({ where }: any) => rows.find(row => row.id === where.id) ?? null,
-    updateMany: async ({ where, data }: any) => { const row = rows.find(item => item.id === where.id && item.status === where.status); if (row) Object.assign(row, data); return { count: row ? 1 : 0 } },
+    updateMany: async ({ where, data }: any) => {
+      const ids = typeof where.id === 'string' ? [where.id] : where.id.in
+      const matched = rows.filter(item => ids.includes(item.id) && item.status === where.status)
+      matched.forEach(row => Object.assign(row, data))
+      return { count: matched.length }
+    },
   }
   const db: any = {
     lesson, teacherStudent: { count: async () => 1 },
@@ -108,4 +115,40 @@ test('rescheduling moves one lesson or the rest of its series, and never onto an
   rows.find(row => row.id === other.id).status = 'LIVE'
   assert.equal(await code(() => lessons.reschedule(other.id, teacher, { startsAt: at(16) })), 'CONFLICT')
   assert.equal(await code(() => lessons.reschedule(series[0].id, { ...teacher, id: randomUUID() }, { startsAt: at(10) })), 'FORBIDDEN')
+})
+
+test('a member schedule is replaced from the next lesson on, and deleting it cancels what is left', async () => {
+  const seriesId = randomUUID()
+  const members = [{ userId: teacher.id }, { userId: studentId }]
+  // Monday and Wednesday 16:00 for two weeks, plus one lesson of the series that already ended.
+  const held = existing('2026-01-05T07:00:00.000Z', 40, { seriesId, members, status: 'ENDED' })
+  const series = [7, 9, 14, 16].map(day => existing(at(day), 40, { seriesId, members, title: '박서준 화상 수업' }))
+  const other = existing(at(15, '08:00'))
+  const { lessons, rows } = service([held, ...series, other])
+  const input = (extra: object = {}) => ({ studentId, startsAt: at(8, '08:00'), repeat: { weekdays: [2], until: '2030-01-22' }, ...extra })
+
+  assert.equal(await code(() => lessons.replaceSchedule(randomUUID(), teacher, input())), 'NOT_FOUND')
+  assert.equal(await code(() => lessons.replaceSchedule(seriesId, teacher, input({ studentId: randomUUID() }))), 'VALIDATION')
+  assert.equal(await code(() => lessons.replaceSchedule(seriesId, teacher, { ...input(), repeat: null })), 'VALIDATION')
+  // Tuesday 17:00 on the 15th overlaps another member's lesson: nothing changes unless that week is skipped.
+  assert.equal(await code(() => lessons.replaceSchedule(seriesId, teacher, input())), 'CONFLICT')
+  assert.deepEqual(series.map(row => seoul(row.startsAt)), ['2030-01-07T16:00', '2030-01-09T16:00', '2030-01-14T16:00', '2030-01-16T16:00'])
+
+  const result = await lessons.replaceSchedule(seriesId, teacher, input({ skipConflicts: true }))
+  assert.deepEqual(result.skipped, [at(15, '08:00')])
+  // The first two lessons moved (same ids), the other two were cancelled; the held lesson is untouched.
+  assert.deepEqual(result.lessons.map(lesson => lesson.id), [series[0].id, series[1].id])
+  assert.deepEqual(series.map(row => [seoul(row.startsAt), row.status]), [['2030-01-08T17:00', 'SCHEDULED'], ['2030-01-22T17:00', 'SCHEDULED'], ['2030-01-14T16:00', 'CANCELLED'], ['2030-01-16T16:00', 'CANCELLED']])
+  assert.equal(held.status, 'ENDED')
+
+  // A longer schedule adds lessons to the same series.
+  const longer = await lessons.replaceSchedule(seriesId, teacher, { studentId, startsAt: at(8, '09:00'), repeat: { weekdays: [2], until: '2030-01-29' } })
+  assert.equal(longer.lessons.length, 4)
+  assert.equal(rows.filter(row => row.seriesId === seriesId && row.status === 'SCHEDULED').length, 4)
+
+  const cancelled = await lessons.cancelSchedule(seriesId, teacher)
+  assert.equal(cancelled.lessons.length, 4)
+  assert.equal(rows.filter(row => row.seriesId === seriesId && row.status === 'SCHEDULED').length, 0)
+  assert.equal(held.status, 'ENDED')
+  assert.equal(other.status, 'SCHEDULED')
 })

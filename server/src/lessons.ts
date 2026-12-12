@@ -285,6 +285,65 @@ export class Lessons implements OnModuleInit, OnModuleDestroy {
       return { lessons: await Promise.all(lessons.map(lesson => this.dto(lesson))), skipped: taken.map(slot => slot.startsAt.toISOString()) }
     })
   }
+  /** classroom.schedule-edit: the series' lessons that have not started yet, in start order. Throws when the series is not this teacher's. */
+  private async remainingOfSeries(user: PublicUser, seriesId: unknown) {
+    this.teacher(user)
+    const id = z.string().uuid().parse(seriesId)
+    const lessons = await this.db.lesson.findMany({ where: { seriesId: id, teacherId: user.id }, include: { members: true }, orderBy: [{ startsAt: 'asc' }, { id: 'asc' }] })
+    if (!lessons.length) throw new ApiError('NOT_FOUND', '화상 스케줄을 찾을 수 없어요.', 404)
+    const studentId = lessons[0].members.find(member => member.userId !== user.id)?.userId
+    return { id, studentId, title: lessons[0].title, remaining: lessons.filter(lesson => lesson.status === 'SCHEDULED' && lesson.startsAt.getTime() > Date.now()) }
+  }
+  /**
+   * classroom.schedule-edit: changes a member's weekly schedule from the next lesson on. Lessons that have not started
+   * move to the new times in order (keeping what is attached to them, such as submitted homework); when the new
+   * schedule is shorter the rest are cancelled, when it is longer lessons are added.
+   */
+  async replaceSchedule(seriesId: string, user: PublicUser, input: unknown) {
+    const data = lessonScheduleInput.parse(input)
+    if (!data.repeat) throw new ApiError('VALIDATION', '수업 요일과 반복 기간을 정해 주세요.')
+    const slots = scheduleSlots(data)
+    assertFuture(slots[0].startsAt)
+    return this.locked(`schedule:${user.id}`, async () => {
+      const series = await this.remainingOfSeries(user, seriesId)
+      if (series.studentId !== data.studentId) throw new ApiError('VALIDATION', '이 스케줄의 회원을 확인해 주세요.')
+      const { free, taken } = splitConflicts(slots, await this.busyLessons(user.id, slots[0].startsAt, slots[slots.length - 1].endsAt, series.remaining.map(lesson => lesson.id)))
+      if (taken.length && !data.skipConflicts) throw new ApiError('CONFLICT', '다른 수업과 시간이 겹쳐요. 수업 일정을 확인한 뒤 다른 시간을 골라 주세요.', 409)
+      if (!free.length) throw new ApiError('VALIDATION', '겹치는 수업을 빼면 만들 수업이 없어요.')
+      const now = new Date()
+      const lessons = await this.db.$transaction(async tx => {
+        const kept = []
+        for (const [index, slot] of free.entries()) {
+          const existing = series.remaining[index]
+          if (existing) {
+            // The status condition keeps a lesson that started meanwhile where it is.
+            const moved = await tx.lesson.updateMany({ where: { id: existing.id, status: 'SCHEDULED' }, data: { startsAt: slot.startsAt, endsAt: slot.endsAt } })
+            if (!moved.count) throw new ApiError('CONFLICT', '수업 상태가 바뀌었어요. 다시 시도해 주세요.', 409)
+            kept.push(existing.id)
+          } else kept.push((await tx.lesson.create({ data: {
+            teacherId: user.id, title: series.title, accessMode: 'INVITE_ONLY', startsAt: slot.startsAt, endsAt: slot.endsAt, seriesId: series.id,
+            code: randomBytes(6).toString('hex'), roomName: `lesson-${randomUUID()}`,
+            members: { create: [user.id, data.studentId].map(userId => ({ userId })) },
+          } })).id)
+        }
+        await tx.lesson.updateMany({ where: { id: { in: series.remaining.slice(free.length).map(lesson => lesson.id) }, status: 'SCHEDULED' }, data: { status: 'CANCELLED', endedAt: now } })
+        return tx.lesson.findMany({ where: { id: { in: kept } }, include: { members: true, subject: { select: subjectSelect } }, orderBy: [{ startsAt: 'asc' }, { id: 'asc' }] })
+      }, { timeout: 30_000 })
+      this.notifyUsers([user.id, data.studentId])
+      return { lessons: await Promise.all(lessons.map(lesson => this.dto(lesson))), skipped: taken.map(slot => slot.startsAt.toISOString()) }
+    })
+  }
+  /** classroom.schedule-edit: cancels every lesson of the series that has not started yet. */
+  async cancelSchedule(seriesId: string, user: PublicUser) {
+    return this.locked(`schedule:${user.id}`, async () => {
+      const series = await this.remainingOfSeries(user, seriesId)
+      const ids = series.remaining.map(lesson => lesson.id)
+      await this.db.lesson.updateMany({ where: { id: { in: ids }, status: 'SCHEDULED' }, data: { status: 'CANCELLED', endedAt: new Date() } })
+      const lessons = await this.db.lesson.findMany({ where: { id: { in: ids }, status: 'CANCELLED' }, include: { members: true, subject: { select: subjectSelect } }, orderBy: [{ startsAt: 'asc' }, { id: 'asc' }] })
+      this.notifyUsers([user.id, ...(series.studentId ? [series.studentId] : [])])
+      return { lessons: await Promise.all(lessons.map(lesson => this.dto(lesson))) }
+    })
+  }
   /** classroom.schedule: moves one scheduled lesson, or it and the later lessons of its series, by the same amount of time. */
   async reschedule(id: string, user: PublicUser, input: unknown) {
     const data = lessonRescheduleInput.parse(input)

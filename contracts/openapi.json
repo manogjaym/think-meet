@@ -5,7 +5,7 @@
     "version": "1.0.0",
     "description": "Canonical REST schemas shared by NestJS, React and KMP. Socket.IO is defined in realtime.json."
   },
-  "x-contract-revision": 22,
+  "x-contract-revision": 23,
   "servers": [
     {
       "url": "/api/v1"
@@ -2832,6 +2832,110 @@
             }
           }
         }
+      }
+    },
+    "/lesson-schedules/{seriesId}": {
+      "put": {
+        "operationId": "replaceLessonSchedule",
+        "tags": [
+          "lessons"
+        ],
+        "description": "선생님이 회원의 반복 화상 스케줄(요일·시간·기간)을 바꿉니다. 지난 수업과 진행 중인 수업은 그대로 두고, 아직 시작하지 않은 예정 수업을 새 일정으로 옮깁니다. 새 일정이 더 짧으면 남는 수업은 취소하고 더 길면 수업을 더 만듭니다. 겹침 처리는 createLessonSchedule과 같습니다. repeat은 필수이며 studentId는 스케줄의 회원이어야 합니다.",
+        "parameters": [
+          {
+            "name": "seriesId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LessonSchedule"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "API error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "x-feature": "classroom.schedule-edit",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LessonScheduleInput"
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "cancelLessonSchedule",
+        "tags": [
+          "lessons"
+        ],
+        "description": "선생님이 회원의 반복 화상 스케줄에서 아직 시작하지 않은 예정 수업을 모두 취소합니다. 응답은 취소한 수업입니다.",
+        "parameters": [
+          {
+            "name": "seriesId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LessonReschedule"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "API error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "x-feature": "classroom.schedule-edit"
       }
     }
   },

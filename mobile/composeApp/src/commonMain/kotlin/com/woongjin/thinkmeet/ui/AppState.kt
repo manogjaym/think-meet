@@ -15,13 +15,17 @@ sealed interface Route {
     /** classroom.schedule: the member list that starts a new schedule. */
     data object Create : Route
     /** classroom.schedule: the schedule form of one member. */
-    data class Schedule(val student: User) : Route
+    data class Schedule(val student: User, /** classroom.schedule-edit: the member's weekly schedule being changed. */ val series: MemberSchedule? = null) : Route
     data class Notes(val tab: NotesTab) : Route
+    /** The teacher's finished lessons (수업 기록). */
+    data object Records : Route
     data object Students : Route
-    data class Attendance(val student: User) : Route
+    /** One member's detail (회원 · 출결) on [tab]. */
+    data class Attendance(val student: User, val tab: MemberTab = MemberTab.Attendance) : Route
 
     sealed interface ForLesson : Route { val lesson: Lesson }
-    data class Detail(override val lesson: Lesson) : ForLesson
+    /** [back]: the list this lesson was opened from; without it, back returns home. */
+    data class Detail(override val lesson: Lesson, val back: Route? = null) : ForLesson
     /** classroom.schedule: change or cancel one scheduled lesson. */
     data class Edit(override val lesson: Lesson) : ForLesson
     /** [fromDetail]: opened from the lesson detail, so back returns there instead of home (web: location.state.from). */
@@ -171,7 +175,8 @@ class AppState(val api: ThinkMeetApi, private val scope: CoroutineScope) {
         sessionJob = scope.launch {
             state.map { state ->
                 val visible = when (state.route) {
-                    Route.Home, is Route.Detail -> true
+                    // Records and member screens are read from the lesson list, so they follow it too.
+                    Route.Home, is Route.Detail, Route.Records, Route.Students, is Route.Attendance -> true
                     else -> false
                 }
                 state.user?.id to visible
@@ -236,7 +241,10 @@ class AppState(val api: ThinkMeetApi, private val scope: CoroutineScope) {
         show(Route.Home)
         reload()
     }
-    fun open(lesson: Lesson) = openLesson(lesson) { Route.Detail(it) }
+    /** [back]: the records or member screen the lesson was opened from. */
+    fun open(lesson: Lesson, back: Route? = null) = openLesson(lesson) { Route.Detail(it, back) }
+    /** Returns to a list screen that opened a detail. */
+    internal fun back(route: Route) = show(route)
     /** meeting.observer: opens the read-only lesson; the screen requests its own hidden admission. */
     fun observe(lesson: Lesson) {
         cancelWork(); cancelWaiting()
@@ -261,11 +269,12 @@ class AppState(val api: ThinkMeetApi, private val scope: CoroutineScope) {
         mutable.update { it.copy(route = destination(fetched)) }
     }
     internal fun notes(tab: NotesTab) = show(Route.Notes(tab))
-    internal fun attendanceStudents() = show(Route.Students)
-    internal fun studentAttendance(student: User) = show(Route.Attendance(student))
+    internal fun records() { show(Route.Records); reload() }
+    internal fun attendanceStudents() { show(Route.Students); reload() }
+    internal fun studentAttendance(student: User, tab: MemberTab = MemberTab.Attendance) = show(Route.Attendance(student, tab))
     /** classroom.schedule: choose the member of a new schedule, then make it, or change one lesson. */
     fun form() = show(Route.Create)
-    fun schedule(student: User) = show(Route.Schedule(student))
+    fun schedule(student: User, series: MemberSchedule? = null) = show(Route.Schedule(student, series))
     fun edit(lesson: Lesson) = show(Route.Edit(lesson))
 
     private fun show(route: Route) {
@@ -314,6 +323,26 @@ class AppState(val api: ThinkMeetApi, private val scope: CoroutineScope) {
         val result = api.createLessonSchedule(input)
         val text = if (result.skipped.isEmpty()) DesignContent.ScheduleCreated else DesignContent.ScheduleCreatedSkipped
         scheduleDone(text.fill("name" to route.student.name, "count" to result.lessons.size, "skipped" to result.skipped.size))
+    }
+    /** classroom.schedule-edit: back to the member's 출결 tab with a short notice of what was saved. */
+    private suspend fun memberScheduleDone(student: User, notice: String) {
+        currentCoroutineContext().ensureActive()
+        mutable.update { it.copy(route = Route.Attendance(student), notice = notice) }
+        refresh()
+    }
+    /** classroom.schedule-edit: changes the weekly schedule on the form from the next lesson on. A server error stays on the form. */
+    fun replaceSchedule(input: LessonScheduleInput) = work {
+        val route = state.value.route as? Route.Schedule ?: return@work
+        val series = route.series ?: return@work
+        val result = api.replaceLessonSchedule(series.seriesId, input)
+        memberScheduleDone(route.student, DesignContent.ScheduleEditSaved.fill("name" to route.student.name, "count" to result.lessons.size))
+    }
+    /** classroom.schedule-edit: cancels every lesson of the schedule that has not started yet. */
+    fun cancelSchedule() = work {
+        val route = state.value.route as? Route.Schedule ?: return@work
+        val series = route.series ?: return@work
+        api.cancelLessonSchedule(series.seriesId)
+        memberScheduleDone(route.student, DesignContent.ScheduleDeleted.fill("name" to route.student.name))
     }
     /** classroom.schedule: moves the lesson on the change screen; [scope] is ONE or FOLLOWING. */
     fun reschedule(startsAt: String, scope: LessonRescheduleScope) = work {

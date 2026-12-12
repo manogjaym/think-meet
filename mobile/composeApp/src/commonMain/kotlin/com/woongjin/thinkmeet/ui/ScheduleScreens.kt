@@ -362,13 +362,21 @@ private fun planView(plan: SchedulePlan, lessons: List<Lesson>, now: Instant): P
     return PlanView(problem, dates, conflicts, if (conflicts.isEmpty()) emptyList() else freeTimes(dates, plan.time, lessons, now = now))
 }
 
-/** One member's schedule: date, time and repeat on the left; summary, calendar and the submit button on the right (web: ScheduleForm). */
+/**
+ * One member's schedule: date, time and repeat on the left; summary, calendar and the submit button on the right (web: ScheduleForm).
+ * [series] edits the member's existing weekly schedule from the next lesson on, or deletes it (classroom.schedule-edit).
+ */
 @Composable
-fun ScheduleFormScreen(student: User, state: AppUiState, controller: AppState, viewport: Dp, onBack: () -> Unit) {
+fun ScheduleFormScreen(student: User, state: AppUiState, controller: AppState, viewport: Dp, onBack: () -> Unit, series: MemberSchedule? = null) {
     val phone = viewport <= LayoutToken.RootNavigationMobile
     val now = rememberNow()
     val today = koreaDate(now)
-    var plan by remember { mutableStateOf(defaultPlan(koreaDate())) }
+    var plan by remember {
+        mutableStateOf(series?.let { SchedulePlan(LocalDate.parse(it.from), it.time, repeat = true, weekdays = it.weekdays.toSet(), until = LocalDate.parse(it.until)) } ?: defaultPlan(koreaDate()))
+    }
+    var removing by remember { mutableStateOf(false) }
+    // The schedule's own upcoming lessons are not conflicts: they are the ones being moved.
+    val lessons = remember(state.lessons, series) { if (series == null) state.lessons else state.lessons.filterNot { it.seriesId == series.seriesId && it.status == "SCHEDULED" } }
     // Months away from the start date's month in the calendar.
     var month by remember { mutableIntStateOf(0) }
     var skip by remember { mutableStateOf(false) }
@@ -383,7 +391,7 @@ fun ScheduleFormScreen(student: User, state: AppUiState, controller: AppState, v
         update(plan.copy(date = date, weekdays = if (plan.repeat) plan.weekdays else setOf(date.dayOfWeek.isoDayNumber)))
         month = 0
     }
-    val view = remember(plan, state.lessons, now) { planView(plan, state.lessons, now) }
+    val view = remember(plan, lessons, now) { planView(plan, lessons, now) }
     val problem = view.problem
     val conflicts = view.conflicts
     // With overlaps skipped, the summary counts only the lessons that will be made.
@@ -398,16 +406,18 @@ fun ScheduleFormScreen(student: User, state: AppUiState, controller: AppState, v
         problem == PlanProblem.Empty -> DesignContent.ScheduleProblemEmpty
         problem == PlanProblem.Limit -> DesignContent.ScheduleProblemLimit
         conflicts.isNotEmpty() && !skip -> if (plan.repeat) DesignContent.ScheduleSubmitResolve else DesignContent.ScheduleSubmitConflict
+        series != null -> DesignContent.ScheduleEditSubmit.fill("count" to kept.size)
         plan.repeat -> DesignContent.ScheduleSubmitCount.fill("count" to kept.size)
         else -> DesignContent.ScheduleSubmit
     }
     val until = planUntil(plan)
     val timeRange = "${plan.time} ~ ${endTimeOf(plan.time)}"
-    SchedulePage(DesignContent.ScheduleFormTitle, viewport, onBack, settings = {
+    SchedulePage(if (series != null) DesignContent.ScheduleEditTitle.fill("name" to student.name) else DesignContent.ScheduleFormTitle, viewport, onBack,
+        chip = DesignContent.ScheduleEditHint.takeIf { series != null }, settings = {
         PlanCard(phone, padding = if (phone) PaddingValues(14.dp) else PaddingValues(horizontal = 20.dp, vertical = 16.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                 Text(student.name, Modifier.weight(1f), style = designText(21.sp, DesignWeight.Bold), color = Ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Box(Modifier.height(38.dp).clip(RoundedCornerShape(Corner.R12)).background(Canvas).clickable(role = Role.Button, onClick = onBack).padding(horizontal = 14.dp),
+                if (series == null) Box(Modifier.height(38.dp).clip(RoundedCornerShape(Corner.R12)).background(Canvas).clickable(role = Role.Button, onClick = onBack).padding(horizontal = 14.dp),
                     contentAlignment = Alignment.Center) {
                     Text(DesignContent.ScheduleChangeMember, style = designText(14.sp, DesignWeight.Bold), color = Palette.MutedAlt, maxLines = 1, softWrap = false)
                 }
@@ -436,7 +446,7 @@ fun ScheduleFormScreen(student: User, state: AppUiState, controller: AppState, v
                 FreeTimes(DesignContent.ScheduleFreeTimes, view.free) { update(plan.copy(time = it)) }
             }
             if (conflicts.isNotEmpty() && plan.repeat) ConflictBox(plan, view, skip, { skip = it }) { update(plan.copy(time = it)) }
-            RepeatRow(plan.repeat) { update(plan.copy(repeat = it)) }
+            RepeatRow(plan.repeat, enabled = series == null) { update(plan.copy(repeat = it)) }
             if (plan.repeat) {
                 FieldLabel(DesignContent.ScheduleWeekdays, DesignContent.ScheduleWeekdaysHint)
                 WeekdayRow(plan.weekdays, phone) { update(plan.copy(weekdays = it)) }
@@ -479,9 +489,21 @@ fun ScheduleFormScreen(student: User, state: AppUiState, controller: AppState, v
         PlanCalendar(plan, view.dates, view.conflictDates, month, today, { month = it }, ::chooseDate)
         SummaryActions(viewport > LayoutToken.HomeWide) {
             state.error?.let { ErrorCard(it) }
-            SubmitButton(submitLabel, !blocked && !saving, phone) { controller.createSchedule(scheduleInput(plan, student.id, skip)) }
+            if (series != null) {
+                val shape = RoundedCornerShape(Corner.R18)
+                Box(Modifier.fillMaxWidth().heightIn(min = if (phone) 56.dp else 62.dp).clip(shape).background(Palette.White).border(1.6.dp, Palette.Danger, shape)
+                    .clickable(enabled = !saving, role = Role.Button) { removing = true }.padding(horizontal = 20.dp), contentAlignment = Alignment.Center) {
+                    Text(DesignContent.ScheduleDelete, style = designText(17.sp, DesignWeight.Bold), color = Palette.Danger)
+                }
+            }
+            SubmitButton(submitLabel, !blocked && !saving, phone) {
+                val input = scheduleInput(plan, student.id, skip)
+                if (series != null) controller.replaceSchedule(input) else controller.createSchedule(input)
+            }
         }
     })
+    if (removing && series != null) CancelLessonDialog(onConfirm = { removing = false; controller.cancelSchedule() }, onDismiss = { removing = false },
+        title = DesignContent.ScheduleDeleteTitle, body = DesignContent.ScheduleDeleteCopy.fill("count" to series.count), confirmText = DesignContent.ScheduleDelete, dismissText = "취소")
     when (picker) {
         PlanPicker.Date -> DatePickDialog(plan.date, today, ::chooseDate) { picker = null }
         PlanPicker.Time -> TimePickDialog(plan.time, { update(plan.copy(time = it)) }) { picker = null }
@@ -516,7 +538,7 @@ private fun ConflictBox(plan: SchedulePlan, view: PlanView, skip: Boolean, onSki
 
 /** Web .repeat-row: once by default; the switch opens the weekday and period choices. */
 @Composable
-private fun RepeatRow(repeat: Boolean, onChange: (Boolean) -> Unit) {
+private fun RepeatRow(repeat: Boolean, enabled: Boolean = true, onChange: (Boolean) -> Unit) {
     val shape = RoundedCornerShape(Corner.R16)
     Row(Modifier.padding(top = 6.dp, bottom = 2.dp).fillMaxWidth().background(if (repeat) SelectedTint else Palette.Surface, shape)
         .border(1.5.dp, if (repeat) Palette.PrimaryOnDark else Palette.Line, shape).padding(horizontal = 18.dp, vertical = 14.dp),
@@ -528,7 +550,7 @@ private fun RepeatRow(repeat: Boolean, onChange: (Boolean) -> Unit) {
             }
             Text(if (repeat) DesignContent.ScheduleRepeatOn else DesignContent.ScheduleRepeatOff, style = designText(14.sp, DesignWeight.Bold), color = Palette.MutedAlt)
         }
-        DesignToggle(repeat, onChange, DesignContent.ScheduleRepeat)
+        DesignToggle(repeat, onChange, DesignContent.ScheduleRepeat, enabled = enabled)
     }
 }
 

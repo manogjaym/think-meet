@@ -129,9 +129,12 @@ function PlanCalendar({ plan, dates, conflicts, month, onMonth, onPick, today }:
   )
 }
 
-export function ScheduleForm({ student, lessons, onBack, onDone }: { student: User; lessons: Lesson[]; onBack: () => void; onDone: (notice: string) => void }) {
+/** `series` edits a member's existing weekly schedule (classroom.schedule-edit) instead of making a new one. */
+export type ScheduleSeries = { seriesId: string; plan: SchedulePlan; count: number }
+export function ScheduleForm({ student, lessons, onBack, onDone, series }: { student: User; lessons: Lesson[]; onBack: () => void; onDone: (notice: string) => void; series?: ScheduleSeries }) {
   const today = koreaDate()
-  const [plan, setPlan] = useState<SchedulePlan>(() => defaultPlan(today))
+  const [plan, setPlan] = useState<SchedulePlan>(() => series?.plan ?? defaultPlan(today))
+  const [removing, setRemoving] = useState(false)
   const [month, setMonth] = useState(0)
   const [skip, setSkip] = useState(false)
   const [saving, setSaving] = useState(false)
@@ -154,6 +157,7 @@ export function ScheduleForm({ student, lessons, onBack, onDone }: { student: Us
   const problemText = problem && { past: copy.scheduleProblemPast, weekdays: copy.scheduleProblemWeekdays, until: copy.scheduleProblemUntil, empty: copy.scheduleProblemEmpty, limit: copy.scheduleProblemLimit }[problem]
   const submitLabel = saving ? copy.scheduleSubmitting : problemText ? problemText
     : conflicts.length && !skip ? (plan.repeat ? copy.scheduleSubmitResolve : copy.scheduleSubmitConflict)
+    : series ? fill(copy.scheduleEditSubmit, { count })
     : plan.repeat ? fill(copy.scheduleSubmitCount, { count }) : copy.scheduleSubmit
   const until = planUntil(plan)
   const weekdayNames = REPEAT_WEEKDAYS.filter(item => plan.weekdays.includes(item.day)).map(item => item.label).join("·")
@@ -162,18 +166,35 @@ export function ScheduleForm({ student, lessons, onBack, onDone }: { student: Us
     if (blocked || saving) return
     setSaving(true); setError("")
     try {
+      if (series) {
+        const result = await call("replaceLessonSchedule", { params: { seriesId: series.seriesId }, body: scheduleInput(plan, student.id, skip) })
+        onDone(fill(copy.scheduleEditSaved, { name: student.name, count: result.lessons.length }))
+        return
+      }
       const result = await call("createLessonSchedule", { body: scheduleInput(plan, student.id, skip) })
       onDone(fill(result.skipped.length ? copy.scheduleCreatedSkipped : copy.scheduleCreated, { name: student.name, count: result.lessons.length, skipped: result.skipped.length }))
     } catch (e) { setError(message(e, "수업을 만들지 못했어요.")) } finally { setSaving(false) }
   }
+  const remove = async () => {
+    if (!series || saving) return
+    setSaving(true); setError(""); setRemoving(false)
+    try {
+      await call("cancelLessonSchedule", { params: { seriesId: series.seriesId } })
+      onDone(fill(copy.scheduleDeleted, { name: student.name }))
+    } catch (e) { setError(message(e, "스케줄을 삭제하지 못했어요.")) } finally { setSaving(false) }
+  }
   return (
     <main className="schedule-page">
-      <PageHead title={copy.scheduleFormTitle} onBack={onBack} />
+      <PageHead title={series ? fill(copy.scheduleEditTitle, { name: student.name }) : copy.scheduleFormTitle} onBack={onBack}>
+        {series && <span className="page-head-hint"><Icon name="alert" size={16} />{copy.scheduleEditHint}</span>}
+      </PageHead>
+      {removing && series && <Confirm title={copy.scheduleDeleteTitle} copy={fill(copy.scheduleDeleteCopy, { count: series.count })}
+        cancel={() => setRemoving(false)} confirm={() => void remove()} confirmText={copy.scheduleDelete} />}
       <form className="schedule-grid" onSubmit={event => { event.preventDefault(); void submit() }}>
         <div className="schedule-column">
           <section className="plan-card plan-member" aria-label={student.name}>
             <b>{student.name}</b>
-            <button type="button" className="quiet-button" onClick={onBack}>{copy.scheduleChangeMember}</button>
+            {!series && <button type="button" className="quiet-button" onClick={onBack}>{copy.scheduleChangeMember}</button>}
           </section>
           <section className="plan-card" aria-label={copy.scheduleSettings}>
             <h2>{copy.scheduleSettings}</h2>
@@ -199,7 +220,7 @@ export function ScheduleForm({ student, lessons, onBack, onDone }: { student: Us
             )}
             <div className={`repeat-row${plan.repeat ? " is-on" : ""}`}>
               <div><b><Icon name="redo" size={18} />{copy.scheduleRepeat}</b><small>{plan.repeat ? copy.scheduleRepeatOn : copy.scheduleRepeatOff}</small></div>
-              <button type="button" role="switch" aria-checked={plan.repeat} aria-label={copy.scheduleRepeat} className={`toggle${plan.repeat ? " is-on" : ""}`} onClick={() => update({ repeat: !plan.repeat })}><i /></button>
+              <button type="button" role="switch" aria-checked={plan.repeat} aria-label={copy.scheduleRepeat} className={`toggle${plan.repeat ? " is-on" : ""}`} disabled={!!series} onClick={() => update({ repeat: !plan.repeat })}><i /></button>
             </div>
             {plan.repeat && <>
               <span className="field-label">{copy.scheduleWeekdays}<em>{copy.scheduleWeekdaysHint}</em></span>
@@ -247,6 +268,7 @@ export function ScheduleForm({ student, lessons, onBack, onDone }: { student: Us
           </div>
           <PlanCalendar plan={plan} dates={dates} conflicts={new Set(conflicts.map(item => item.slot.date))} month={month} onMonth={setMonth} onPick={date => update({ date })} today={today} />
           {error && <p className="service-error" role="alert">{error}</p>}
+          {series && <button type="button" className="schedule-delete" disabled={saving} onClick={() => setRemoving(true)}>{copy.scheduleDelete}</button>}
           <button type="submit" className="submit-button" disabled={blocked || saving}>{submitLabel}</button>
         </section>
       </form>

@@ -167,6 +167,10 @@ class ThinkMeetApi(internal val client: HttpClient, origin: String) {
     /** classroom.schedule: makes one member's 1:1 lessons, once or on every repeat date; the server checks overlaps again. */
     suspend fun createLessonSchedule(input: LessonScheduleInput): LessonSchedule =
         json("createLessonSchedule", body = ThinkMeetJson.encodeToString(input))
+    /** classroom.schedule-edit: moves the schedule's lessons that have not started to the new weekly times, or cancels them all. */
+    suspend fun replaceLessonSchedule(seriesId: String, input: LessonScheduleInput): LessonSchedule =
+        json("replaceLessonSchedule", mapOf("seriesId" to seriesId), ThinkMeetJson.encodeToString(input))
+    suspend fun cancelLessonSchedule(seriesId: String): LessonReschedule = json("cancelLessonSchedule", mapOf("seriesId" to seriesId))
     /** classroom.schedule: moves this scheduled lesson, or it and the following lessons of its repeat schedule. */
     suspend fun rescheduleLesson(id: String, input: LessonRescheduleInput): LessonReschedule =
         json("rescheduleLesson", mapOf("id" to id), ThinkMeetJson.encodeToString(input))

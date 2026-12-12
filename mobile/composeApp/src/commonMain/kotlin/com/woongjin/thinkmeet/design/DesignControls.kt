@@ -192,10 +192,10 @@ fun RadioOptionRow(selected: Boolean, onClick: () -> Unit, modifier: Modifier = 
 
 /** Web .toggle: the on/off switch. [label] names it for assistive technology. */
 @Composable
-fun DesignToggle(checked: Boolean, onChange: (Boolean) -> Unit, label: String, modifier: Modifier = Modifier) {
+fun DesignToggle(checked: Boolean, onChange: (Boolean) -> Unit, label: String, modifier: Modifier = Modifier, enabled: Boolean = true) {
     val thumb by animateDpAsState(if (checked) 30.dp else 4.dp, tween(180))
-    Box(modifier.size(60.dp, 34.dp).clip(CircleShape).background(if (checked) Brand else Palette.DisabledText)
-        .toggleable(value = checked, role = Role.Switch, onValueChange = onChange).semantics { contentDescription = label }) {
+    Box(modifier.size(60.dp, 34.dp).alpha(if (enabled) 1f else .45f).clip(CircleShape).background(if (checked) Brand else Palette.DisabledText)
+        .toggleable(value = checked, enabled = enabled, role = Role.Switch, onValueChange = onChange).semantics { contentDescription = label }) {
         Box(Modifier.offset(x = thumb, y = 4.dp).size(26.dp).shadow(1.dp, CircleShape).background(Palette.White, CircleShape))
     }
 }

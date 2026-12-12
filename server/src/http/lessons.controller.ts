@@ -24,6 +24,8 @@ export class LessonsController {
   }
   // Route feature gating (classroom.schedule) runs in HttpFeatureGuard.
   @Post('lesson-schedules') createSchedule(@CurrentUser() user: PublicUser, @Body() body: unknown) { return this.lessons.createSchedule(user, body) }
+  @Put('lesson-schedules/:seriesId') replaceSchedule(@CurrentUser() user: PublicUser, @Param('seriesId') seriesId: string, @Body() body: unknown) { return this.lessons.replaceSchedule(seriesId, user, body) }
+  @Delete('lesson-schedules/:seriesId') cancelSchedule(@CurrentUser() user: PublicUser, @Param('seriesId') seriesId: string) { return this.lessons.cancelSchedule(seriesId, user) }
   @Post('lessons/:id/reschedule') reschedule(@CurrentUser() user: PublicUser, @Param('id') id: string, @Body() body: unknown) { return this.lessons.reschedule(id, user, body) }
   @Get('join/:code') resolve(@CurrentUser() user: PublicUser, @Param('code') code: string) { return this.lessons.resolve(code, user) }
   @Get('lessons/:id') async detail(@CurrentUser() user: PublicUser, @Param('id') id: string) { return this.lessons.dto(await this.lessons.access(id, user)) }

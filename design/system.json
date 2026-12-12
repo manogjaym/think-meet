@@ -601,7 +601,82 @@
     "roomHomeworkEmpty": "{name} 학생이 낸 숙제가 없어요.",
     "roomHomeworkHint": "장을 누르면 화면에 떠요",
     "roomHomeworkSave": "첨삭 저장",
-    "roomHomeworkSaved": "첨삭을 저장했어요. 학생 숙제 보관함에서 볼 수 있어요."
+    "roomHomeworkSaved": "첨삭을 저장했어요. 학생 숙제 보관함에서 볼 수 있어요.",
+    "recordsTitle": "수업 기록",
+    "recordsLead": "끝난 수업만 모아 봐요",
+    "recordsEnded": "{month}월 끝난 수업",
+    "recordsAverage": "회원 평균 참여",
+    "recordsAverageHint": "예정 40분 기준",
+    "recordsLate": "늦게 들어온 수업",
+    "recordsLateHint": "시작 5분 지나 입장",
+    "recordsNotHeld": "진행 안 된 수업",
+    "recordsNotHeldHint": "취소 · 미입장",
+    "recordsSearch": "회원 이름 검색",
+    "recordsAllMembers": "회원 전체",
+    "recordsAllSubjects": "과목 전체",
+    "recordsColTime": "수업 시간",
+    "recordsColMember": "회원",
+    "recordsColStay": "회원 입장 → 퇴장",
+    "recordsColMinutes": "참여 시간",
+    "recordsColTeacher": "선생님 입장",
+    "recordsView": "보기",
+    "recordsRejoined": "재입장 {count}회",
+    "recordsLateBy": "{minutes}분 늦게 들어옴",
+    "recordsCancelled": "수업 취소됨",
+    "recordsAbsent": "회원이 들어오지 않음",
+    "recordsNotOpened": "수업이 열리지 않음",
+    "recordsEmpty": "이 달에 끝난 수업이 없어요.",
+    "recordsCount": "{count}건",
+    "recordsMinutes": "{minutes}분",
+    "recordScheduled": "예정 시간",
+    "recordTeacherJoined": "선생님 {time} 입장",
+    "recordTotal": "학생 누적 참여",
+    "recordSaved": "저장 자료",
+    "recordSavedCount": "{count}개",
+    "recordSavedDetail": "화면 {screens}",
+    "recordTimeline": "입장 · 퇴장 이력",
+    "recordTimelineHint": "끊겼다 다시 들어오면 구간이 나뉘어요",
+    "recordLegendScheduled": "예정 시간",
+    "recordLegendTeacher": "선생님 접속",
+    "recordLegendStudent": "학생 접속",
+    "recordScreens": "저장한 화면",
+    "recordScreensEmpty": "저장한 화면이 없어요.",
+    "recordMemberAll": "{name} 전체 기록 · 출결",
+    "recordNoEntry": "입장 기록 없음",
+    "recordTotalLabel": "누적",
+    "recordStudentTag": "학생",
+    "recordTeacherTag": "선생님",
+    "memberTabRecords": "수업 기록",
+    "memberTabAttendance": "출결",
+    "memberTabHomework": "숙제",
+    "memberSchedule": "화상 스케줄",
+    "memberScheduleNone": "등록된 화상 스케줄이 없어요.",
+    "memberScheduleEdit": "스케줄 수정",
+    "memberScheduleMake": "스케줄 만들기",
+    "memberScheduleUntil": "{date}까지",
+    "attendanceExcluded": "출결 제외",
+    "attendanceExcludedHint": "수업 취소 · 교사 미입장",
+    "attendanceCancelledRow": "수업 취소",
+    "attendanceNotOpenedRow": "수업이 열리지 않음",
+    "attendanceColDate": "수업일 · 과목",
+    "attendanceColScheduled": "예정 시간",
+    "attendanceColActual": "실제 입장 · 퇴장",
+    "attendanceColTotal": "누적 참여",
+    "attendanceNote": "출결은 출석 · 결석 두 가지예요. 늦게 들어오거나 일찍 나가도 출석이고 참여 시간으로 확인해요. 수업 취소 · 교사 미입장은 결석으로 치지 않아요.",
+    "membersTitle": "회원 · 출결",
+    "membersCount": "담당 회원 {count}명",
+    "membersSearch": "이름 검색",
+    "membersColName": "이름",
+    "membersColSchedule": "화상 스케줄",
+    "scheduleEditTitle": "{name} · 화상 스케줄 수정",
+    "scheduleEditHint": "다음 수업부터 바뀌어요",
+    "scheduleEditSubmit": "스케줄 저장 · {count}회",
+    "scheduleEditSaved": "{name} 화상 스케줄을 바꿨어요. 남은 수업 {count}회",
+    "scheduleDelete": "스케줄 삭제",
+    "scheduleDeleteTitle": "화상 스케줄을 삭제할까요?",
+    "scheduleDeleteCopy": "아직 시작하지 않은 수업 {count}회를 모두 취소해요. 지난 수업과 출결 기록은 그대로예요.",
+    "scheduleDeleted": "{name} 화상 스케줄을 삭제했어요.",
+    "notesLessonOneToOne": "1:1 화상 수업"
   },
   "screens": {
     "login": {
@@ -682,13 +757,14 @@
         "submit",
         "change-when-and-scope",
         "change-before-after",
-        "cancel-this-lesson"
+        "cancel-this-lesson",
+        "series-edit-hint-and-delete"
       ],
       "layout": [
         "layout.homeWide",
         "layout.rootNavigationMobile"
       ],
-      "interaction": "layout.homeWide보다 넓으면 설정을 왼쪽, 요약을 오른쪽에 두고 그 이하에서는 한 칸으로 쌓습니다. 저장 버튼은 저장할 수 없는 이유(요일 없음·지난 시간·겹침)를 문구로 보여 주며 비활성화합니다. 한 번만 만드는 수업이 겹치면 빨간 안내와 비어 있는 시간을, 반복 일부가 겹치면 목록과 '겹치는 N회는 빼고 만들기'를 보여 줍니다. 달력의 날짜를 누르면 시작일이 바뀝니다. 수업 변경의 '이번 수업부터 앞으로 모두'는 같은 반복 일정에 이후 수업이 있을 때만 보이고 날짜를 바꾸면 고를 수 없습니다. 저장·취소 후에는 수업 일정으로 돌아가 짧은 안내를 띄웁니다."
+      "interaction": "layout.homeWide보다 넓으면 설정을 왼쪽, 요약을 오른쪽에 두고 그 이하에서는 한 칸으로 쌓습니다. 저장 버튼은 저장할 수 없는 이유(요일 없음·지난 시간·겹침)를 문구로 보여 주며 비활성화합니다. 한 번만 만드는 수업이 겹치면 빨간 안내와 비어 있는 시간을, 반복 일부가 겹치면 목록과 '겹치는 N회는 빼고 만들기'를 보여 줍니다. 달력의 날짜를 누르면 시작일이 바뀝니다. 수업 변경의 '이번 수업부터 앞으로 모두'는 같은 반복 일정에 이후 수업이 있을 때만 보이고 날짜를 바꾸면 고를 수 없습니다. 저장·취소 후에는 수업 일정으로 돌아가 짧은 안내를 띄웁니다. 회원 · 출결의 '스케줄 수정'으로 열면 제목이 '{이름} · 화상 스케줄 수정'이 되고 '다음 수업부터 바뀌어요' 안내를 붙이며, 회원 바꾸기를 없애고 반복 스위치를 켠 채 고정합니다. 저장 버튼 위에 '스케줄 삭제'(확인 창)를 두고, 저장·삭제 후에는 그 회원의 출결 탭으로 돌아갑니다."
     },
     "prejoin": {
       "web": "web/src/screens/Join.tsx",
@@ -876,7 +952,7 @@
           "records:calendar"
         ]
       },
-      "interaction": "학생은 홈에서만 상단 바(로고·프로필·메뉴)를 보고, 메뉴는 오른쪽에서 열립니다. 다른 화면은 뒤로 가기 바를 씁니다. 선생님은 layout.rootNavigationMobile보다 넓으면 왼쪽 내비게이션을 쓰고 layout.navRailBreakpoint 이하에서는 아이콘만 보입니다. 그 이하 휴대폰에서는 상단 브랜드 바와 하단 탭을 씁니다. 수업 기록·회원 숙제는 수업 노트 기능, 회원 · 출결은 출결 기능을 지원할 때만 표시합니다. 장치 점검부터 수업 종료까지는 내비게이션을 숨깁니다."
+      "interaction": "학생은 홈에서만 상단 바(로고·프로필·메뉴)를 보고, 메뉴는 오른쪽에서 열립니다. 다른 화면은 뒤로 가기 바를 씁니다. 선생님은 layout.rootNavigationMobile보다 넓으면 왼쪽 내비게이션을 쓰고 layout.navRailBreakpoint 이하에서는 아이콘만 보입니다. 그 이하 휴대폰에서는 상단 브랜드 바와 하단 탭을 씁니다. 수업 기록·회원 숙제는 수업 노트 기능, 회원 · 출결은 출결 기능을 지원할 때만 표시합니다. 선생님의 '수업 기록'은 records 화면을 열고, 끝난 수업의 기록을 보는 동안에도 선택 상태입니다. 장치 점검부터 수업 종료까지는 내비게이션을 숨깁니다."
     },
     "classNotes": {
       "web": "web/src/screens/ClassNotes.tsx",
@@ -902,10 +978,11 @@
         "date-and-lesson-title",
         "own-capture-row",
         "teacher-capture-row-for-students",
-        "teacher-recording-row"
+        "teacher-recording-row",
+        "student-day-card-with-subject-tags"
       ],
       "roles": {
-        "student": "학습지 탭에서 오른쪽에 학습지 제출 버튼을 둡니다. 웹은 '학습지 사진 올리기'로 이미지를 고르고, Android/iOS는 '학습지 사진 찍기'로 전체 화면 카메라를 엽니다. 제출할 수업이 없으면 안내 창을 표시합니다. 카드는 제출한 학습지와 첨삭 받은 학습지 수를 보여 주고, 기록 카드는 내가 저장한 화면과 선생님이 저장한 화면을 나눕니다.",
+        "student": "학습지 탭에서 오른쪽에 학습지 제출 버튼을 둡니다. 웹은 '학습지 사진 올리기'로 이미지를 고르고, Android/iOS는 '학습지 사진 찍기'로 전체 화면 카메라를 엽니다. 제출할 수업이 없으면 안내 창을 표시합니다. 카드는 제출한 학습지와 첨삭 받은 학습지 수를 보여 주고, 기록 카드는 내가 저장한 화면과 선생님이 저장한 화면을 나눕니다. 학생의 기록 카드는 수업일 하루에 한 장('날짜 · 1:1 화상 수업')이며 그날 배운 과목을 태그로 보여 주고 수업명 칩은 표시하지 않습니다.",
         "teacher": "제출 버튼이 없습니다. 학습지 카드는 담당 수업에 제출된 학습지와 첨삭한 학습지 수를 보여 주며, 누르면 학생별 원본을 보고 첨삭 이미지를 붙입니다. 기록 카드는 선생님이 저장한 화면과, 화면 녹화 기능이 있으면 그 수업의 업로드를 마친 녹화 영상 수('수업 녹화 N개')를 보여 줍니다. 녹화만 있는 수업도 카드로 표시하고 카드는 최근 항목 순입니다. 녹화 행을 누르면 녹화를 넘겨 보는 창이 열리며 웹은 창 안에서 재생하고 Android/iOS는 '다시 보기'로 전체 화면 플레이어를 엽니다."
       },
       "interaction": "상단 루트 탭의 '수업 노트'로 엽니다. 학습지·수업 기록은 같은 화면의 분할 탭이며 선택한 탭은 주소(웹 ?tab=)에 남깁니다. 과목 칩(전체 과목·과목명·미분류)은 목록에 있는 과목만 보여 주며 둘 이상일 때 표시합니다. 과목 칩으로 먼저 거르고 그 과목의 수업명 칩으로 다시 거릅니다. 학습지 탭은 한국 시간 제출 월을 이전·다음 달로 바꿉니다. layout.dashboardCompact 이하에서는 카드를 한 열로 쌓고 분할 탭과 제출 버튼을 각각 한 줄 전체 폭으로 둡니다.",
@@ -964,24 +1041,42 @@
       "layout": [
         "layout.rootNavigationMobile"
       ],
-      "interaction": "화면 가운데에 두고 상단 바는 표시하지 않습니다. 선생님: '학생 · 1:1 · 시작 ~ 종료' 줄, 참여 시간·출결(출석/결석)·저장한 화면, 과목 변경으로 이어진 수업들의 과목별 수업 기록(과목·시간·화면 수), '수업 기록이 저장됐어요', 버튼은 수업 기록 보기(외곽선)·홈으로(기본). 학생: 수업 시간·저장한 화면, '오늘 배운 과목' 칩, 버튼은 수업 기록 보기(기본)·홈으로(외곽선). 저장한 화면은 수업 노트를 쓸 수 있을 때만 표시합니다. 휴대폰 폭에서는 통계와 버튼을 세로로 쌓습니다."
+      "interaction": "화면 가운데에 두고 상단 바는 표시하지 않습니다. 선생님: '학생 · 1:1 · 시작 ~ 종료' 줄, 참여 시간·출결(출석/결석)·저장한 화면, 과목 변경으로 이어진 수업들의 과목별 수업 기록(과목·시간·화면 수), '수업 기록이 저장됐어요', 버튼은 수업 기록 보기(외곽선, 이 수업의 기록 화면을 엽니다)·홈으로(기본). 학생: 수업 시간·저장한 화면, '오늘 배운 과목' 칩, 버튼은 수업 기록 보기(기본)·홈으로(외곽선). 저장한 화면은 수업 노트를 쓸 수 있을 때만 표시합니다. 휴대폰 폭에서는 통계와 버튼을 세로로 쌓습니다."
     },
     "studentAttendance": {
       "web": "web/src/screens/StudentAttendance.tsx",
       "native": "mobile/composeApp/src/commonMain/kotlin/com/woongjin/thinkmeet/ui/StudentAttendance.kt",
       "sections": [
-        "teacher-student-list",
-        "student-header",
-        "attendance-summary",
-        "attendance-month",
-        "attendance-rows",
         "attendance-edit-dialog"
       ],
       "layout": [
         "layout.dashboardCompact",
-        "layout.attendanceMaxWidth",
         "layout.attendanceDialogWidth"
-      ]
+      ],
+      "interaction": "회원 · 출결의 출결 줄에서 '수정'을 누르면 열립니다. 출결은 출석·결석 두 가지만 고르고(이전에 지각으로 저장된 줄은 출석으로 엽니다) 사유 한 개와 메모를 함께 저장합니다. 목록과 요약은 records 화면이 그립니다."
+    },
+    "records": {
+      "web": "web/src/screens/Records.tsx",
+      "native": "mobile/composeApp/src/commonMain/kotlin/com/woongjin/thinkmeet/ui/Records.kt",
+      "sections": [
+        "records-title-and-summary-cards",
+        "search-month-member-subject-filters",
+        "records-table-grouped-by-day",
+        "record-head-with-date-chip-and-member-link",
+        "record-summary-cards",
+        "entry-exit-timeline",
+        "subject-records-and-saved-screens",
+        "member-list-with-schedule-chips",
+        "member-head-with-tabs",
+        "member-schedule-card",
+        "attendance-summary-cards",
+        "attendance-month-and-rows",
+        "attendance-note"
+      ],
+      "layout": [
+        "layout.rootNavigationMobile"
+      ],
+      "interaction": "선생님 내비게이션의 '수업 기록'은 끝난·취소된·열리지 않은 수업을 달별로 모아 요약 카드 네 장(끝난 수업·평균 참여·늦게 들어온 수업·진행 안 된 수업)과 날짜별 표로 보여 줍니다. 줄을 누르면 그 수업의 기록(예정 시간, 회원 입장 → 퇴장, 누적 참여, 저장 자료, 입장·퇴장 이력, 과목별 수업 기록, 저장한 화면·녹화)이 열리고 내비게이션은 '수업 기록'을 선택 상태로 둡니다. '회원 · 출결'은 회원을 이름순으로 보여 주고 화상 스케줄 칩 또는 '스케줄 만들기'를 붙입니다. 회원을 누르면 이름 옆 탭(수업 기록 | 출결 | 숙제)이 있는 상세가 열리고, 출결 탭은 화상 스케줄 카드(스케줄 수정), 출석·결석·출결 제외 카드, 달 전환, 수업별 줄(출석/결석과 수정, 수업 취소·열리지 않은 수업은 '출결 제외')을 보여 줍니다. layout.rootNavigationMobile 이하에서는 표 머리글을 없애고 줄을 여러 줄로 쌓으며 요약 카드는 두 장씩, 탭은 이름 아래 줄에 둡니다."
     },
     "observerHome": {
       "web": "web/src/screens/Observe.tsx",

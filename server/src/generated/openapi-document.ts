@@ -6,7 +6,7 @@ export const OPENAPI_DOCUMENT = {
     "version": "1.0.0",
     "description": "Canonical REST schemas shared by NestJS, React and KMP. Socket.IO is defined in realtime.json."
   },
-  "x-contract-revision": 21,
+  "x-contract-revision": 22,
   "servers": [
     {
       "url": "/api/v1"
@@ -2384,6 +2384,456 @@ export const OPENAPI_DOCUMENT = {
         ],
         "x-feature": "meeting.observer"
       }
+    },
+    "/homework/target": {
+      "get": {
+        "operationId": "getHomeworkTarget",
+        "tags": [
+          "homework"
+        ],
+        "description": "학생이 지금 숙제를 낼 선생님과 고를 수 있는 과목입니다. 진행 중 → 예정 → 가장 최근 수업 순으로 정합니다.",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HomeworkTarget"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "API error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "x-feature": "classroom.homework"
+      }
+    },
+    "/homework": {
+      "get": {
+        "operationId": "listHomework",
+        "tags": [
+          "homework"
+        ],
+        "description": "학생은 자신이 낸 숙제를, 선생님은 studentId로 고른 담당 회원이 자신에게 낸 숙제를 최근 순으로 받습니다. month(YYYY-MM, 한국 시간)로 제출 월을 한정합니다.",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Homework"
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "API error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "x-feature": "classroom.homework",
+        "parameters": [
+          {
+            "name": "month",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "studentId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ]
+      }
+    },
+    "/homework/students": {
+      "get": {
+        "operationId": "listHomeworkStudents",
+        "tags": [
+          "homework"
+        ],
+        "description": "선생님의 담당 회원과 회원별 첨삭 대기·첨삭 완료 숙제 수입니다.",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/HomeworkStudent"
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "API error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "x-feature": "classroom.homework"
+      }
+    },
+    "/homework/{id}/pages": {
+      "post": {
+        "operationId": "submitHomeworkPage",
+        "tags": [
+          "homework"
+        ],
+        "description": "학생이 숙제 한 건(id는 클라이언트가 만든 UUID)에 사진 한 장을 더합니다. 첫 장이 과목과 받는 선생님을 정하고 한 건은 10장까지입니다.",
+        "responses": {
+          "201": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClassNoteImage"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "API error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "x-feature": "classroom.homework",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "file": {
+                    "type": "string",
+                    "format": "binary"
+                  },
+                  "requestId": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "page": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 10
+                  },
+                  "subjectId": {
+                    "type": "string",
+                    "format": "uuid"
+                  }
+                },
+                "required": [
+                  "file",
+                  "requestId",
+                  "page"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/homework/{id}/subject": {
+      "post": {
+        "operationId": "setHomeworkSubject",
+        "tags": [
+          "homework"
+        ],
+        "description": "선생님이 과목 없이 제출된 숙제의 과목을 정하거나 바꿉니다.",
+        "responses": {
+          "201": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Homework"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "API error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "x-feature": "classroom.homework",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HomeworkSubjectInput"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/homework/{id}/material": {
+      "post": {
+        "operationId": "openHomeworkMaterial",
+        "tags": [
+          "homework"
+        ],
+        "description": "선생님이 수업 중 화면에 띄울 수 있도록 숙제 사진(첨삭이 있으면 첨삭본)을 쪽별 PDF 자료로 만듭니다. 자료 목록에는 나오지 않으며 document.open으로 엽니다.",
+        "responses": {
+          "201": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Material"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "API error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "x-feature": "classroom.homework",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ]
+      }
+    },
+    "/homework/pages/{id}/marking": {
+      "get": {
+        "operationId": "getHomeworkMarking",
+        "tags": [
+          "homework"
+        ],
+        "description": "선생님이 이어서 고칠 수 있도록 저장한 판서를 돌려줍니다. 첨삭이 없으면 빈 판서입니다.",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HomeworkMarking"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "API error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "x-feature": "classroom.homework",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ]
+      },
+      "put": {
+        "operationId": "saveHomeworkMarking",
+        "tags": [
+          "homework"
+        ],
+        "description": "선생님이 한 장의 첨삭(판서를 합친 이미지와 판서 데이터)을 저장합니다. 이전 첨삭을 바꾸며, draft가 true이면 학생에게 보이지 않습니다.",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClassNoteImage"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "API error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "x-feature": "classroom.homework",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "file": {
+                    "type": "string",
+                    "format": "binary"
+                  },
+                  "requestId": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "draft": {
+                    "type": "boolean"
+                  },
+                  "strokes": {
+                    "type": "string",
+                    "description": "JSON array of HomeworkStroke."
+                  }
+                },
+                "required": [
+                  "file",
+                  "requestId",
+                  "draft"
+                ]
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -4621,6 +5071,189 @@ export const OPENAPI_DOCUMENT = {
         },
         "required": [
           "lessons"
+        ]
+      },
+      "HomeworkTarget": {
+        "type": "object",
+        "description": "Where a student's homework goes now: the teacher of the live, next or most recent lesson, and that teacher's subjects the student has learned.",
+        "properties": {
+          "teacherName": {
+            "type": "string",
+            "nullable": true
+          },
+          "subjects": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TeacherSubject"
+            }
+          }
+        },
+        "required": [
+          "teacherName",
+          "subjects"
+        ]
+      },
+      "HomeworkPage": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The submitted photo's id; markings are saved against it."
+          },
+          "original": {
+            "$ref": "#/components/schemas/ClassNoteImage"
+          },
+          "correction": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ClassNoteImage"
+              }
+            ],
+            "nullable": true,
+            "description": "The marked page. Students never receive a draft."
+          },
+          "draft": {
+            "type": "boolean",
+            "description": "True while the teacher's marking is saved as a draft (teachers only)."
+          }
+        },
+        "required": [
+          "id",
+          "original",
+          "correction",
+          "draft"
+        ]
+      },
+      "Homework": {
+        "type": "object",
+        "description": "Photos a student submitted together, with the teacher's marking per page.",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "studentId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "studentName": {
+            "type": "string"
+          },
+          "teacherName": {
+            "type": "string"
+          },
+          "subject": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/TeacherSubject"
+              }
+            ],
+            "description": "Omitted when the student submitted without a subject."
+          },
+          "submittedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "submitted",
+              "marked"
+            ],
+            "description": "marked once any page has a saved (not draft) marking."
+          },
+          "pages": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HomeworkPage"
+            }
+          }
+        },
+        "required": [
+          "id",
+          "studentId",
+          "studentName",
+          "teacherName",
+          "submittedAt",
+          "status",
+          "pages"
+        ]
+      },
+      "HomeworkStudent": {
+        "type": "object",
+        "properties": {
+          "student": {
+            "$ref": "#/components/schemas/User"
+          },
+          "pending": {
+            "type": "integer",
+            "description": "Submitted homework waiting for marking."
+          },
+          "marked": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "student",
+          "pending",
+          "marked"
+        ]
+      },
+      "HomeworkStroke": {
+        "type": "object",
+        "description": "One pen stroke on a page; points are x,y pairs from 0 to 1 of the page width and height.",
+        "properties": {
+          "color": {
+            "type": "string"
+          },
+          "width": {
+            "type": "number",
+            "format": "double",
+            "description": "Fraction of the page width."
+          },
+          "points": {
+            "type": "array",
+            "items": {
+              "type": "number",
+              "format": "double"
+            }
+          }
+        },
+        "required": [
+          "color",
+          "width",
+          "points"
+        ]
+      },
+      "HomeworkMarking": {
+        "type": "object",
+        "properties": {
+          "draft": {
+            "type": "boolean"
+          },
+          "strokes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HomeworkStroke"
+            }
+          }
+        },
+        "required": [
+          "draft",
+          "strokes"
+        ]
+      },
+      "HomeworkSubjectInput": {
+        "type": "object",
+        "properties": {
+          "subjectId": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "required": [
+          "subjectId"
         ]
       }
     }

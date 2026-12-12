@@ -658,3 +658,55 @@ data class LessonRescheduleInput(
 data class LessonReschedule(
     val lessons: List<Lesson>,
 )
+
+@Serializable
+data class HomeworkTarget(
+    val teacherName: String?,
+    val subjects: List<TeacherSubject>,
+)
+
+@Serializable
+data class HomeworkPage(
+    val id: String,
+    val original: ClassNoteImage,
+    val correction: ClassNoteImage?,
+    val draft: Boolean,
+)
+
+@Serializable
+data class Homework(
+    val id: String,
+    val studentId: String,
+    val studentName: String,
+    val teacherName: String,
+    @EncodeDefault(EncodeDefault.Mode.NEVER)
+    val subject: TeacherSubject? = null,
+    val submittedAt: String,
+    val status: String,
+    val pages: List<HomeworkPage>,
+)
+
+@Serializable
+data class HomeworkStudent(
+    val student: User,
+    val pending: Int,
+    val marked: Int,
+)
+
+@Serializable
+data class HomeworkStroke(
+    val color: String,
+    val width: Double,
+    val points: List<Double>,
+)
+
+@Serializable
+data class HomeworkMarking(
+    val draft: Boolean,
+    val strokes: List<HomeworkStroke>,
+)
+
+@Serializable
+data class HomeworkSubjectInput(
+    val subjectId: String,
+)

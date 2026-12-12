@@ -12,6 +12,7 @@ import { useFeature } from "../../lib/useFeature"
 import { currentAssistance } from "../../lib/remoteAssistance"
 import { useMediaStreamTrack, useParticipantTrack, useRoomParticipants } from "../../lib/livekitMedia"
 import { TextbookPicker } from "./TextbookPicker"
+import { RoomHomework } from "../../screens/Homework"
 import { FEATURE_IDS } from "../../generated/feature-policy"
 
 type PanelProps = { panel: Panel; activePanel: Panel; setPanel: (panel: Panel) => void; user: User; lesson: ApiLesson; room: Room | null; snapshot: MeetingSnapshot | null; command: Command; onOutputChange: (id: string) => void; unreadChatCount?: number; textbookEnabled: boolean; textbookConnected: boolean; onTextbookOpened: () => void
@@ -22,11 +23,16 @@ type PanelProps = { panel: Panel; activePanel: Panel; setPanel: (panel: Panel) =
   /** Lesson room: resolves false when the teacher keeps mirroring instead of putting material on stage. */
   ensureClassroom?: () => Promise<boolean>
   onShareScreen?: () => void
-  screenSharing?: boolean }
-export function SidePanel({ panel, activePanel, setPanel, user, lesson, room, snapshot, command, onOutputChange, unreadChatCount = 0, textbookEnabled, textbookConnected, onTextbookOpened, onSubject, roomMode = false, ensureClassroom, onShareScreen, screenSharing = false }: PanelProps) {
+  screenSharing?: boolean
+  /** classroom.homework: the stage with its annotations as an image, while a shared document can be captured. */
+  captureStage?: () => Promise<Blob> }
+export function SidePanel({ panel, activePanel, setPanel, user, lesson, room, snapshot, command, onOutputChange, unreadChatCount = 0, textbookEnabled, textbookConnected, onTextbookOpened, onSubject, roomMode = false, ensureClassroom, onShareScreen, screenSharing = false, captureStage }: PanelProps) {
   const isHost = lesson.teacher.id === user.id
   const assistanceSupported = useFeature(FEATURE_IDS.MeetingRemoteAssistance)
   const subjectStorage = useFeature(FEATURE_IDS.ClassroomSubjectStorage)
+  const homeworkEnabled = useFeature(FEATURE_IDS.ClassroomHomework)
+  // Homework belongs to one member: the tab works in 1:1 lessons.
+  const homeworkStudent = lesson.students.length === 1 ? lesson.students[0] : undefined
   const lessonSubject = subjectStorage ? (snapshot?.lesson ?? lesson).subject : undefined
   const phase = snapshot?.instruction?.phase
   const remoteAssistanceEnabled = assistanceSupported && phase === undefined
@@ -210,7 +216,12 @@ export function SidePanel({ panel, activePanel, setPanel, user, lesson, room, sn
               {tab === "media" ? "미디어" : textbookEnabled ? designContent.textbookTab : "문서"}
             </button>)}
         </div>}
-        {contentTab === "homework" ? <p className="chat-notice" role="status">{designContent.roomHomeworkSoon}</p> : <>
+        {contentTab === "homework" ? (homeworkEnabled && homeworkStudent
+          ? <RoomHomework studentId={homeworkStudent.id} studentName={homeworkStudent.name} connected={textbookConnected}
+            sharedMaterialId={snapshot?.share?.type === "document" ? snapshot.share.materialId : undefined} sharedPage={snapshot?.share?.page}
+            capture={captureStage} onError={setError}
+            open={async (materialId, page) => { if (!await toStage()) return false; await command("document.open", { materialId, page }); return true }} />
+          : <p className="chat-notice" role="status">{designContent.roomHomeworkSoon}</p>) : <>
         <input ref={fileInput} type="file" hidden accept={roomMode && contentTab === "media" ? ".pdf,application/pdf,.mp4,video/mp4" : contentTab === "media" ? ".mp4,video/mp4" : ".pdf,application/pdf"} onChange={e => { const file = e.target.files?.[0]; if (file) uploadFile(file); e.target.value = "" }} />
         <button className="upload" disabled={listing || Boolean(upload) || textbookBusy} onClick={() => fileInput.current?.click()}>
           <Icon name="plus" />{roomMode && contentTab === "media" ? <>{designContent.roomFileUpload}<small>{designContent.roomFileUploadHint}</small></> : contentTab === "media" ? "미디어 파일 업로드" : textbookTab ? designContent.textbookAdd : "문서 파일 업로드"}

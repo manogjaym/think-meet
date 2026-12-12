@@ -36,7 +36,7 @@ export class Materials {
   async list(user: PublicUser, lessonId?: string) {
     this.lessons.teacher(user)
     const subjectId = await this.lessonSubject(user, lessonId)
-    const rows = await this.db.material.findMany({ where: { ownerId: user.id, ...(subjectId ? { OR: [{ subjectId }, { subjectId: null }] } : {}) }, include: withSubject, orderBy: { createdAt: 'desc' } })
+    const rows = await this.db.material.findMany({ where: { ownerId: user.id, homeworkId: null, ...(subjectId ? { OR: [{ subjectId }, { subjectId: null }] } : {}) }, include: withSubject, orderBy: { createdAt: 'desc' } })
     return rows.map(material => this.lessons.materialDto(material))
   }
   async upload(user: PublicUser, file: Express.Multer.File | undefined, req: Request, lessonId?: string) {

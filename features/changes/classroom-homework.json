@@ -1,0 +1,37 @@
+{
+  "id": "classroom-homework",
+  "summary": "목업 적용 4단계(숙제)입니다. classroom.homework를 추가했습니다(계약 revision 22, 마이그레이션 20261212100000_classroom_homework). 학생은 과목을 고른 뒤 사진을 10장까지 한 번에 내고(웹은 이미지 선택, 앱은 이어 찍기), 숙제 보관함에서 월·과목별로 보며 상세에서 첨삭본과 낸 사진을 바꿔 봅니다. 숙제는 진행 중 → 예정 → 가장 최근 수업의 선생님이 받습니다. 선생님은 '회원 숙제'에서 회원별 숙제와 첨삭 대기 수를 보고, 첨삭 화면에서 사진 위에 펜(빨강·파랑)·지우개·되돌리기로 판서해 임시 저장(학생에게 숨김)하거나 첨삭 저장합니다. 과목 없이 낸 숙제의 과목을 정할 수 있습니다. 수업방의 숙제 탭(3단계에서는 준비 중 안내)은 학생이 한 명인 수업에서 그 학생의 숙제를 화면에 띄우고(서버가 숙제 사진·첨삭본을 숨김 PDF 자료로 만들어 기존 document.open으로 공유), 수업방 판서를 더한 화면을 '첨삭 저장'으로 그 장의 첨삭본으로 남깁니다. 초안 첨삭은 새 목록뿐 아니라 이전 학습지 목록·이미지 요청에서도 학생에게 내려가지 않게 했습니다. 기능을 쓸 수 없는 서버·앱은 이전의 한 장 제출·첨삭 이미지 첨부 화면을 그대로 씁니다. 제외: 단계·호(진도)별 숙제 목록과 '제출 전' 줄, 알림 보내기(외부 연동 확정 전까지 제외하기로 한 결정), 숙제 삭제·다시 내기, 앱의 앨범 불러오기, 자동 채점. 한계: 수업 중에 저장한 첨삭본은 획 단위로 고칠 수 없고 이후 첨삭은 그 위에 덧씁니다. 앱 카메라는 찍은 사진의 장별 미리보기 없이 'N장' 표시(누르면 마지막 장 취소)만 있습니다.",
+  "scope": "shared",
+  "featureIds": [
+    "classroom.homework",
+    "classroom.notes",
+    "classroom.lesson-modes"
+  ],
+  "platforms": {
+    "server": {
+      "status": "implemented"
+    },
+    "web": {
+      "status": "implemented"
+    },
+    "android": {
+      "status": "implemented"
+    },
+    "ios": {
+      "status": "implemented",
+      "reason": "Android와 같은 공통 Compose 코드(ui/Homework.kt, ui/HomeworkLogic.kt, ui/WorksheetCameraScreen.kt, ui/ClassNotes.kt, meeting/MeetingPanels.kt, meeting/SharedStage.kt)를 사용합니다. Linux 환경이라 Kotlin 소스 컴파일(compileKotlinIosSimulatorArm64)까지만 확인했고 프레임워크 링크·Xcode 빌드·실행은 하지 않았습니다. 카메라를 닫지 않고 이어 찍는 동작과 판서 이미지 합성은 iOS에서 실행해 본 적이 없습니다."
+    }
+  },
+  "verification": [
+    "2026-12-12 UTC, 저장소 루트: npm run shared:generate 후 npm run verify 통과(공통 14개, 서버 단위 95개 — 새 server/test/homework.test.ts 2개 포함, 웹 단위 29개 — 새 web/test/homework.test.mjs 2개 포함, 서버·웹 타입 검사, 웹 빌드). 숙제 PDF를 자료 목록에서 숨기면서 server/test/subject-storage.test.ts의 조회 조건 기대값을 함께 고쳤습니다. 변경 파일 목록으로 npm run shared:check -- --changed-files 통과.",
+    "격리 실행 환경: 공용 로컬 DB를 복제한 think_meet_p3에 작업 폴더로 빌드한 API 컨테이너를 띄워 마이그레이션을 적용하고 임시 Caddy(https://10.0.2.2:8444)로 연결했습니다. 확인 후 컨테이너·복제 DB·이미지와 이번에 올라간 저장소 파일 24개를 지웠습니다.",
+    "서버 통합: 격리 API 컨테이너 안에서 server/test/homework.integration.mjs 1개 통과 — 받을 선생님 없음(409), 과목 검증, 여러 장 제출과 중복 장(409)·다른 학생(404), 초안 첨삭이 학생 목록·이미지에서 숨겨짐, 첨삭 저장으로 교체·공개, 회원별 대기 수, 다른 선생님 접근 차단, 숙제 PDF 자료(2쪽, 자료 목록에 없음), 과목 지정, revision 21 요청 426.",
+    "웹 E2E(Chromium 1255, 실제 API): 새 e2e/homework.spec.ts 1개 통과 — 과목 없이 두 장 제출, 선생님 판서·지우개·되돌리기, 임시 저장이 학생에게 안 보임, 다시 열어 판서 유지, 첨삭 저장 후 학생 상세 표시. e2e/room.spec.ts는 숙제 탭 기대를 고쳐 통과. 함께 실행해 통과: app 4, home 4, lesson-directory 3, lesson-subjects 1, participant-controls 1, prejoin 2, schedule 2, student-attendance 2. 3단계에서 보류한 4개 스펙은 그대로 test.fixme입니다. e2e/class-notes.spec.ts(별도 환경 변수로만 실행)는 이전 한 장 제출 화면 기준이라 이 기능이 켜진 서버에서는 고쳐야 하며 실행하지 않았습니다.",
+    "웹 화면: 학생·선생님 두 브라우저로 1280×800·1180×820과 390×844에서 과목 창 → 사진 두 장 제출 → 보관함·상세 → 회원 숙제 → 판서·임시 저장·첨삭 저장 → 학생 첨삭본 확인 → 수업방 숙제 탭에서 화면에 띄우기·첨삭 저장까지 실행했습니다. 증거: features/evidence/classroom-homework/web-tablet-*.png, web-phone-*.png.",
+    "Android 빌드: mobile/에서 THINK_MEET_SERVER_ORIGIN 지정 후 ./gradlew :composeApp:checkDesignTokens :composeApp:checkContracts :composeApp:compilePlayStoreDebugKotlinAndroid :composeApp:compileBookpadDebugKotlinAndroid :composeApp:compilePlayStoreDebugAndroidTestKotlinAndroid :composeApp:testPlayStoreDebugUnitTest :composeApp:compileKotlinIosSimulatorArm64 통과(단위 테스트 75개, 새 HomeworkTest 3개 포함). :composeApp:assemblePlayStoreDebug 통과.",
+    "Android 실행(emulator-5554 test_device 1080×2400): 학생 계정으로 과목 창 → 앱 카메라로 두 장 이어 찍기 → 제출 → 보관함 → (웹 선생님 첨삭 후) 상세에서 첨삭본 확인. 선생님 계정으로 회원 숙제 → 첨삭 화면에서 판서·임시 저장·첨삭 저장·지우개·되돌리기 → 수업에 들어가 숙제 탭에서 장을 화면에 띄우고(웹 학생 화면에도 표시) 판서 후 첨삭 저장. 실행 중 찾은 문제 두 가지를 고쳤습니다: 지우개가 획의 점 근처에서만 지워져 빠르게 그은 획이 안 지워지던 것(웹·앱 모두 선분 기준으로 변경, 단위 테스트 추가), 휴대폰에서 판서 도구가 사진 아래로 밀려 보이지 않던 것(좁은 화면은 도구를 사진 위에). 증거: features/evidence/classroom-homework/android-phone-*.png, web-tablet-s8-room-homework-android-teacher.png.",
+    "Android 태블릿(emulator-5556 rc_tablet 2560×1600): 선생님 계정으로 회원 숙제 두 칸 배치와 첨삭 화면 판서를 확인했습니다. 증거: features/evidence/classroom-homework/android-tablet-teacher-*.png. 태블릿 학생 화면과 태블릿 수업방 숙제 탭은 실행하지 않았습니다.",
+    "검증 후 복원: 휴대폰 에뮬레이터를 원래 설치된 APK로 되돌리고 teacher1으로 다시 로그인했습니다. rc_tablet은 이번 확인을 위해 켜서 앱을 설치했다가 지우고 껐습니다.",
+    "미실행: iOS 프레임워크 링크·실행, Android 실기기 카메라, Android 계측 테스트 실행, 앱 학생의 제출 중 실패 후 이어 보내기, 앱에서 과목 지정, 10장 제한, 학생이 둘 이상인 수업의 숙제 탭 안내, 북패드 flavor 실행, 원격 CI, 공용 로컬 서버 배포(마이그레이션 미적용)."
+  ]
+}

@@ -74,6 +74,13 @@ private data class CachedStroke(val tool: String, val color: Color, val path: Pa
 // Annotation colors are persisted classroom content, independent of the app brand palette.
 private val penColors = listOf("#1f2937", "#ef6461", "#f2b84b", "#4f9d76", "#4386d8", "#8b6bc1")
 
+/** Lets another part of the lesson room read the stage (shared content with its annotations) as a JPEG while it can be captured. */
+internal class StageCapture {
+    var read by mutableStateOf<(suspend () -> ByteArray)?>(null)
+    /** classroom.homework: the homework put on stage and its material id; kept here so closing the panel does not forget it. */
+    var homework by mutableStateOf<Pair<com.woongjin.thinkmeet.data.Homework, String>?>(null)
+}
+
 @Composable
 internal fun SharedStage(
     api: ThinkMeetApi,
@@ -90,6 +97,7 @@ internal fun SharedStage(
     dockedParticipants: Boolean = false,
     /** False on iOS: a mirroring student follows the teacher's pointer in the PiP window instead of over other apps. */
     assistancePointer: Boolean = true,
+    stageCapture: StageCapture? = null,
 ) {
     val lightStage = LocalLightStage.current
     val share = snapshot.share ?: return
@@ -184,33 +192,42 @@ internal fun SharedStage(
         }
     }
     val compact = LocalMeetingCompact.current
+    /** The shared content with its confirmed annotations as a JPEG. */
+    val composeFrame: suspend () -> ByteArray = {
+        val read = captureSource?.read ?: error("공유 화면을 불러오는 중이에요.")
+        val visibleWidth = captureSize.width
+        val frame = read() ?: error("공유 화면을 불러오는 중이에요.")
+        withContext(Dispatchers.Default) {
+            val image = ImageBitmap(frame.width, frame.height)
+            val bounds = Size(frame.width.toFloat(), frame.height.toFloat())
+            CanvasDrawScope().draw(density, direction, ImageCanvas(image), bounds) {
+                drawRect(Color.White)
+                drawImage(frame)
+                strokes.forEach { stroke ->
+                    val path = annotationPath(stroke.points, size.width, size.height)
+                    drawAnnotationPath(stroke.tool, hexColor(stroke.color), path, widthScale = size.width / visibleWidth)
+                }
+            }
+            encodeNoteImage(image) ?: error("공유 화면의 이미지를 만들지 못했어요.")
+        }
+    }
+    val canCapture = captureEnabled && socketConnected && mediaState.connected && captureSource?.read != null && captureSize.width > 0
+    // classroom.homework: the materials panel saves the stage as a page's marking through this bridge.
+    val currentFrame by rememberUpdatedState(composeFrame)
+    DisposableEffect(stageCapture, canCapture) {
+        if (canCapture) stageCapture?.read = { currentFrame() }
+        onDispose { if (canCapture) stageCapture?.read = null }
+    }
     val captureControl: @Composable () -> Unit = {
         if (captureEnabled) Surface(onClick = {
-            val read = captureSource?.read ?: return@Surface
-            if (readingFrame || !socketConnected || !mediaState.connected || captureSize.width <= 0) return@Surface
+            if (readingFrame || !canCapture) return@Surface
             readingFrame = true
-            val visibleWidth = captureSize.width
             scope.launch {
-                try {
-                    val frame = read() ?: error("공유 화면을 불러오는 중이에요.")
-                    val bytes = withContext(Dispatchers.Default) {
-                        val image = ImageBitmap(frame.width, frame.height)
-                        val bounds = Size(frame.width.toFloat(), frame.height.toFloat())
-                        CanvasDrawScope().draw(density, direction, ImageCanvas(image), bounds) {
-                            drawRect(Color.White)
-                            drawImage(frame)
-                            strokes.forEach { stroke ->
-                                val path = annotationPath(stroke.points, size.width, size.height)
-                                drawAnnotationPath(stroke.tool, hexColor(stroke.color), path, widthScale = size.width / visibleWidth)
-                            }
-                        }
-                        encodeNoteImage(image) ?: error("공유 화면의 이미지를 만들지 못했어요.")
-                    }
-                    onCapture(share.id, share.page, bytes)
-                } catch (error: Throwable) { report(error) }
+                try { onCapture(share.id, share.page, composeFrame()) }
+                catch (error: Throwable) { report(error) }
                 finally { readingFrame = false }
             }
-        }, enabled = !readingFrame && socketConnected && mediaState.connected && captureSource?.read != null && captureSize.width > 0,
+        }, enabled = !readingFrame && canCapture,
             color = if (lightStage) Palette.White else Palette.MeetingShareText, contentColor = if (lightStage) Palette.PrimaryPressed else Palette.MeetingShareInk, shape = if (lightStage) RoundedCornerShape(percent = 50) else RoundedCornerShape(Corner.R6)) {
             Box(Modifier.heightIn(min = Space.S36).padding(horizontal = if (compact) Space.S8 else Space.S12), contentAlignment = Alignment.Center) {
                 Text(DesignContent.NotesCapture, style = MaterialTheme.typography.labelMedium.copy(fontSize = Type.Caption, lineHeight = Type.Caption * 1.5f))

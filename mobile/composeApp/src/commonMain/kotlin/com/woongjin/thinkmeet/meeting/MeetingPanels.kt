@@ -47,6 +47,7 @@ import com.woongjin.thinkmeet.data.*
 import com.woongjin.thinkmeet.platform.*
 import com.woongjin.thinkmeet.ui.NoteDialog
 import com.woongjin.thinkmeet.ui.NotePreview
+import com.woongjin.thinkmeet.ui.RoomHomework
 import kotlinx.datetime.toLocalDateTime
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
@@ -69,6 +70,7 @@ internal fun MeetingPanel(
     roomMode: Boolean = false,
     /** Lesson room: false when the teacher keeps mirroring instead of putting material on stage. */
     ensureClassroom: (suspend () -> Boolean)? = null,
+    stageCapture: StageCapture? = null,
     onShareScreen: (() -> Unit)? = null, screenSharing: Boolean = false,
 ) {
     var textbookTab by remember(panel, textbookEnabled) { mutableStateOf(textbookEnabled) }
@@ -115,7 +117,7 @@ internal fun MeetingPanel(
                 MaterialsPanel(api, lesson, user, snapshot, realtime, report, { if (!roomMode || closeAfterTextbook) onClose() }, textbookEnabled, textbookConnected,
                     onTextbookTab = { textbookTab = it },
                     onTextbookOpened = { if (closeAfterTextbook) onClose() },
-                    roomMode = roomMode, ensureClassroom = ensureClassroom, onShareScreen = onShareScreen, screenSharing = screenSharing)
+                    roomMode = roomMode, ensureClassroom = ensureClassroom, onShareScreen = onShareScreen, screenSharing = screenSharing, stageCapture = stageCapture)
             }
             Panel.Settings -> DevicePanel(media, mediaState, report)
             Panel.Invite -> InvitePanel(api, lesson, report)
@@ -375,6 +377,7 @@ private fun ColumnScope.MaterialsPanel(
     onShared: () -> Unit, textbookEnabled: Boolean, textbookConnected: Boolean,
     onTextbookTab: (Boolean) -> Unit, onTextbookOpened: () -> Unit,
     roomMode: Boolean = false, ensureClassroom: (suspend () -> Boolean)? = null, onShareScreen: (() -> Unit)? = null, screenSharing: Boolean = false,
+    stageCapture: StageCapture? = null,
 ) {
     suspend fun toStage() = ensureClassroom?.invoke() ?: true
     val scope = rememberCoroutineScope()
@@ -517,7 +520,20 @@ private fun ColumnScope.MaterialsPanel(
         when {
             loading -> item { Box(Modifier.fillMaxWidth().padding(Space.S24), contentAlignment = Alignment.Center) { CircularProgressIndicator(Modifier.size(Space.S28)) } }
             listFailed -> item { TextbookRetry("자료 목록을 불러오지 못했어요.") { listAttempt++ } }
-            contentTab == "homework" -> item { TextbookNotice(DesignContent.RoomHomeworkSoon) }
+            contentTab == "homework" -> item {
+                // classroom.homework: homework belongs to one member, so the tab works in 1:1 lessons.
+                val student = lesson.students.singleOrNull()
+                val share = snapshot?.share
+                if (student != null && capabilities.supports(ContractProtocol.FeatureIds.ClassroomHomework)) RoomHomework(
+                    api, student.id, student.name, sharedMaterialId = share?.materialId?.takeIf { share.type == "document" }, sharedPage = share?.page,
+                    connected = textbookConnected, capture = stageCapture?.read, report = report,
+                    opened = stageCapture?.homework, onOpened = { stageCapture?.homework = it },
+                    open = { materialId, page ->
+                        if (!toStage()) false
+                        else { realtime.send(ContractProtocol.Commands.DocumentOpen, DocumentOpenPayload(materialId, page)); onTextbookOpened(); true }
+                    })
+                else TextbookNotice(DesignContent.RoomHomeworkSoon)
+            }
             shown.isEmpty() -> item { TextbookNotice(if (roomMode) DesignContent.RoomFilesEmpty else "업로드한 자료가 없어요.") }
         }
         items(if (loading || listFailed) emptyList() else shown, key = { it.id }) { material ->

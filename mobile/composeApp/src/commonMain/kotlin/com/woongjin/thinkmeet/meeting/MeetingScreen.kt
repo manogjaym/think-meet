@@ -250,6 +250,7 @@ fun MeetingScreen(
             catch (error: Throwable) { report(error) } finally { roomBusy = false }
         }
     }
+    val stageCapture = remember { StageCapture() }
     /** Before a textbook, file or screen goes on stage: leave mirroring mode, asking first when the student's screen is in use. */
     suspend fun ensureClassroom(): Boolean {
         if (phase != "mirroring") return phase == "classroom"
@@ -465,7 +466,7 @@ fun MeetingScreen(
                 miniVisible = miniVisible, onMini = { miniPreference = !miniVisible }, pipState = pipState, pipEnabled = pipEnabled,
                 textbookEnabled = textbookEnabled, textbookConnected = modeReady, closeAfterTextbook = closeAfterTextbook,
                 onSubject = if (subjectSwitch) ({ panel = null; subjectPicker = true }) else null,
-                roomMode = roomLayout, ensureClassroom = if (roomLayout) ({ ensureClassroom() }) else null,
+                roomMode = roomLayout, ensureClassroom = if (roomLayout) ({ ensureClassroom() }) else null, stageCapture = stageCapture,
                 onShareScreen = shareScreen.takeIf { roomLayout && owner }, screenSharing = ownScreen != null || mediaState.screenCaptureId != 0L,
                 onPip = { execute { api.requireFeature(ContractProtocol.FeatureIds.MeetingPip); try { pip.enter() } catch (error: Throwable) { if (error is CancellationException || pip.state.value.error == null) throw error } } })
         }
@@ -551,7 +552,7 @@ fun MeetingScreen(
                                 onStopShare = { id -> val session = mirroredOnStage; if (session != null && session.shareId == id) execute { assistanceSession.stop(session.id) } else screenShare.stop(id) },
                                 assistancePointer = remote.showsPointerOverOtherApps,
                                 captureEnabled = notesEnabled && admission.admissionId != null && !compactSystemPip,
-                                onCapture = capture::capture,
+                                onCapture = capture::capture, stageCapture = stageCapture,
                                 textbookLayout = textbookLayout, dockedParticipants = dockedTextbook || teacherRail)
                             else if (roomLayout && owner && assistance != null) TeacherStageGuide(current, enabled = false, onShare = {}, onPickStudent = {},
                                 onCancelRequest = { execute { assistanceSession.stop(assistance.id) } }, cancelEnabled = !assistanceBusy,

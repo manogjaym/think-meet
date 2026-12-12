@@ -417,7 +417,8 @@ export function Meeting(props: {
     </div><button className="panel-backdrop" aria-hidden={!panel} tabIndex={panel ? 0 : -1} aria-label="패널 닫기" onClick={() => changePanel(null)} /><div ref={panelRef} id="meeting-side-panel" className={`meeting-panel-container ${dockedTextbook || teacherRail ? "textbook-dock" : ""} ${teacherRail ? "teacher-rail" : ""} ${teacherRail && (!panel || panel === "content") ? "room-materials" : ""}`} inert={!panel && !teacherRail} aria-hidden={!panel && !teacherRail}>
       {(dockedTextbook || teacherRail) && snapshot && <SharedParticipants snapshot={snapshot} user={user} room={room} docked rail={teacherRail} />}
       <SidePanel panel={teacherRail ? panel || "content" : panel || lastPanel} activePanel={teacherRail ? panel || "content" : panel}
-        roomMode={roomLayout} ensureClassroom={ensureClassroom} onShareScreen={roomLayout && isHost ? () => void shareScreen() : undefined} screenSharing={ownScreen}
+        roomMode={roomLayout} ensureClassroom={ensureClassroom}
+        captureStage={share?.type === "document" && !share.assistanceId && frameReady && frame.current ? () => frame.current!.capture() : undefined} onShareScreen={roomLayout && isHost ? () => void shareScreen() : undefined} screenSharing={ownScreen}
         textbookEnabled={roomLayout ? isHost && textbookSupported : textbookEnabled} textbookConnected={Boolean(modeReady)}
         onTextbookOpened={() => { if (window.matchMedia(overlayQuery).matches) changePanel(null) }}
         onSubject={isHost && subjectSwitchSupported && props.onFollow ? () => { changePanel(null); setSubjectPicker(true) } : undefined} setPanel={changePanel} user={user} lesson={activeLesson} room={room} snapshot={snapshot} command={command} onOutputChange={setOutputDevice} unreadChatCount={unreadCount} />

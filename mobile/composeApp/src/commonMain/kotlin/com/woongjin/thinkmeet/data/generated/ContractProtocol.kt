@@ -6,7 +6,7 @@ class ContractCommand<P>(val type: String, val serializer: kotlinx.serialization
 data class ContractFeature(val id: String, val stage: String, val requiresRevision: Int, val defaultEnabled: Boolean, val platforms: Set<String>)
 
 object ContractProtocol {
-    const val Revision = 21
+    const val Revision = 22
     const val ApiBasePath = "/api/v1"
     const val SocketPath = "/socket.io"
     const val PlatformHeader = "X-ThinkMeet-Platform"
@@ -43,6 +43,7 @@ object ContractProtocol {
         const val MeetingRemoteControl = "meeting.remote-control"
         const val MeetingObserver = "meeting.observer"
         const val ClassroomSchedule = "classroom.schedule"
+        const val ClassroomHomework = "classroom.homework"
     }
     /** Server error codes from contracts/openapi.json ErrorCode; compare exact values, never substrings. */
     object ErrorCodes {
@@ -170,6 +171,14 @@ object ContractProtocol {
         ContractHttpOperation("getLessonRecordingContent", "GET", "/api/v1/recordings/{id}/content", "classroom.recording"),
         ContractHttpOperation("listObservations", "GET", "/api/v1/observations", "meeting.observer"),
         ContractHttpOperation("observeLesson", "POST", "/api/v1/lessons/{id}/observe", "meeting.observer"),
+        ContractHttpOperation("getHomeworkTarget", "GET", "/api/v1/homework/target", "classroom.homework"),
+        ContractHttpOperation("listHomework", "GET", "/api/v1/homework", "classroom.homework"),
+        ContractHttpOperation("listHomeworkStudents", "GET", "/api/v1/homework/students", "classroom.homework"),
+        ContractHttpOperation("submitHomeworkPage", "POST", "/api/v1/homework/{id}/pages", "classroom.homework"),
+        ContractHttpOperation("setHomeworkSubject", "POST", "/api/v1/homework/{id}/subject", "classroom.homework"),
+        ContractHttpOperation("openHomeworkMaterial", "POST", "/api/v1/homework/{id}/material", "classroom.homework"),
+        ContractHttpOperation("getHomeworkMarking", "GET", "/api/v1/homework/pages/{id}/marking", "classroom.homework"),
+        ContractHttpOperation("saveHomeworkMarking", "PUT", "/api/v1/homework/pages/{id}/marking", "classroom.homework"),
     )
     val Features = listOf(
         ContractFeature("classroom.core", "baseline", 0, true, setOf("web", "android", "ios")),
@@ -191,6 +200,7 @@ object ContractProtocol {
         ContractFeature("meeting.remote-control", "in-progress", 19, true, setOf("web", "android", "ios")),
         ContractFeature("meeting.observer", "in-progress", 20, true, setOf("web", "android", "ios")),
         ContractFeature("classroom.schedule", "in-progress", 21, true, setOf("web", "android", "ios")),
+        ContractFeature("classroom.homework", "in-progress", 22, true, setOf("web", "android", "ios")),
     )
     private val commandFeatures: Map<String, String?> = mapOf(
         "lesson.start" to "classroom.lesson-modes",

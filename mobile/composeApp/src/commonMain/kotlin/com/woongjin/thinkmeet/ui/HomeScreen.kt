@@ -40,6 +40,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.min
 import androidx.compose.ui.unit.sp
 import com.woongjin.thinkmeet.data.ClassNoteLesson
+import com.woongjin.thinkmeet.data.TeacherSubject
 import com.woongjin.thinkmeet.data.ContractProtocol
 import com.woongjin.thinkmeet.data.Lesson
 import com.woongjin.thinkmeet.data.User
@@ -75,7 +76,7 @@ private fun clockLabel(value: String): String = localDateTime(value)?.let { cloc
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun HomeScreen(state: AppUiState, controller: AppState, viewport: Dp, onWorksheetCamera: (ClassNoteLesson) -> Unit) {
+fun HomeScreen(state: AppUiState, controller: AppState, viewport: Dp, onWorksheetCamera: (ClassNoteLesson) -> Unit, onHomeworkCamera: (TeacherSubject?) -> Unit = {}) {
     val user = state.user ?: return
     val now by produceState(Clock.System.now()) { while (true) { delay(30_000); value = Clock.System.now() } }
     var refreshing by remember { mutableStateOf(false) }
@@ -84,7 +85,7 @@ fun HomeScreen(state: AppUiState, controller: AppState, viewport: Dp, onWorkshee
         BoxWithConstraints(Modifier.fillMaxSize()) {
             val height = maxHeight
             Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally) {
-                if (user.isTeacher) TeacherHome(state, controller, user, now, viewport, height) else StudentHome(state, controller, user, now, viewport, height, onWorksheetCamera)
+                if (user.isTeacher) TeacherHome(state, controller, user, now, viewport, height) else StudentHome(state, controller, user, now, viewport, height, onWorksheetCamera, onHomeworkCamera)
             }
         }
     }
@@ -98,7 +99,8 @@ internal fun HomeCard(modifier: Modifier, phone: Boolean, padding: PaddingValues
 }
 
 @Composable
-private fun StudentHome(state: AppUiState, controller: AppState, user: User, now: Instant, viewport: Dp, height: Dp, onWorksheetCamera: (ClassNoteLesson) -> Unit) {
+private fun StudentHome(state: AppUiState, controller: AppState, user: User, now: Instant, viewport: Dp, height: Dp, onWorksheetCamera: (ClassNoteLesson) -> Unit,
+    onHomeworkCamera: (TeacherSubject?) -> Unit) {
     val capabilities = controller.capabilities.collectAsState().value
     val notesEnabled = capabilities.supports(ContractProtocol.FeatureIds.ClassroomNotes)
     val subjectsEnabled = capabilities.supports(ContractProtocol.FeatureIds.ClassroomSubjects)
@@ -124,7 +126,7 @@ private fun StudentHome(state: AppUiState, controller: AppState, user: User, now
                 onRecords = ({ controller.notes(NotesTab.Records) }).takeIf { notesEnabled })
         }
         val homework: @Composable (Modifier) -> Unit = { modifier ->
-            ClassNotesHome(controller.api, noteLessons, phone, modifier, controller::notes, onWorksheetCamera)
+            ClassNotesHome(controller.api, noteLessons, phone, modifier, controller::notes, onWorksheetCamera, onHomeworkCamera)
         }
         // Tablet: both cards share one row and at least the height left under the greeting.
         val gridMin = min(600.dp, height - 240.dp).coerceAtLeast(0.dp)

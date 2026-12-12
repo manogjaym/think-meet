@@ -28,6 +28,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.woongjin.thinkmeet.data.ThinkMeetApi
 import com.woongjin.thinkmeet.data.ClassNoteLesson
+import com.woongjin.thinkmeet.data.TeacherSubject
 import com.woongjin.thinkmeet.config.ServerConfig
 import com.woongjin.thinkmeet.design.*
 import com.woongjin.thinkmeet.design.generated.DesignContent
@@ -63,9 +64,19 @@ fun App() {
         var worksheetStudent by rememberSaveable { mutableStateOf<String?>(null) }
         var worksheetLesson by rememberSaveable { mutableStateOf<String?>(null) }
         var worksheetLabel by rememberSaveable { mutableStateOf("") }
-        val inWorksheetCamera = (route == Route.Home || route is Route.Notes) && user != null && worksheetStudent == user.id && worksheetLesson != null
+        // classroom.homework: the multi-shot camera, with the subject the student chose (empty id: no subject).
+        var homeworkStudent by rememberSaveable { mutableStateOf<String?>(null) }
+        var homeworkSubjectId by rememberSaveable { mutableStateOf("") }
+        var homeworkSubjectName by rememberSaveable { mutableStateOf("") }
+        val inHomeworkCamera = (route == Route.Home || route is Route.Notes) && user != null && homeworkStudent == user.id
+        val inWorksheetCamera = inHomeworkCamera || ((route == Route.Home || route is Route.Notes) && user != null && worksheetStudent == user.id && worksheetLesson != null)
         val worksheetLessons = remember(state.lessons) { state.lessons.map { Triple(it.id, it.status, it.startsAt) } }
         fun closeWorksheetCamera() { worksheetStudent = null; worksheetLesson = null; worksheetLabel = "" }
+        fun openHomeworkCamera(subject: TeacherSubject?) {
+            homeworkStudent = user?.id ?: return
+            homeworkSubjectId = subject?.id.orEmpty()
+            homeworkSubjectName = subject?.name.orEmpty()
+        }
         fun openWorksheetCamera(lesson: ClassNoteLesson) {
             worksheetStudent = user?.id ?: return
             worksheetLesson = lesson.id
@@ -110,6 +121,10 @@ fun App() {
                     }
                 }
                 user == null -> LoginScreen(state.busy, state.error, controller::login)
+                inHomeworkCamera -> HomeworkCameraScreen(api, user.id, homeworkSubjectId.ifEmpty { null }, homeworkSubjectName.ifEmpty { null }, onClose = { homeworkStudent = null }) {
+                    homeworkStudent = null
+                    controller.notes(NotesTab.Worksheets)
+                }
                 inWorksheetCamera -> WorksheetCameraScreen(api, user.id, checkNotNull(worksheetLesson), worksheetLabel,
                     worksheetLessons, notesEnabled, ::closeWorksheetCamera) {
                     closeWorksheetCamera()
@@ -171,8 +186,8 @@ fun App() {
                             // The dark waiting screen runs under the navigation bar and pads itself.
                             Box(Modifier.fillMaxSize().padding(padding).then(if ((shell.rail && mobile) || route is Route.Waiting) Modifier else Modifier.navigationBarsPadding())) {
                                 when (route) {
-                                    Route.Home -> savedScreens.SaveableStateProvider("home:${user.id}") { HomeScreen(state, controller, viewport, ::openWorksheetCamera) }
-                                    is Route.Notes -> if (notesEnabled) key(user.id) { ClassNotesScreen(api, route.tab, user.isTeacher, controller::notes, ::openWorksheetCamera) }
+                                    Route.Home -> savedScreens.SaveableStateProvider("home:${user.id}") { HomeScreen(state, controller, viewport, ::openWorksheetCamera, ::openHomeworkCamera) }
+                                    is Route.Notes -> if (notesEnabled) key(user.id) { ClassNotesScreen(api, route.tab, user.isTeacher, controller::notes, ::openWorksheetCamera, ::openHomeworkCamera) }
                                         else PageColumn { ErrorCard("수업 노트를 이용할 수 없어요.") }
                                     Route.Students -> if (attendanceEnabled) key(user.id) { AttendanceStudentsScreen(api, controller::studentAttendance) }
                                         else PageColumn { ErrorCard(DesignContent.AttendanceUnavailable) }

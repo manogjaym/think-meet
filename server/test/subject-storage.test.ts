@@ -43,15 +43,16 @@ test('a lesson lists its owner subject materials plus unclassified ones', async 
   let lesson: any = owned
   const materials = new Materials(db, { teacher: () => {}, access: async () => lesson, materialDto: (row: unknown) => row } as any)
 
+  // classroom.homework: the PDF built from a homework for a lesson (homeworkId set) never appears in the library.
   await materials.list(teacher, randomUUID())
-  assert.deepEqual(queries.at(-1), { ownerId: teacher.id, OR: [{ subjectId }, { subjectId: null }] })
+  assert.deepEqual(queries.at(-1), { ownerId: teacher.id, homeworkId: null, OR: [{ subjectId }, { subjectId: null }] })
   await materials.list(teacher)
-  assert.deepEqual(queries.at(-1), { ownerId: teacher.id })
+  assert.deepEqual(queries.at(-1), { ownerId: teacher.id, homeworkId: null })
   lesson = { teacherId: teacher.id, subjectId: null }
   await materials.list(teacher, randomUUID())
-  assert.deepEqual(queries.at(-1), { ownerId: teacher.id })
+  assert.deepEqual(queries.at(-1), { ownerId: teacher.id, homeworkId: null })
   // Subjects belong to one teacher, so another teacher's lesson never classifies this teacher's library.
   lesson = { teacherId: randomUUID(), subjectId }
   await materials.list(teacher, randomUUID())
-  assert.deepEqual(queries.at(-1), { ownerId: teacher.id })
+  assert.deepEqual(queries.at(-1), { ownerId: teacher.id, homeworkId: null })
 })

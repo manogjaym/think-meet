@@ -160,6 +160,114 @@ internal fun WorksheetCameraScreen(
     }
 }
 
+/** Photos of the homework being taken; kept outside composition so a rotation or a permission dialog does not lose them. */
+private object HomeworkShots {
+    var owner: String? = null
+    var homeworkId = ""
+    val photos = mutableStateListOf<NoteDraft>()
+    var sent by mutableIntStateOf(0)
+    fun begin(studentId: String) {
+        if (owner == studentId && homeworkId.isNotEmpty()) return
+        owner = studentId; homeworkId = newRequestId(); photos.clear(); sent = 0
+    }
+    fun clear() { owner = null; homeworkId = ""; photos.clear(); sent = 0 }
+}
+
+/**
+ * classroom.homework: every shot becomes one page (up to [HomeworkPageLimit]); 제출하기 uploads them in order as one homework.
+ * A failed upload keeps the photos, and the next try continues after the last page that arrived.
+ */
+@Composable
+internal fun HomeworkCameraScreen(api: ThinkMeetApi, studentId: String, subjectId: String?, subjectName: String?, onClose: () -> Unit, onSubmitted: () -> Unit) {
+    remember(studentId) { HomeworkShots.begin(studentId) }
+    val photos = HomeworkShots.photos
+    var error by remember { mutableStateOf<String?>(null) }
+    var access by remember { mutableStateOf(WorksheetCameraAccess()) }
+    var capturing by remember { mutableStateOf(false) }
+    var submitting by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    val full = photos.size >= HomeworkPageLimit
+    fun close() { HomeworkShots.clear(); onClose() }
+    BackHandler(enabled = true) { if (!submitting) close() }
+    Surface(Modifier.fillMaxSize().testTag("homework-camera"), color = Palette.MeetingCanvas, contentColor = Palette.White) {
+        BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding()) {
+            val gutter = if (maxWidth <= Layout.DashboardCompact) Space.S12 else Space.S20
+            Column(Modifier.fillMaxSize().padding(horizontal = gutter, vertical = Space.S8), verticalArrangement = Arrangement.spacedBy(Space.S8)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.S8)) {
+                    IconButton(onClick = ::close, enabled = !submitting) { DesignIcon("close", Modifier.size(Space.S20), Palette.White, "닫기") }
+                    Text(Copy.HomeworkTakePhoto, style = MaterialTheme.typography.titleMedium, fontWeight = DesignWeight.Bold)
+                    Text(subjectName ?: Copy.HomeworkNoSubjectTag, Modifier.clip(CircleShape).background(Brand).padding(horizontal = Space.S8, vertical = Space.S4),
+                        style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().clip(RoundedCornerShape(Corner.R14)).background(Palette.MeetingTile), contentAlignment = Alignment.Center) {
+                    WorksheetCameraPreview(Modifier.fillMaxSize(), onAccess = {
+                        access = it
+                        if (it.error != null) capturing = false
+                    }, onPhoto = { bytes, failure ->
+                        capturing = false
+                        error = failure
+                        if (bytes != null && photos.size < HomeworkPageLimit) photos.add(NoteDraft(bytes))
+                    })
+                    if (access.error == null && access.shutter != null) {
+                        val guideWidth = minOf(maxWidth * .84f, maxHeight * .65f)
+                        WorksheetGuide(Modifier.width(guideWidth).aspectRatio(.8f))
+                    } else Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(Space.S8)) {
+                        Text(access.error ?: Copy.NotesCameraStarting, Modifier.padding(horizontal = Space.S16), textAlign = TextAlign.Center)
+                        access.retry?.let { DesignButton("다시 시도", it, secondary = true) }
+                    }
+                }
+                (error ?: Copy.HomeworkLimit.takeIf { full })?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+                Row(Modifier.fillMaxWidth().heightIn(min = Space.S72), verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+                        // The counter takes back the last shot while nothing has been sent yet.
+                        if (photos.isNotEmpty()) Surface(onClick = { if (photos.size > HomeworkShots.sent) photos.removeAt(photos.lastIndex) }, enabled = !submitting && photos.size > HomeworkShots.sent,
+                            shape = CircleShape, color = Palette.MeetingControl, contentColor = Palette.White, modifier = Modifier.testTag("homework-count")) {
+                            Row(Modifier.padding(horizontal = Space.S16, vertical = Space.S8), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.S6)) {
+                                Text(pagesLabel(photos.size), style = MaterialTheme.typography.labelLarge, fontWeight = DesignWeight.Bold)
+                                if (!submitting && photos.size > HomeworkShots.sent) DesignIcon("undo", Modifier.size(Space.S16), Palette.White, "마지막 사진 빼기")
+                            }
+                        }
+                    }
+                    Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                        val shutter = access.shutter
+                        val ready = shutter != null && !capturing && !submitting && !full
+                        Surface(onClick = { if (shutter != null && ready) { capturing = true; error = null; shutter() } },
+                            modifier = Modifier.size(Space.S64).testTag("worksheet-shutter"), enabled = ready,
+                            shape = CircleShape, color = Palette.White, contentColor = Palette.Ink, border = BorderStroke(Space.S4, Palette.MeetingMuted)) {
+                            Box(contentAlignment = Alignment.Center) {
+                                if (capturing) CircularProgressIndicator(Modifier.size(Space.S20), color = Brand, strokeWidth = Space.S2)
+                                else Text(Copy.NotesCameraShutter, style = MaterialTheme.typography.labelMedium, fontWeight = DesignWeight.Bold)
+                            }
+                        }
+                    }
+                    Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {
+                        if (photos.isNotEmpty()) DesignButton(
+                            if (submitting) Copy.HomeworkSubmitting.replace("{done}", HomeworkShots.sent.toString()).replace("{total}", photos.size.toString()) else Copy.HomeworkSubmit, {
+                            if (submitting) return@DesignButton
+                            submitting = true
+                            error = null
+                            scope.launch {
+                                try {
+                                    while (HomeworkShots.sent < photos.size) {
+                                        val index = HomeworkShots.sent
+                                        api.submitHomeworkPage(HomeworkShots.homeworkId, index + 1, photos[index].bytes, photos[index].requestId, subjectId)
+                                        HomeworkShots.sent = index + 1
+                                    }
+                                    HomeworkShots.clear()
+                                    onSubmitted()
+                                } catch (failure: Exception) {
+                                    if (failure is CancellationException) throw failure
+                                    error = failure.message ?: "숙제를 제출하지 못했어요."
+                                } finally { submitting = false }
+                            }
+                        }, enabled = !submitting && !capturing)
+                    }
+                }
+            }
+        }
+    }
+}
+
 @Composable
 private fun WorksheetGuide(modifier: Modifier) {
     Box(modifier) {

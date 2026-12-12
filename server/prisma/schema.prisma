@@ -232,6 +232,8 @@ model Material {
   contentType String
   duration Float?
   pages Int?
+  /// classroom.homework: set on the hidden PDF built from one homework for showing it in a lesson.
+  homeworkId String? @unique @db.Uuid
   createdAt DateTime @default(now())
   @@index([ownerId, subjectId])
 }
@@ -283,6 +285,13 @@ model ClassNoteImage {
   subject TeacherSubject? @relation(fields: [subjectId], references: [id], onDelete: SetNull)
   kind ClassNoteImageKind
   requestId String @db.Uuid
+  /// classroom.homework: worksheet photos submitted together and their order; null for single uploads made before it.
+  submissionId String? @db.Uuid
+  page Int?
+  /// classroom.homework: a correction the teacher has not released to the student yet.
+  draft Boolean @default(false)
+  /// classroom.homework: the correction's pen strokes, kept so the teacher can continue editing.
+  strokes Json?
   originalId String? @unique @db.Uuid
   original ClassNoteImage? @relation("ClassNoteCorrection", fields: [originalId], references: [id], onDelete: Cascade)
   correction ClassNoteImage? @relation("ClassNoteCorrection")
@@ -294,6 +303,7 @@ model ClassNoteImage {
   @@index([studentId, kind, createdAt])
   @@index([lessonId, kind, createdAt])
   @@index([subjectId])
+  @@index([submissionId])
 }
 
 /// A teacher app's screen recording, uploaded in fixed-size chunks through an S3 multipart upload and kept for 30 days.

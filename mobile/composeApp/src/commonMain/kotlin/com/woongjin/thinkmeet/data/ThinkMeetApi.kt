@@ -262,6 +262,24 @@ class ThinkMeetApi(internal val client: HttpClient, origin: String) {
         return ThinkMeetJson.decodeFromString(operationResponse(operation, mapOf("id" to id), body).bodyAsText())
     }
 
+    // classroom.homework
+    suspend fun homeworkTarget(): HomeworkTarget = json("getHomeworkTarget")
+    suspend fun homework(month: String? = null, studentId: String? = null): List<Homework> {
+        val query = listOfNotNull(month?.let { "month=${it.encodeURLQueryComponent()}" }, studentId?.let { "studentId=${it.encodeURLQueryComponent()}" }).joinToString("&")
+        return ThinkMeetJson.decodeFromString(response(apiPath("listHomework") + if (query.isEmpty()) "" else "?$query").bodyAsText())
+    }
+    suspend fun homeworkStudents(): List<HomeworkStudent> = json("listHomeworkStudents")
+    /** Adds one photo to the homework [id] (a client-made UUID); the first page fixes the subject. */
+    suspend fun submitHomeworkPage(id: String, page: Int, image: ByteArray, requestId: String, subjectId: String?): ClassNoteImage =
+        uploadNote("submitHomeworkPage", id, image, requestId, listOfNotNull("page" to page.toString(), subjectId?.let { "subjectId" to it }).toMap())
+    suspend fun setHomeworkSubject(id: String, subjectId: String): Homework =
+        json("setHomeworkSubject", mapOf("id" to id), ThinkMeetJson.encodeToString(HomeworkSubjectInput(subjectId)))
+    suspend fun openHomeworkMaterial(id: String): Material = json("openHomeworkMaterial", mapOf("id" to id))
+    suspend fun homeworkMarking(pageId: String): HomeworkMarking = json("getHomeworkMarking", mapOf("id" to pageId))
+    /** Replaces a page's marking with the flattened image; [strokes] keeps the pen strokes editable. */
+    suspend fun saveHomeworkMarking(pageId: String, image: ByteArray, draft: Boolean, strokes: List<HomeworkStroke>, requestId: String): ClassNoteImage =
+        uploadNote("saveHomeworkMarking", pageId, image, requestId, mapOf("draft" to draft.toString(), "strokes" to ThinkMeetJson.encodeToString(strokes)))
+
     suspend fun createRecording(lessonId: String, input: LessonRecordingInput): LessonRecording =
         json("createLessonRecording", mapOf("id" to lessonId), ThinkMeetJson.encodeToString(input))
     /** One lesson's recordings, or every unexpired recording of this teacher when [lessonId] is null. */

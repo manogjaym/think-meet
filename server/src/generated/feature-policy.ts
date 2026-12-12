@@ -1,5 +1,5 @@
 // Generated from features/catalog.json and contracts/. Do not edit.
-export const CONTRACT_REVISION = 21 as const;
+export const CONTRACT_REVISION = 22 as const;
 export const CAPABILITY_HEADERS = {"platform":"X-ThinkMeet-Platform","revision":"X-ThinkMeet-Contract-Revision"} as const;
 export type ClientPlatform = "web" | "android" | "ios";
 export type FeatureDefinition = { readonly id: string; readonly stage: "baseline" | "planned" | "in-progress" | "ready"; readonly requiresRevision: number; readonly defaultEnabled: boolean; readonly platforms: readonly ClientPlatform[] };
@@ -211,6 +211,17 @@ export const FEATURE_DEFINITIONS = [
       "android",
       "ios"
     ]
+  },
+  {
+    "id": "classroom.homework",
+    "stage": "in-progress",
+    "requiresRevision": 22,
+    "defaultEnabled": true,
+    "platforms": [
+      "web",
+      "android",
+      "ios"
+    ]
   }
 ] as const satisfies readonly FeatureDefinition[];
 export type FeatureId = typeof FEATURE_DEFINITIONS[number]["id"];
@@ -233,7 +244,8 @@ export const FEATURE_IDS = {
   "MeetingPrivateLesson": "meeting.private-lesson",
   "MeetingRemoteControl": "meeting.remote-control",
   "MeetingObserver": "meeting.observer",
-  "ClassroomSchedule": "classroom.schedule"
+  "ClassroomSchedule": "classroom.schedule",
+  "ClassroomHomework": "classroom.homework"
 } as const satisfies Record<string, FeatureId>;
 export const HTTP_OPERATIONS: readonly { id: string; method: string; path: string; feature?: string; cleanup?: boolean }[] = [
   {
@@ -511,6 +523,54 @@ export const HTTP_OPERATIONS: readonly { id: string; method: string; path: strin
     "method": "POST",
     "path": "/api/v1/lessons/{id}/observe",
     "feature": "meeting.observer"
+  },
+  {
+    "id": "getHomeworkTarget",
+    "method": "GET",
+    "path": "/api/v1/homework/target",
+    "feature": "classroom.homework"
+  },
+  {
+    "id": "listHomework",
+    "method": "GET",
+    "path": "/api/v1/homework",
+    "feature": "classroom.homework"
+  },
+  {
+    "id": "listHomeworkStudents",
+    "method": "GET",
+    "path": "/api/v1/homework/students",
+    "feature": "classroom.homework"
+  },
+  {
+    "id": "submitHomeworkPage",
+    "method": "POST",
+    "path": "/api/v1/homework/{id}/pages",
+    "feature": "classroom.homework"
+  },
+  {
+    "id": "setHomeworkSubject",
+    "method": "POST",
+    "path": "/api/v1/homework/{id}/subject",
+    "feature": "classroom.homework"
+  },
+  {
+    "id": "openHomeworkMaterial",
+    "method": "POST",
+    "path": "/api/v1/homework/{id}/material",
+    "feature": "classroom.homework"
+  },
+  {
+    "id": "getHomeworkMarking",
+    "method": "GET",
+    "path": "/api/v1/homework/pages/{id}/marking",
+    "feature": "classroom.homework"
+  },
+  {
+    "id": "saveHomeworkMarking",
+    "method": "PUT",
+    "path": "/api/v1/homework/pages/{id}/marking",
+    "feature": "classroom.homework"
   }
 ];
 const COMMAND_FEATURES: Record<string, string | undefined> = {"lesson.start":"classroom.lesson-modes","lesson.mode.set":"classroom.lesson-modes","lesson.private.set":"meeting.private-lesson","chat.send":"classroom.core","hand.set":"classroom.core","share.start":"classroom.core","share.stop":undefined,"media.update":"classroom.core","document.page":"classroom.core","document.open":"classroom.textbook-picker","stroke.add":"classroom.core","stroke.erase":"classroom.core","annotation.undo":"classroom.core","annotation.redo":"classroom.core","annotation.clear":"classroom.core","assistance.request":"meeting.remote-assistance","assistance.respond":"meeting.remote-assistance","assistance.start":"meeting.remote-assistance","assistance.geometry":"meeting.remote-assistance","assistance.stop":undefined,"assistance.control.request":"meeting.remote-control","assistance.control.respond":"meeting.remote-control","assistance.control.stop":undefined,"participant.control":"meeting.participant-controls"};

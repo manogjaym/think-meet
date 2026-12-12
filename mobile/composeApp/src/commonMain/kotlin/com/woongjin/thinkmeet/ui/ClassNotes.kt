@@ -69,14 +69,14 @@ import kotlin.time.Clock
 enum class NotesTab { Worksheets, Records }
 private val SeoulZone = TimeZone.of("Asia/Seoul")
 private val weekdays = listOf("월", "화", "수", "목", "금", "토", "일")
-private fun today() = Clock.System.now().toLocalDateTime(SeoulZone).date
-private fun date(value: String) = checkNotNull(localDateTime(value)).date
-private fun dateLabel(value: String) = date(value).let { "${it.month.number}월 ${it.day}일 (${weekdays[it.dayOfWeek.ordinal]})" }
-private fun message(error: Throwable): String {
+internal fun today() = Clock.System.now().toLocalDateTime(SeoulZone).date
+internal fun date(value: String) = checkNotNull(localDateTime(value)).date
+internal fun dateLabel(value: String) = date(value).let { "${it.month.number}월 ${it.day}일 (${weekdays[it.dayOfWeek.ordinal]})" }
+internal fun message(error: Throwable): String {
     if (error is CancellationException) throw error
     return error.message ?: "요청을 처리하지 못했어요. 다시 시도해 주세요."
 }
-private val PillShape = RoundedCornerShape(percent = 50)
+internal val PillShape = RoundedCornerShape(percent = 50)
 
 @Composable
 internal fun NoteCard(modifier: Modifier = Modifier, title: String? = null, content: @Composable ColumnScope.() -> Unit) {
@@ -90,7 +90,7 @@ internal fun NoteCard(modifier: Modifier = Modifier, title: String? = null, cont
 
 /** Web .note-round: a 36 dp circular icon button on the canvas color. */
 @Composable
-private fun RoundButton(icon: String, label: String, enabled: Boolean = true, onClick: () -> Unit) {
+internal fun RoundButton(icon: String, label: String, enabled: Boolean = true, onClick: () -> Unit) {
     Surface(onClick = onClick, enabled = enabled, shape = CircleShape, color = Palette.Canvas, modifier = Modifier.size(Space.S36).alpha(if (enabled) 1f else .4f)) {
         Box(contentAlignment = Alignment.Center) { DesignIcon(icon, Modifier.size(18.dp), Palette.TextSecondary, label) }
     }
@@ -161,9 +161,13 @@ private fun ImagePlaceholder(content: @Composable () -> Unit) {
 
 /** The student home card "숙제 제출": submit a worksheet photo, open the lesson records, and the sent-homework archive (web: ClassNotesHome). */
 @Composable
-internal fun ClassNotesHome(api: ThinkMeetApi, refreshKey: Any, phone: Boolean, modifier: Modifier, onTab: (NotesTab) -> Unit, onCamera: (ClassNoteLesson) -> Unit) {
+internal fun ClassNotesHome(api: ThinkMeetApi, refreshKey: Any, phone: Boolean, modifier: Modifier, onTab: (NotesTab) -> Unit, onCamera: (ClassNoteLesson) -> Unit,
+    onHomeworkCamera: (TeacherSubject?) -> Unit) {
     var retry by remember { mutableIntStateOf(0) }
-    val target = loadNote(refreshKey, retry) { api.noteTarget() }
+    // classroom.homework replaces the single photo with a homework of several photos and a chosen subject.
+    val homeworkEnabled = api.capabilities.collectAsState().value.supports(ContractProtocol.FeatureIds.ClassroomHomework)
+    val target = loadNote(refreshKey to homeworkEnabled, retry) { if (homeworkEnabled) ClassNoteTarget(null) else api.noteTarget() }
+    val homework = rememberHomeworkSubmission(api, refreshKey, homeworkEnabled, onHomeworkCamera)
     val lesson = target.value?.lesson
     val pill = if (phone) PillStyle.Compact else PillStyle.Regular
     HomeCard(modifier, phone, if (phone) PaddingValues(start = 12.dp, end = 12.dp, top = 14.dp, bottom = 12.dp) else PaddingValues(start = 16.dp, end = 16.dp, top = 22.dp, bottom = 16.dp)) {
@@ -179,12 +183,15 @@ internal fun ClassNotesHome(api: ThinkMeetApi, refreshKey: Any, phone: Boolean, 
         gap()
         Text(Copy.HomeworkBody, Modifier.padding(start = if (phone) 4.dp else 8.dp, end = if (phone) 4.dp else 8.dp, bottom = if (phone) 0.dp else 4.dp),
             style = designText(if (phone) 14.sp else 18.sp, DesignWeight.Medium), color = Palette.MutedAlt)
-        val targetText = lesson?.let { Copy.HomeworkTargetTeacher.replace("{name}", it.teacherName) } ?: target.error
-            ?: if (target.value == null) "제출할 수업을 확인하고 있어요." else Copy.NotesTargetEmpty
+        val teacherName = if (homeworkEnabled) homework.target.value?.teacherName else lesson?.teacherName
+        val loadError = if (homeworkEnabled) homework.target.error else target.error
+        val loaded = if (homeworkEnabled) homework.target.value != null else target.value != null
+        val targetText = teacherName?.let { Copy.HomeworkTargetTeacher.replace("{name}", it) } ?: loadError
+            ?: if (!loaded) "제출할 수업을 확인하고 있어요." else if (homeworkEnabled) Copy.HomeworkNoTarget else Copy.NotesTargetEmpty
         gap()
         HomeworkRow("book", Palette.SubjectPaper, Copy.NotesSubmit, targetText, phone) {
-            if (target.error != null) PillButton("다시 시도", { retry++ }, style = pill, outline = true)
-            else PillButton(Copy.NotesTakePhoto, { lesson?.let(onCamera) }, style = pill, enabled = lesson != null, icon = "camera")
+            if (loadError != null) PillButton("다시 시도", { if (homeworkEnabled) homework.retry() else retry++ }, style = pill, outline = true)
+            else PillButton(Copy.NotesTakePhoto, { if (homeworkEnabled) homework.start() else lesson?.let(onCamera) }, style = pill, enabled = teacherName != null, icon = "camera")
         }
         gap()
         HomeworkRow("folder", Palette.SubjectDigital, Copy.NotesRecords, Copy.NotesRecordsHint, phone) {
@@ -222,7 +229,7 @@ internal fun ClassNoteLesson.description() = "$title · $teacherName 선생님"
 /** Lesson-title and sheet chips: web .note-chips. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun NoteChips(selected: String, options: List<Pair<String, String>>, dot: (String) -> Color? = { null }, onSelect: (String) -> Unit) {
+internal fun NoteChips(selected: String, options: List<Pair<String, String>>, dot: (String) -> Color? = { null }, onSelect: (String) -> Unit) {
     FlowRow(horizontalArrangement = Arrangement.spacedBy(Space.S8), verticalArrangement = Arrangement.spacedBy(Space.S8)) {
         options.forEach { (id, title) ->
             val on = id == selected
@@ -271,10 +278,10 @@ private fun <T> NoteFilters(api: ThinkMeetApi, rows: List<T>, title: String, onT
 
 /** Web .notes-segment: worksheet/record switch on the line color. */
 @Composable
-private fun NotesSegment(tab: NotesTab, fill: Boolean, onTab: (NotesTab) -> Unit) {
+private fun NotesSegment(tab: NotesTab, fill: Boolean, worksheets: String = Copy.NotesWorksheet, onTab: (NotesTab) -> Unit) {
     Surface(if (fill) Modifier.fillMaxWidth() else Modifier, color = Palette.Line, shape = RoundedCornerShape(Radius.R12)) {
         Row(Modifier.padding(Space.S4), horizontalArrangement = Arrangement.spacedBy(Space.S4)) {
-            listOf(NotesTab.Worksheets to Copy.NotesWorksheet, NotesTab.Records to Copy.NotesRecords).forEach { (value, label) ->
+            listOf(NotesTab.Worksheets to worksheets, NotesTab.Records to Copy.NotesRecords).forEach { (value, label) ->
                 val on = value == tab
                 Surface(onClick = { onTab(value) }, shape = RoundedCornerShape(Radius.R10), color = if (on) Palette.White else Color.Transparent,
                     shadowElevation = if (on) 1.dp else 0.dp,
@@ -289,25 +296,34 @@ private fun NotesSegment(tab: NotesTab, fill: Boolean, onTab: (NotesTab) -> Unit
 }
 
 @Composable
-internal fun ClassNotesScreen(api: ThinkMeetApi, tab: NotesTab, teacher: Boolean, onTab: (NotesTab) -> Unit, onCamera: (ClassNoteLesson) -> Unit) {
+internal fun ClassNotesScreen(api: ThinkMeetApi, tab: NotesTab, teacher: Boolean, onTab: (NotesTab) -> Unit, onCamera: (ClassNoteLesson) -> Unit,
+    onHomeworkCamera: (TeacherSubject?) -> Unit) {
     var targetRetry by remember { mutableIntStateOf(0) }
     var submitInfo by remember { mutableStateOf(false) }
-    val target = loadNote(teacher, targetRetry) { if (teacher) ClassNoteTarget(null) else api.noteTarget() }
+    val homeworkEnabled = api.capabilities.collectAsState().value.supports(ContractProtocol.FeatureIds.ClassroomHomework)
+    val target = loadNote(teacher to homeworkEnabled, targetRetry) { if (teacher || homeworkEnabled) ClassNoteTarget(null) else api.noteTarget() }
+    val homework = rememberHomeworkSubmission(api, "notes", homeworkEnabled && !teacher, onHomeworkCamera)
     PageColumn(verticalArrangement = Arrangement.spacedBy(Space.S16)) {
         val phone = LocalLessonWidth.current <= Layout.DashboardCompact
         val submit: @Composable (Modifier) -> Unit = { modifier ->
-            DesignButton(Copy.NotesCameraTitle, { target.value?.lesson?.let(onCamera) ?: run { submitInfo = true } }, modifier.heightIn(min = 52.dp),
+            DesignButton(if (homeworkEnabled) Copy.HomeworkTakePhoto else Copy.NotesCameraTitle,
+                { if (homeworkEnabled) homework.start() else target.value?.lesson?.let(onCamera) ?: run { submitInfo = true } }, modifier.heightIn(min = 52.dp),
                 icon = { DesignIcon("camera", Modifier.size(Space.S20), Palette.White) })
         }
         val showSubmit = !teacher && tab == NotesTab.Worksheets
-        if (phone) Column(verticalArrangement = Arrangement.spacedBy(Space.S12)) {
-            NotesSegment(tab, true, onTab)
+        val worksheets = if (homeworkEnabled) Copy.HomeworkTitle else Copy.NotesWorksheet
+        // With classroom.homework the teacher reaches 회원 숙제 and 수업 기록 from separate menus, so the tab switch is the student's.
+        if (homeworkEnabled && teacher) Unit
+        else if (phone) Column(verticalArrangement = Arrangement.spacedBy(Space.S12)) {
+            NotesSegment(tab, true, worksheets, onTab)
             if (showSubmit) submit(Modifier.fillMaxWidth())
         } else Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.S12)) {
-            NotesSegment(tab, false, onTab)
+            NotesSegment(tab, false, worksheets, onTab)
             if (showSubmit) submit(Modifier)
         }
-        if (tab == NotesTab.Worksheets) WorksheetArchive(api, teacher) else CaptureArchive(api, teacher)
+        if (tab != NotesTab.Worksheets) CaptureArchive(api, teacher)
+        else if (!homeworkEnabled) WorksheetArchive(api, teacher)
+        else if (teacher) TeacherHomework(api) else HomeworkArchive(api, homework.start)
     }
     if (submitInfo) NoteDialog(Copy.NotesSubmit, onClose = { submitInfo = false }) {
         Row(Modifier.fillMaxWidth().background(Palette.Canvas, RoundedCornerShape(Radius.R12)).padding(horizontal = Space.S16, vertical = Space.S12),
@@ -339,7 +355,7 @@ private fun <T> NoteGrid(items: List<T>, content: @Composable (T, Modifier) -> U
 }
 
 @Composable
-private fun NotesCard(modifier: Modifier, gap: Dp = Space.S16, onClick: (() -> Unit)? = null, content: @Composable ColumnScope.() -> Unit) {
+internal fun NotesCard(modifier: Modifier, gap: Dp = Space.S16, onClick: (() -> Unit)? = null, content: @Composable ColumnScope.() -> Unit) {
     val padding = if (LocalLessonWidth.current <= Layout.DashboardCompact) Space.S16 else Space.S20
     val shape = RoundedCornerShape(Radius.Large)
     val border = BorderStroke(Space.S1, Palette.Line)
@@ -349,7 +365,7 @@ private fun NotesCard(modifier: Modifier, gap: Dp = Space.S16, onClick: (() -> U
 }
 
 @Composable
-private fun NotesEmpty(icon: String, text: String) {
+internal fun NotesEmpty(icon: String, text: String) {
     val shape = RoundedCornerShape(Radius.Large)
     Column(Modifier.fillMaxWidth().background(Palette.White, shape).drawBehind {
         drawRoundRect(Palette.LineInput, cornerRadius = CornerRadius(Radius.Large.toPx()),

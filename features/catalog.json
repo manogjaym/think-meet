@@ -929,6 +929,65 @@
         "ios": {"status": "done", "files": ["mobile/composeApp/src/commonMain/kotlin/com/woongjin/thinkmeet/ui/LessonSchedule.kt", "mobile/composeApp/src/commonMain/kotlin/com/woongjin/thinkmeet/ui/ScheduleScreens.kt"]}
       },
       "verification": {}
+    },
+    {
+      "id": "classroom.homework",
+      "title": "숙제 제출과 첨삭",
+      "stage": "in-progress",
+      "requiresRevision": 22,
+      "defaultEnabled": true,
+      "platforms": [
+        "web",
+        "android",
+        "ios"
+      ],
+      "spec": "classroom-homework.md",
+      "contracts": {
+        "operations": [
+          "getHomeworkTarget",
+          "listHomework",
+          "listHomeworkStudents",
+          "submitHomeworkPage",
+          "setHomeworkSubject",
+          "openHomeworkMaterial",
+          "getHomeworkMarking",
+          "saveHomeworkMarking"
+        ],
+        "events": [],
+        "commands": []
+      },
+      "implementation": {
+        "server": {
+          "status": "done",
+          "files": [
+            "server/src/homework.ts",
+            "server/src/http/homework.controller.ts"
+          ]
+        },
+        "web": {
+          "status": "done",
+          "files": [
+            "web/src/screens/Homework.tsx",
+            "web/src/lib/homework.ts",
+            "web/src/components/meeting/SidePanel.tsx"
+          ]
+        },
+        "android": {
+          "status": "done",
+          "files": [
+            "mobile/composeApp/src/commonMain/kotlin/com/woongjin/thinkmeet/ui/Homework.kt",
+            "mobile/composeApp/src/commonMain/kotlin/com/woongjin/thinkmeet/ui/ClassNotes.kt"
+          ]
+        },
+        "ios": {
+          "status": "done",
+          "files": [
+            "mobile/composeApp/src/commonMain/kotlin/com/woongjin/thinkmeet/ui/Homework.kt",
+            "mobile/composeApp/src/commonMain/kotlin/com/woongjin/thinkmeet/ui/ClassNotes.kt"
+          ]
+        }
+      },
+      "verification": {}
     }
   ]
 }

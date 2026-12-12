@@ -62,7 +62,8 @@ test("a 1:1 lesson runs from device check to the end summary without call contro
     await expect(teacher.locator(".room-top .room-timer")).toBeVisible()
     await expect(teacher.getByRole("button", { name: copy.roomMirroring, exact: true })).toBeEnabled()
     await teacher.locator(".room-tabs").getByRole("button", { name: copy.roomTabHomework }).click()
-    await expect(teacher.getByText(copy.roomHomeworkSoon)).toBeVisible()
+    // classroom.homework: the tab lists the student's homework (or says there is none).
+    await expect(teacher.locator(".hw-room")).toBeVisible()
     await teacher.locator(".room-tabs").getByRole("button", { name: copy.roomTabFiles }).click()
     await expect(teacher.getByRole("button", { name: copy.roomShareScreen })).toBeVisible()
 

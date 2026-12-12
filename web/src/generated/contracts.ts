@@ -1,5 +1,5 @@
 // Generated from contracts/openapi.json and realtime.json. Do not edit.
-export const CONTRACT_REVISION = 21 as const;
+export const CONTRACT_REVISION = 22 as const;
 export const API_BASE_PATH = "/api/v1" as const;
 export const SOCKET_PATH = "/socket.io" as const;
 export const SOCKET_EVENTS = {
@@ -100,6 +100,13 @@ export type LessonSchedule = { lessons: Array<Lesson>; skipped: Array<string> };
 export type LessonRescheduleScope = "ONE" | "FOLLOWING";
 export type LessonRescheduleInput = { startsAt: string; scope?: LessonRescheduleScope };
 export type LessonReschedule = { lessons: Array<Lesson> };
+export type HomeworkTarget = { teacherName: (string) | null; subjects: Array<TeacherSubject> };
+export type HomeworkPage = { id: string; original: ClassNoteImage; correction: (ClassNoteImage) | null; draft: boolean };
+export type Homework = { id: string; studentId: string; studentName: string; teacherName: string; subject?: TeacherSubject; submittedAt: string; status: "submitted" | "marked"; pages: Array<HomeworkPage> };
+export type HomeworkStudent = { student: User; pending: number; marked: number };
+export type HomeworkStroke = { color: string; width: number; points: Array<number> };
+export type HomeworkMarking = { draft: boolean; strokes: Array<HomeworkStroke> };
+export type HomeworkSubjectInput = { subjectId: string };
 export type ApiLesson = Lesson;
 export const ERROR_CODES = ["ACCOUNT","ANNOTATION_NOT_ALLOWED","ASSISTANCE_BUSY","ASSISTANCE_UNAVAILABLE","CANCELLED","CLIENT_UPDATE_REQUIRED","CONFLICT","CONNECTION","CONSENT_REQUIRED","ENDED","FEATURE_UNAVAILABLE","FILE_TOO_LARGE","FORBIDDEN","INTERNAL","INVALID","INVALID_CREDENTIALS","INVALID_FILE","INVALID_MATERIAL","INVALID_SIGNATURE","KICKED","LESSON_MODE_CHANGED","LESSON_MODE_REQUIRED","LESSON_NOT_STARTED","LIVE","MATERIAL_IN_USE","NOTE_SHARE_CHANGED","NOTE_TARGET_CHANGED","NOT_CONNECTED","NOT_FOUND","NOT_READY","NO_SHARE","PARTICIPANT_UNAVAILABLE","PRIVATE_LESSON_ACTIVE","RATE_LIMIT","RECORDING_OFFSET","REQUEST_FAILED","SCREEN_NOT_PUBLISHED","SHARE_BUSY","STALE_ASSISTANCE","STALE_GEOMETRY","STALE_SHARE","UNAUTHENTICATED","UNKNOWN_COMMAND","UNSUPPORTED_CODEC","UNSUPPORTED_FILE","UPLOAD_CANCELLED","VALIDATION","WAITING"] as const;
 export type ApiOperations = {
@@ -150,6 +157,14 @@ export type ApiOperations = {
   getLessonRecordingContent: { method: "GET"; path: "/recordings/{id}/content"; params: { id: string }; query: { platform?: "web" | "android" | "ios"; contractRevision?: number }; body: undefined; response: Response };
   listObservations: { method: "GET"; path: "/observations"; params: undefined; query: undefined; body: undefined; response: Array<ObservationLesson> };
   observeLesson: { method: "POST"; path: "/lessons/{id}/observe"; params: { id: string }; query: undefined; body: undefined; response: ObserveResult };
+  getHomeworkTarget: { method: "GET"; path: "/homework/target"; params: undefined; query: undefined; body: undefined; response: HomeworkTarget };
+  listHomework: { method: "GET"; path: "/homework"; params: undefined; query: { month?: string; studentId?: string }; body: undefined; response: Array<Homework> };
+  listHomeworkStudents: { method: "GET"; path: "/homework/students"; params: undefined; query: undefined; body: undefined; response: Array<HomeworkStudent> };
+  submitHomeworkPage: { method: "POST"; path: "/homework/{id}/pages"; params: { id: string }; query: undefined; body: FormData; response: ClassNoteImage };
+  setHomeworkSubject: { method: "POST"; path: "/homework/{id}/subject"; params: { id: string }; query: undefined; body: HomeworkSubjectInput; response: Homework };
+  openHomeworkMaterial: { method: "POST"; path: "/homework/{id}/material"; params: { id: string }; query: undefined; body: undefined; response: Material };
+  getHomeworkMarking: { method: "GET"; path: "/homework/pages/{id}/marking"; params: { id: string }; query: undefined; body: undefined; response: HomeworkMarking };
+  saveHomeworkMarking: { method: "PUT"; path: "/homework/pages/{id}/marking"; params: { id: string }; query: undefined; body: FormData; response: ClassNoteImage };
 };
 export type ApiOperationId = keyof ApiOperations;
 export const API_OPERATIONS = {
@@ -340,6 +355,38 @@ export const API_OPERATIONS = {
   "observeLesson": {
     "method": "POST",
     "path": "/lessons/{id}/observe"
+  },
+  "getHomeworkTarget": {
+    "method": "GET",
+    "path": "/homework/target"
+  },
+  "listHomework": {
+    "method": "GET",
+    "path": "/homework"
+  },
+  "listHomeworkStudents": {
+    "method": "GET",
+    "path": "/homework/students"
+  },
+  "submitHomeworkPage": {
+    "method": "POST",
+    "path": "/homework/{id}/pages"
+  },
+  "setHomeworkSubject": {
+    "method": "POST",
+    "path": "/homework/{id}/subject"
+  },
+  "openHomeworkMaterial": {
+    "method": "POST",
+    "path": "/homework/{id}/material"
+  },
+  "getHomeworkMarking": {
+    "method": "GET",
+    "path": "/homework/pages/{id}/marking"
+  },
+  "saveHomeworkMarking": {
+    "method": "PUT",
+    "path": "/homework/pages/{id}/marking"
   }
 } as const satisfies Record<ApiOperationId, { method: string; path: string }>;
 export type CommandType = "lesson.start" | "lesson.mode.set" | "lesson.private.set" | "chat.send" | "hand.set" | "share.start" | "share.stop" | "media.update" | "document.page" | "document.open" | "stroke.add" | "stroke.erase" | "annotation.undo" | "annotation.redo" | "annotation.clear" | "assistance.request" | "assistance.respond" | "assistance.start" | "assistance.geometry" | "assistance.stop" | "assistance.control.request" | "assistance.control.respond" | "assistance.control.stop" | "participant.control";

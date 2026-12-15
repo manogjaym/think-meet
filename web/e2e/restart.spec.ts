@@ -23,7 +23,7 @@ test.describe("Docker restart acceptance", () => {
       const lesson = await createLesson(page.request, 1)
       lessonId = lesson.id
       await page.goto(`/lessons/${lessonId}/prejoin`)
-      await page.getByRole("button", { name: "화상미팅 입장", exact: true }).click()
+      await page.getByRole("button", { name: "수업방 입장", exact: true }).click()
       await expect(page.locator(".call-connected")).toHaveText("연결됨")
       await page.getByRole("button", { name: "수업방 모드", exact: true }).click()
       await page.getByRole("dialog", { name: "화면 공유", exact: true }).getByRole("button", { name: "취소", exact: true }).click()

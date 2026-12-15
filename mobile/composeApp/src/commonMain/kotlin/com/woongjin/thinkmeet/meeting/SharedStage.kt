@@ -74,6 +74,13 @@ private data class CachedStroke(val tool: String, val color: Color, val path: Pa
 // Annotation colors are persisted classroom content, independent of the app brand palette.
 private val penColors = listOf("#1f2937", "#ef6461", "#f2b84b", "#4f9d76", "#4386d8", "#8b6bc1")
 
+/** Lets another part of the lesson room read the stage (shared content with its annotations) as a JPEG while it can be captured. */
+internal class StageCapture {
+    var read by mutableStateOf<(suspend () -> ByteArray)?>(null)
+    /** classroom.homework: the homework put on stage and its material id; kept here so closing the panel does not forget it. */
+    var homework by mutableStateOf<Pair<com.woongjin.thinkmeet.data.Homework, String>?>(null)
+}
+
 @Composable
 internal fun SharedStage(
     api: ThinkMeetApi,
@@ -90,7 +97,9 @@ internal fun SharedStage(
     dockedParticipants: Boolean = false,
     /** False on iOS: a mirroring student follows the teacher's pointer in the PiP window instead of over other apps. */
     assistancePointer: Boolean = true,
+    stageCapture: StageCapture? = null,
 ) {
+    val lightStage = LocalLightStage.current
     val share = snapshot.share ?: return
     val owner = snapshot.lesson.teacher.id == user.id
     // A missing value comes from an older server, which lets everyone annotate. meeting.observer: observers only watch.
@@ -183,41 +192,50 @@ internal fun SharedStage(
         }
     }
     val compact = LocalMeetingCompact.current
+    /** The shared content with its confirmed annotations as a JPEG. */
+    val composeFrame: suspend () -> ByteArray = {
+        val read = captureSource?.read ?: error("공유 화면을 불러오는 중이에요.")
+        val visibleWidth = captureSize.width
+        val frame = read() ?: error("공유 화면을 불러오는 중이에요.")
+        withContext(Dispatchers.Default) {
+            val image = ImageBitmap(frame.width, frame.height)
+            val bounds = Size(frame.width.toFloat(), frame.height.toFloat())
+            CanvasDrawScope().draw(density, direction, ImageCanvas(image), bounds) {
+                drawRect(Color.White)
+                drawImage(frame)
+                strokes.forEach { stroke ->
+                    val path = annotationPath(stroke.points, size.width, size.height)
+                    drawAnnotationPath(stroke.tool, hexColor(stroke.color), path, widthScale = size.width / visibleWidth)
+                }
+            }
+            encodeNoteImage(image) ?: error("공유 화면의 이미지를 만들지 못했어요.")
+        }
+    }
+    val canCapture = captureEnabled && socketConnected && mediaState.connected && captureSource?.read != null && captureSize.width > 0
+    // classroom.homework: the materials panel saves the stage as a page's marking through this bridge.
+    val currentFrame by rememberUpdatedState(composeFrame)
+    DisposableEffect(stageCapture, canCapture) {
+        if (canCapture) stageCapture?.read = { currentFrame() }
+        onDispose { if (canCapture) stageCapture?.read = null }
+    }
     val captureControl: @Composable () -> Unit = {
         if (captureEnabled) Surface(onClick = {
-            val read = captureSource?.read ?: return@Surface
-            if (readingFrame || !socketConnected || !mediaState.connected || captureSize.width <= 0) return@Surface
+            if (readingFrame || !canCapture) return@Surface
             readingFrame = true
-            val visibleWidth = captureSize.width
             scope.launch {
-                try {
-                    val frame = read() ?: error("공유 화면을 불러오는 중이에요.")
-                    val bytes = withContext(Dispatchers.Default) {
-                        val image = ImageBitmap(frame.width, frame.height)
-                        val bounds = Size(frame.width.toFloat(), frame.height.toFloat())
-                        CanvasDrawScope().draw(density, direction, ImageCanvas(image), bounds) {
-                            drawRect(Color.White)
-                            drawImage(frame)
-                            strokes.forEach { stroke ->
-                                val path = annotationPath(stroke.points, size.width, size.height)
-                                drawAnnotationPath(stroke.tool, hexColor(stroke.color), path, widthScale = size.width / visibleWidth)
-                            }
-                        }
-                        encodeNoteImage(image) ?: error("공유 화면의 이미지를 만들지 못했어요.")
-                    }
-                    onCapture(share.id, share.page, bytes)
-                } catch (error: Throwable) { report(error) }
+                try { onCapture(share.id, share.page, composeFrame()) }
+                catch (error: Throwable) { report(error) }
                 finally { readingFrame = false }
             }
-        }, enabled = !readingFrame && socketConnected && mediaState.connected && captureSource?.read != null && captureSize.width > 0,
-            color = Palette.MeetingShareText, contentColor = Palette.MeetingShareInk, shape = RoundedCornerShape(Corner.R6)) {
+        }, enabled = !readingFrame && canCapture,
+            color = if (lightStage) Palette.White else Palette.MeetingShareText, contentColor = if (lightStage) Palette.PrimaryPressed else Palette.MeetingShareInk, shape = if (lightStage) RoundedCornerShape(percent = 50) else RoundedCornerShape(Corner.R6)) {
             Box(Modifier.heightIn(min = Space.S36).padding(horizontal = if (compact) Space.S8 else Space.S12), contentAlignment = Alignment.Center) {
                 Text(DesignContent.NotesCapture, style = MaterialTheme.typography.labelMedium.copy(fontSize = Type.Caption, lineHeight = Type.Caption * 1.5f))
             }
         }
     }
     val documentControls: @Composable (Modifier) -> Unit = { controlsModifier ->
-        Surface(controlsModifier, shape = RoundedCornerShape(Corner.R8), color = Palette.MeetingTile) {
+        Surface(controlsModifier, shape = stageBarShape(Corner.R8), color = stageBarColor(), border = stageBarBorder()) {
             // Zoom and page controls wrap as groups, so 이전·쪽·다음 never split across lines (same as web).
             // Phones use short labels and arrow icons so both groups fit one row; 화면 저장 moves to the share bar (web: .doc-narrow).
             val gap = if (compact) Space.S2 else Space.S4
@@ -227,13 +245,13 @@ internal fun SharedStage(
             FlowRow(Modifier.padding(if (compact) Space.S4 else Space.S5), horizontalArrangement = Arrangement.spacedBy(gap, Alignment.CenterHorizontally), verticalArrangement = Arrangement.spacedBy(Space.S4)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(gap), verticalAlignment = Alignment.CenterVertically) {
                     StageButton(if (compact) "−" else "− 축소", enabled = zoom > .5f, description = "PDF 축소", minHeight = buttonHeight) { zoom = (zoom - .25f).coerceAtLeast(.5f) }
-                    Text("${(zoom * 100).toInt()}%", Modifier.padding(horizontal = labelPadding), style = MaterialTheme.typography.bodySmall.copy(fontSize = Type.Caption, lineHeight = Type.Caption * 1.5f), color = Palette.MeetingMuted)
+                    Text("${(zoom * 100).toInt()}%", Modifier.padding(horizontal = labelPadding), style = MaterialTheme.typography.bodySmall.copy(fontSize = Type.Caption, lineHeight = Type.Caption * 1.5f), color = if (LocalLightStage.current) Palette.Muted else Palette.MeetingMuted)
                     StageButton(if (compact) "＋" else "＋ 확대", enabled = zoom < 4f, description = "PDF 확대", minHeight = buttonHeight) { zoom = (zoom + .25f).coerceAtMost(4f) }
                     StageButton(if (compact) "맞춤" else "화면에 맞추기", description = "화면에 맞추기", minHeight = buttonHeight) { zoom = 1f }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(gap), verticalAlignment = Alignment.CenterVertically) {
                     StageButton(if (compact) null else "이전", icon = if (compact) "back" else null, enabled = owner && !pending && share.page > 1, description = "PDF 이전 페이지", minHeight = buttonHeight) { command(ContractProtocol.Commands.DocumentPage, DocumentPagePayload(share.page - 1)) }
-                    Text("${share.page} / ${share.material?.pages ?: 1}쪽", Modifier.padding(horizontal = labelPadding), style = MaterialTheme.typography.bodySmall.copy(fontSize = Type.Caption, lineHeight = Type.Caption * 1.5f), color = Palette.MeetingMuted)
+                    Text("${share.page} / ${share.material?.pages ?: 1}쪽", Modifier.padding(horizontal = labelPadding), style = MaterialTheme.typography.bodySmall.copy(fontSize = Type.Caption, lineHeight = Type.Caption * 1.5f), color = if (LocalLightStage.current) Palette.Muted else Palette.MeetingMuted)
                     StageButton(if (compact) null else "다음", icon = if (compact) "chevron" else null, enabled = owner && !pending && share.page < (share.material?.pages ?: 1), description = "PDF 다음 페이지", minHeight = buttonHeight) { command(ContractProtocol.Commands.DocumentPage, DocumentPagePayload(share.page + 1)) }
                 }
                 if (textbookLayout && !compact) captureControl()
@@ -249,7 +267,7 @@ internal fun SharedStage(
                 DesignIcon("pen", Modifier.size(Space.S20), Palette.PrimaryPressed)
                 Text("판서 시작", style = MaterialTheme.typography.labelMedium.copy(fontSize = Type.Caption, lineHeight = Type.Caption * 1.5f))
             }
-        } else Surface(controlsModifier, shape = RoundedCornerShape(Corner.R9), color = Palette.MeetingTile) {
+        } else Surface(controlsModifier, shape = stageBarShape(Corner.R9), color = stageBarColor(), border = stageBarBorder()) {
             // Icon-only tools keep page controls and annotation on one footer row; names stay in content descriptions.
             // Wider screens keep the bar on one line so the footer moves it whole to the next line (web behaviour).
             val tools: @Composable () -> Unit = {
@@ -268,7 +286,7 @@ internal fun SharedStage(
                 }
                 // Phones fold the palette into one current-colour button so the whole bar fits on one line (web: .color-toggle).
                 if (compact) Box {
-                    Surface(onClick = { colorsOpen = true }, shape = RoundedCornerShape(Corner.R6), color = Palette.MeetingControl,
+                    Surface(onClick = { colorsOpen = true }, shape = RoundedCornerShape(Corner.R6), color = if (LocalLightStage.current) Color.Transparent else Palette.MeetingControl,
                         modifier = Modifier.semantics { contentDescription = "판서 색상 선택" }) {
                         Box(Modifier.heightIn(min = Space.S36).padding(horizontal = Space.S8), contentAlignment = Alignment.Center) {
                             Box(Modifier.size(Space.S20).clip(CircleShape).background(hexColor(color)).border(Space.S2, Palette.White, CircleShape))
@@ -283,7 +301,7 @@ internal fun SharedStage(
                                 (anchorBounds.top - popupContentSize.height - gap).coerceAtLeast(0))
                         } }
                         Popup(popupPositionProvider = above, onDismissRequest = { colorsOpen = false }, properties = PopupProperties(focusable = true)) {
-                            Surface(shape = RoundedCornerShape(Corner.R9), color = Palette.MeetingTile, border = BorderStroke(Space.S1, Palette.MeetingBorder), shadowElevation = Space.S8) {
+                            Surface(shape = RoundedCornerShape(Corner.R9), color = stageBarColor(), border = stageBarBorder() ?: BorderStroke(Space.S1, Palette.MeetingBorder), shadowElevation = Space.S8) {
                                 Row(Modifier.padding(Space.S8), horizontalArrangement = Arrangement.spacedBy(Space.S8), verticalAlignment = Alignment.CenterVertically) {
                                     swatches(Space.S32) { colorsOpen = false }
                                 }
@@ -308,7 +326,7 @@ internal fun SharedStage(
         }
     }
     val renderContent: @Composable (Modifier) -> Unit = { contentModifier ->
-        BoxWithConstraints(contentModifier.clip(RoundedCornerShape(Corner.R10)).background(Palette.MeetingSharedBackground)) {
+        BoxWithConstraints(contentModifier.clip(RoundedCornerShape(if (LocalLightStage.current) Corner.R20 else Corner.R10)).background(if (LocalLightStage.current) Palette.RoomStageEmpty else Palette.MeetingSharedBackground)) {
             BoxWithConstraints(Modifier.fillMaxSize().padding(start = if (compact) Space.S8 else Space.S12, end = if (compact) Space.S8 else Space.S12,
                 top = Space.S8, bottom = Space.S8), contentAlignment = Alignment.Center) {
                 val fitWidth = min(maxWidth.value, maxHeight.value * aspect).coerceAtLeast(1f).dp
@@ -461,23 +479,24 @@ internal fun SharedStage(
                 }
                 }
             }
-            if (assistance != null) Surface(Modifier.align(Alignment.TopStart).padding(Space.S12), color = Palette.MeetingTile, shape = RoundedCornerShape(Corner.R8)) {
-                Text(if (guideReady && tool == "control" && control == "active") DesignContent.RemoteControlActive
-                    else if (guideReady) remoteGuideText(remoteDraw, remoteAnnotationEnabled && assistance.annotation == false) else if (owner) DesignContent.RemoteAssistGeometryWaiting else DesignContent.RemoteAssistActiveStudent,
-                    Modifier.padding(Space.S10), style = MaterialTheme.typography.bodySmall, color = Palette.MeetingText)
+            val assistHint = if (assistance == null) null
+                else if (guideReady) { if (tool == "control" && control == "active") null else remoteGuideText(remoteDraw, remoteAnnotationEnabled && assistance.annotation == false) }
+                else if (owner) DesignContent.RemoteAssistGeometryWaiting else DesignContent.RemoteAssistActiveStudent
+            if (assistHint != null) Surface(Modifier.align(Alignment.TopStart).padding(Space.S12), color = Palette.MeetingTile, shape = RoundedCornerShape(Corner.R8)) {
+                Text(assistHint, Modifier.padding(Space.S10), style = MaterialTheme.typography.bodySmall, color = Palette.MeetingText)
             }
         }
     }
     Column(modifier) {
-        Row(Modifier.fillMaxWidth().padding(bottom = Space.S12).heightIn(min = Space.S48).background(Palette.MeetingShareBackground, RoundedCornerShape(Corner.R8))
+        Row(Modifier.fillMaxWidth().padding(bottom = Space.S12).heightIn(min = Space.S48).background(if (lightStage) Palette.ControlActive else Palette.MeetingShareBackground, if (lightStage) RoundedCornerShape(percent = 50) else RoundedCornerShape(Corner.R8))
             .padding(horizontal = if (compact) Space.S8 else Space.S16, vertical = Space.S4), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.S8)) {
-            DesignIcon("screen", Modifier.size(Space.S17), Palette.MeetingShareText)
+            DesignIcon("screen", Modifier.size(Space.S17), if (lightStage) Palette.PrimaryPressed else Palette.MeetingShareText)
             val ownerName = snapshot.participants.firstOrNull { it.user.id == share.ownerId }?.user?.name ?: "참여자"
             Text(if (share.type == "screen") "$ownerName 님의 화면 공유 중" else "${share.material?.name ?: "수업 자료"} 공유 중", Modifier.weight(1f),
-                style = MaterialTheme.typography.bodySmall.copy(fontSize = Type.Caption, lineHeight = Type.Caption * 1.5f), color = Palette.MeetingShareText, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                style = MaterialTheme.typography.bodySmall.copy(fontSize = Type.Caption, lineHeight = Type.Caption * 1.5f), color = if (lightStage) Palette.PrimaryPressed else Palette.MeetingShareText, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (!textbookLayout || compact) captureControl()
             if (owner || share.ownerId == user.id) Surface(onClick = { onStopShare(share.id) },
-                enabled = !pending, color = Palette.MeetingShareText, contentColor = Palette.MeetingShareInk, shape = RoundedCornerShape(Corner.R6)) {
+                enabled = !pending, color = if (lightStage) Palette.White else Palette.MeetingShareText, contentColor = if (lightStage) Palette.PrimaryPressed else Palette.MeetingShareInk, shape = if (lightStage) RoundedCornerShape(percent = 50) else RoundedCornerShape(Corner.R6)) {
                 Box(Modifier.heightIn(min = Space.S36).padding(horizontal = if (compact) Space.S8 else Space.S12), contentAlignment = Alignment.Center) { Text("공유 중지", style = MaterialTheme.typography.labelMedium.copy(fontSize = Type.Caption, lineHeight = Type.Caption * 1.5f)) }
             }
         }
@@ -490,7 +509,7 @@ internal fun SharedStage(
                 FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Space.S4), verticalArrangement = Arrangement.spacedBy(Space.S4)) {
                     // Without annotation tools (e.g. a student) the page controls take the whole line instead of leaving a gap.
                     if (share.type == "document") documentControls(Modifier.align(Alignment.CenterVertically).then(if (canAnnotate) Modifier else Modifier.weight(1f)))
-                    if (share.type == "media") Surface(Modifier.align(Alignment.CenterVertically), shape = RoundedCornerShape(Corner.R8), color = Palette.MeetingTile) {
+                    if (share.type == "media") Surface(Modifier.align(Alignment.CenterVertically), shape = stageBarShape(Corner.R8), color = stageBarColor(), border = stageBarBorder()) {
                         MediaTransport(share, snapshot.serverTime, owner, pending) { command(ContractProtocol.Commands.MediaUpdate, it) }
                     }
                     // Fills the rest of its line so the tools stay right-aligned even after wrapping (web: margin-inline-start:auto).
@@ -537,12 +556,12 @@ internal fun SharedStage(
 private fun RemoteControlBar(control: String, selected: Boolean, enabled: Boolean, onRequest: () -> Unit, onStop: () -> Unit, onSelect: () -> Unit, onSystem: (String) -> Unit) {
     val compact = LocalMeetingCompact.current
     val height = if (compact) Space.S36 else Space.S44
-    Surface(shape = RoundedCornerShape(Corner.R9), color = Palette.MeetingTile) {
+    Surface(shape = stageBarShape(Corner.R9), color = stageBarColor(), border = stageBarBorder()) {
         Row(Modifier.padding(Space.S4), horizontalArrangement = Arrangement.spacedBy(if (compact) Space.S2 else Space.S4), verticalAlignment = Alignment.CenterVertically) {
             when (control) {
                 "off" -> StageButton(DesignContent.RemoteControlRequest, icon = "touch", enabled = enabled, minHeight = height, onClick = onRequest)
                 "pending" -> {
-                    Text(DesignContent.RemoteControlWaiting, Modifier.padding(horizontal = Space.S8), style = MaterialTheme.typography.labelMedium.copy(fontSize = Type.Caption, lineHeight = Type.Caption * 1.5f), color = Palette.MeetingMuted)
+                    Text(DesignContent.RemoteControlWaiting, Modifier.padding(horizontal = Space.S8), style = MaterialTheme.typography.labelMedium.copy(fontSize = Type.Caption, lineHeight = Type.Caption * 1.5f), color = if (LocalLightStage.current) Palette.Muted else Palette.MeetingMuted)
                     StageButton(DesignContent.RemoteControlCancel, minHeight = height, onClick = onStop)
                 }
                 "active" -> {
@@ -559,21 +578,24 @@ private fun RemoteControlBar(control: String, selected: Boolean, enabled: Boolea
 
 @Composable
 private fun SelfMirroringNotice(modifier: Modifier, pointer: Boolean) {
-    Box(modifier.clip(RoundedCornerShape(Corner.R10)).background(Palette.MeetingSharedBackground).padding(Space.S24), contentAlignment = Alignment.Center) {
+    val light = LocalLightStage.current
+    Box(modifier.clip(RoundedCornerShape(if (light) Corner.R20 else Corner.R10)).background(if (light) Palette.RoomStageEmpty else Palette.MeetingSharedBackground).padding(Space.S24), contentAlignment = Alignment.Center) {
         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(Space.S8)) {
-            DesignIcon("screen", Modifier.size(Space.S40), Palette.MeetingShareText)
-            Text(DesignContent.RemoteAssistSharingSelf, textAlign = androidx.compose.ui.text.style.TextAlign.Center, color = Palette.MeetingText, fontWeight = DesignWeight.SemiBold,
+            DesignIcon("screen", Modifier.size(Space.S40), if (light) Palette.Primary else Palette.MeetingShareText)
+            Text(DesignContent.RemoteAssistSharingSelf, textAlign = androidx.compose.ui.text.style.TextAlign.Center, color = if (light) Palette.Ink else Palette.MeetingText, fontWeight = DesignWeight.SemiBold,
                 style = MaterialTheme.typography.titleMedium.copy(fontSize = Type.Heading, lineHeight = Type.Heading * 1.45f))
             Text(if (pointer) DesignContent.RemoteAssistActiveStudent else DesignContent.RemoteAssistActiveStudentIos, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                color = Palette.MeetingMuted, style = MaterialTheme.typography.bodySmall.copy(fontSize = Type.Caption, lineHeight = Type.Caption * 1.5f))
+                color = if (light) Palette.Muted else Palette.MeetingMuted, style = MaterialTheme.typography.bodySmall.copy(fontSize = Type.Caption, lineHeight = Type.Caption * 1.5f))
         }
     }
 }
 
 @Composable
 private fun StageButton(label: String?, icon: String? = null, description: String? = label, enabled: Boolean = true, selected: Boolean = false, media: Boolean = false, minHeight: androidx.compose.ui.unit.Dp = Space.S40, onClick: () -> Unit) {
-    val ink = if (selected) { if (media) Palette.PrimaryOnDark else Palette.PrimaryPressed } else Palette.MeetingText
-    Surface(onClick = onClick, enabled = enabled, shape = RoundedCornerShape(Corner.R6), color = if (selected) { if (media) Palette.MeetingMediaActive else Palette.Selection } else Palette.MeetingControl,
+    val light = LocalLightStage.current
+    val ink = if (light) { if (selected) Palette.White else Palette.Ink } else if (selected) { if (media) Palette.PrimaryOnDark else Palette.PrimaryPressed } else Palette.MeetingText
+    Surface(onClick = onClick, enabled = enabled, shape = if (light) RoundedCornerShape(percent = 50) else RoundedCornerShape(Corner.R6),
+        color = if (light) { if (selected) Palette.Primary else Color.Transparent } else if (selected) { if (media) Palette.MeetingMediaActive else Palette.Selection } else Palette.MeetingControl,
         modifier = Modifier.alpha(if (enabled) 1f else .4f).semantics { if (description != null) contentDescription = description }) {
         Row(Modifier.heightIn(min = minHeight).padding(horizontal = if (label == null) Space.S8 else Space.S10), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.S5)) {
             if (icon != null) DesignIcon(icon, Modifier.size(if (label == null) Space.S20 else Space.S17), ink)
@@ -610,15 +632,17 @@ internal fun SharedParticipants(snapshot: MeetingSnapshot, user: User, media: Me
         val compact = LocalMeetingCompact.current
         fun extra(id: String) = if (controls?.visibleFor(id, id == user.id, compact) == true) participantControlsHeight(compact) + (if (compact) Space.S4 else Space.S8) else 0.dp
         val stripExtra = visible.maxOfOrNull { extra(it.user.id) } ?: 0.dp
+        val light = LocalLightStage.current
+        val dimColor = if (light) Palette.Muted else Palette.MeetingDim
         Column(if ((docked && !rail) || horizontal) Modifier.fillMaxWidth() else Modifier.fillMaxSize()) {
-            if (!horizontal && !docked) Row(Modifier.padding(bottom = Space.S12), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.S6)) { DesignIcon("users", Modifier.size(Space.S14), Palette.MeetingDim); Text(if (owner) "참여자 ${people.size}명" else "선생님", style = MaterialTheme.typography.bodySmall.copy(fontSize = Type.Caption, lineHeight = Type.Caption * 1.5f), color = Palette.MeetingDim) }
+            if (!horizontal && !docked) Row(Modifier.padding(bottom = Space.S12), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.S6)) { DesignIcon("users", Modifier.size(Space.S14), dimColor); Text(if (owner) "참여자 ${people.size}명" else "선생님", style = MaterialTheme.typography.bodySmall.copy(fontSize = Type.Caption, lineHeight = Type.Caption * 1.5f), color = dimColor) }
             // A horizontal strip shows the empty state as one slim line instead of reserving a tile row.
-            if (people.isEmpty() && horizontal && !docked) Row(Modifier.fillMaxWidth().heightIn(min = Space.S40).background(Palette.MeetingTile, RoundedCornerShape(Corner.R8)),
+            if (people.isEmpty() && horizontal && !docked) Row(Modifier.fillMaxWidth().heightIn(min = Space.S40).background(if (light) Palette.RoomStageEmpty else Palette.MeetingTile, RoundedCornerShape(Corner.R8)),
                 horizontalArrangement = Arrangement.spacedBy(Space.S6, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically) {
-                DesignIcon("users", Modifier.size(Space.S16), Palette.MeetingDim)
-                Text("입장 대기 중", color = Palette.MeetingDim, style = MaterialTheme.typography.bodySmall.copy(fontSize = Type.Caption, lineHeight = Type.Caption * 1.5f))
+                DesignIcon("users", Modifier.size(Space.S16), dimColor)
+                Text("입장 대기 중", color = dimColor, style = MaterialTheme.typography.bodySmall.copy(fontSize = Type.Caption, lineHeight = Type.Caption * 1.5f))
             }
-            else if (people.isEmpty()) Box(Modifier.fillMaxWidth().height(Space.S96), contentAlignment = Alignment.Center) { Text("입장 대기 중", color = Palette.MeetingDim, style = MaterialTheme.typography.bodySmall.copy(fontSize = Type.Caption, lineHeight = Type.Caption * 1.5f)) }
+            else if (people.isEmpty()) Box(Modifier.fillMaxWidth().height(Space.S96), contentAlignment = Alignment.Center) { Text("입장 대기 중", color = dimColor, style = MaterialTheme.typography.bodySmall.copy(fontSize = Type.Caption, lineHeight = Type.Caption * 1.5f)) }
             else if (strip) Row(Modifier.fillMaxWidth().height(stripHeight), horizontalArrangement = Arrangement.spacedBy(Space.S8, Alignment.CenterHorizontally)) {
                 visible.forEach { entry -> ParticipantTile(entry.user, entry.user.id == snapshot.lesson.teacher.id, entry.raised, media, state, Modifier.width(stripTileWidth).fillMaxHeight(), small = true, controlsBeside = true) }
             }
@@ -655,7 +679,7 @@ private fun MediaTransport(share: Share, serverTime: String, owner: Boolean, pen
         }, valueRange = 0f..duration.toFloat().coerceAtLeast(.1f), enabled = owner && duration > 0 && !pending,
             colors = SliderDefaults.colors(thumbColor = Palette.PrimaryOnDark, activeTrackColor = Palette.PrimaryOnDark, inactiveTrackColor = Palette.MeetingBorder),
             modifier = Modifier.width(130.dp).height(Space.S40).semantics { contentDescription = "영상 재생 위치" })
-        Text("${timeLabel(position)} / ${timeLabel(duration)}", Modifier.padding(horizontal = Space.S6, vertical = Space.S10), style = MaterialTheme.typography.bodySmall.copy(fontSize = Type.Caption, lineHeight = Type.Caption * 1.5f), color = Palette.MeetingMuted)
+        Text("${timeLabel(position)} / ${timeLabel(duration)}", Modifier.padding(horizontal = Space.S6, vertical = Space.S10), style = MaterialTheme.typography.bodySmall.copy(fontSize = Type.Caption, lineHeight = Type.Caption * 1.5f), color = if (LocalLightStage.current) Palette.Muted else Palette.MeetingMuted)
     }
 }
 
@@ -686,9 +710,15 @@ internal fun hitsStroke(point: Point, points: List<Point>, width: Float, height:
     return false
 }
 
-/** The teacher's mirroring hint: drawing is offered only when the student's app can show it (never iOS). */
-internal fun remoteGuideText(remoteDraw: Boolean, annotationUnavailable: Boolean) = when {
-    remoteDraw -> DesignContent.RemoteAssistActiveAnnotate
+/** The teacher's mirroring hint: hidden when annotation is available; shown only for pointer-only/iOS sessions. */
+internal fun remoteGuideText(remoteDraw: Boolean, annotationUnavailable: Boolean): String? = when {
+    remoteDraw -> null
     annotationUnavailable -> DesignContent.RemoteAssistAnnotationUnavailable
     else -> DesignContent.RemoteAssistActive
 }
+
+/** Light lesson room (web room.css): light surround, white pill toolbars with ink icons for both teacher and student. */
+internal val LocalLightStage = staticCompositionLocalOf { false }
+@Composable private fun stageBarColor() = if (LocalLightStage.current) Palette.White else Palette.MeetingTile
+@Composable private fun stageBarBorder() = if (LocalLightStage.current) BorderStroke(1.5.dp, Palette.Line) else null
+@Composable private fun stageBarShape(dark: androidx.compose.ui.unit.Dp) = if (LocalLightStage.current) RoundedCornerShape(percent = 50) else RoundedCornerShape(dark)

@@ -1,7 +1,7 @@
 import { designContent } from "../generated/design-content"
 import { useState } from "react"
 import { useAuth } from "../lib/auth"
-import { BrandSymbol } from "../components/BrandSymbol"
+import { BrandMark } from "../components/BrandSymbol"
 import { Icon } from "../components/ui"
 export function Login() {
   const { login } = useAuth()
@@ -10,12 +10,13 @@ export function Login() {
   const [error, setError] = useState("")
   const [pending, setPending] = useState(false)
   return (
-    <main className="center-page login-page">
+    <main className="login-page">
+      <section className="login-brand" aria-label={designContent.loginBrand}>
+        <BrandMark size={76} inverse />
+        <strong>{designContent.loginBrand}</strong>
+        <p>{designContent.loginTagline}</p>
+      </section>
       <section className="login-card">
-        <div className="login-brand">
-          <BrandSymbol />
-          <strong>{designContent.loginBrand}</strong>
-        </div>
         <h1>{designContent.loginTitle}</h1>
         <p>{designContent.loginDescription}</p>
         <form

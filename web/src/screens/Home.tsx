@@ -1,497 +1,235 @@
 import { ClassNotesHome, type NotesTab } from "./ClassNotes"
-import { designContent } from "../generated/design-content"
-import { useState } from "react"
-import { colorFor, displayLesson, type User } from "../lib/api"
+import { designContent as copy } from "../generated/design-content"
+import { useEffect, useState } from "react"
+import { displayLesson, type User } from "../lib/api"
 import type { Role, Screen } from "../models"
-import { Avatar, Icon } from "../components/ui"
-import { useFeature } from "../lib/useFeature"
-import { FEATURE_IDS } from "../generated/feature-policy"
+import { Chip, Icon, Segmented } from "../components/ui"
+import { addDays, callName, clockLabel, dateLabel, koreaDate, lessonsOn, minutesUntil, monthGrid, studentFocus, weekDates, weekdayLabel } from "../lib/schedule"
 
 export type Lesson = ReturnType<typeof displayLesson>
 
 export type HomeView = {
-  tab: "live" | "upcoming" | "history"
-  search: string
-  selectedLiveLessonId?: string
+  tab: "today" | "week" | "month"
+  /** Months away from the current month in the monthly view. */
+  month: number
 }
 
-function orderByDate(item: Lesson) {
-  if (item.dateISO && item.startTime)
-    return new Date(`${item.dateISO}T${item.startTime}:00+09:00`).getTime()
-  const year = new Intl.DateTimeFormat("en", {
-    year: "numeric",
-    timeZone: "Asia/Seoul",
-  }).format(new Date())
-  const parts = new Intl.DateTimeFormat("en", {
-    month: "numeric",
-    day: "numeric",
-    timeZone: "Asia/Seoul",
-  }).formatToParts(new Date())
-  const date = item.date.match(/(\d+)월\s*(\d+)일/)
-  const month = date?.[1] || parts.find((p) => p.type === "month")?.value || "1"
-  const day = date?.[2] || parts.find((p) => p.type === "day")?.value || "1"
-  const time = item.date.match(/(오전|오후)\s*(\d+):(\d+)/)
-  const hour = time ? (Number(time[2]) % 12) + (time[1] === "오후" ? 12 : 0) : 0
-  return new Date(
-    `${year}-${month.padStart(2, "0")}-${day.padStart(2, "0")}T${String(hour).padStart(2, "0")}:${time?.[3] || "00"}:00+09:00`,
-  ).getTime()
+const fill = (text: string, values: Record<string, string | number>) => text.replace(/\{(\w+)\}/g, (_, key: string) => String(values[key] ?? ""))
+const oneToOne = (lesson: Lesson) => lesson.accessMode !== "OPEN" && lesson.students.length === 1
+/** The clock drives "n분 후 시작" and the move from today to tomorrow, so re-render once a minute. */
+function useNow() {
+  const [now, setNow] = useState(Date.now)
+  useEffect(() => { const timer = window.setInterval(() => setNow(Date.now()), 30_000); return () => window.clearInterval(timer) }, [])
+  return now
 }
 
-export function Home({
-  role,
-  setScreen,
-  onOpen,
-  onJoin,
-  lessons,
-  user,
-  onJoinCode,
-  onNotes,
-  view,
-  onViewChange,
-}: {
+export function Home(props: {
   role: Role
   lessons: Lesson[]
   user: User
+  /** Students registered to this teacher; shown as the schedule coverage on the teacher home. */
+  members?: number
+  onMembers?: () => void
   onNotes?: (tab: NotesTab) => void
-  onJoinCode: (code: string) => Promise<void>
   setScreen: (screen: Screen) => void
   onOpen: (lesson: Lesson) => void
+  onEdit: (lesson: Lesson) => void
   onJoin: (lesson?: Lesson) => void
   view?: HomeView
   onViewChange?: (view: HomeView) => void
 }) {
-  const subjectsEnabled = useFeature(FEATURE_IDS.ClassroomSubjects)
-  const [localView, setLocalView] = useState<HomeView>({
-    tab: "upcoming",
-    search: "",
-  })
-  const currentView = view ?? localView
-  const { tab, search, selectedLiveLessonId } = currentView
-  const updateView = (changes: Partial<HomeView>) => {
-    const next = { ...currentView, ...changes }
-    setLocalView(next)
-    onViewChange?.(next)
-  }
-  const setTab = (tab: HomeView["tab"]) => updateView({ tab })
-  const setSearch = (search: string) => updateView({ search })
-  const [code, setCode] = useState("")
-  const [error, setError] = useState("")
-  const [joining, setJoining] = useState(false)
-  const liveLessons = lessons.filter((lesson) => lesson.state === "진행 중")
-  const live =
-    liveLessons.find((lesson) => lesson.id === selectedLiveLessonId) ||
-    liveLessons[0]
-  const upcoming = lessons
-    .filter((lesson) => lesson.state === "예정")
-    .sort((a, b) => orderByDate(a) - orderByDate(b))
-  const past = [
-    ...lessons.filter(
-      (lesson) => lesson.state === "종료" || lesson.state === "취소",
-    ),
-  ].sort((a, b) => orderByDate(b) - orderByDate(a))
-  const filtered = (
-    tab === "live" ? liveLessons : tab === "upcoming" ? upcoming : past
-  ).filter((lesson) =>
-    `${lesson.title} ${lesson.people} ${lesson.studentNames.join(" ")} ${
-      lesson.accessMode === "OPEN" ? "공개 수업" : ""
-    }`.includes(search.trim()),
-  )
-  const selectLiveLesson = (lesson: Lesson) => {
-    updateView({ selectedLiveLessonId: lesson.id })
-    document.getElementById("live-lesson-feature")?.scrollIntoView({
-      behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches
-        ? "instant"
-        : "smooth",
-      block: "start",
-    })
-  }
-  const today = new Intl.DateTimeFormat("ko-KR", {
-    month: "long",
-    day: "numeric",
-    weekday: "long",
-    timeZone: "Asia/Seoul",
-  }).format(new Date())
-  const students = [
-    ...new Map(
-      lessons
-        .flatMap((lesson) => lesson.students)
-        .map((student) => [student.id, student]),
-    ).values(),
-  ].map((student) => ({ ...student, color: colorFor(student.id) }))
-  const liveStudents = live?.students || []
-  const joinedStudents = liveStudents
-    .filter((student) =>
-      live?.participants?.some((p) => p.userId === student.id),
-    )
-    .map((student) => ({ ...student, color: colorFor(student.id) }))
-  const timeLabel = live?.date.split(", ")[1] || "오후 4:00"
+  return props.role === "teacher" ? <TeacherHome {...props} /> : <StudentHome {...props} />
+}
 
-  const renderSide = (quickJoin: React.ReactNode) => onNotes ? <div className="note-home-stack">
-    <ClassNotesHome refreshKey={lessons.map(item => `${item.id}:${item.state}:${item.date}`).join("|")} onOpen={onNotes} />
-    {quickJoin}
-  </div> : quickJoin
-
+function StudentHome({ lessons, user, onNotes, onJoin }: Parameters<typeof Home>[0]) {
+  const now = useNow()
+  const focus = studentFocus(lessons, now)
+  const greeting = { live: copy.homeGreetingLive, today: copy.homeGreetingToday, done: copy.homeGreetingDone, next: copy.homeGreetingNone, empty: copy.homeGreetingEmpty }[focus.kind]
   return (
-    <main className="class-dashboard">
-      <header className="dashboard-heading">
-        <div>
-          <p className="dashboard-greeting">
-            {user.name} {role === "teacher" ? "선생님" : "학생"}의 클래스
-          </p>
-          <h1>{designContent.homeTitle}</h1>
-        </div>
-        <div className="dashboard-heading-actions">
-          <span className="dashboard-today">
-            <Icon name="calendar" size={16} />
-            {today}
-          </span>
-          {role === "teacher" && (
-            <button
-              className="dashboard-reserve"
-              onClick={() => setScreen("form")}
-            >
-              <Icon name="plus" size={18} />새 수업 예약
-            </button>
-          )}
-        </div>
-      </header>
-
-      <div className="dashboard-feature-grid">
-        {live ? (
-          <section
-            className="session-feature"
-            id="live-lesson-feature"
-            aria-label="진행 중인 수업"
-          >
-            <div className="session-feature-top">
-              <span className="session-live">
-                <i />
-                진행 중
-              </span>
-              <span className="session-time">
-                <Icon name="clock" size={15} />
-                {timeLabel}
-                <span>·</span>
-                {live.duration}
-              </span>
-            </div>
-            <div
-              className="session-feature-copy"
-              aria-live="polite"
-              aria-atomic="true"
-            >
-              {live.accessMode === "OPEN" ? (
-                <p className="session-access-label">
-                  <Icon name="globe" size={15} />
-                  공개 수업<span aria-hidden="true">·</span>누구나 참여 가능
-                </p>
-              ) : subjectsEnabled && live.subject && <p>{live.subject.name}</p>}
-              <h2>{live.title}</h2>
-              <span>{live.teacher.name} 선생님과 함께하는 화상 수업</span>
-            </div>
-            <div className="session-feature-bottom">
-              <div className="session-attendees">
-                {joinedStudents.length > 0 && (
-                  <div className="session-avatars">
-                    {joinedStudents.slice(0, 3).map((student) => (
-                      <Avatar
-                        key={student.id}
-                        name={student.name}
-                        color={student.color}
-                        small
-                      />
-                    ))}
-                  </div>
-                )}
-                <span>
-                  <strong>{joinedStudents.length}명</strong> 참여 중
-                  {live.accessMode !== "OPEN" && (
-                    <span className="session-invited">
-                      {" "}
-                      / {liveStudents.length}명
-                    </span>
-                  )}
-                </span>
-              </div>
-              <button className="session-enter" onClick={() => onJoin(live)}>
-                {live.teacher.id === user.id
-                  ? "수업으로 돌아가기"
-                  : "수업 참여"}
-                <Icon name="chevron" size={18} />
-              </button>
-            </div>
-          </section>
-        ) : (
-          <section
-            className="session-feature session-idle"
-            aria-label="오늘의 수업"
-          >
-            <div className="session-feature-top">
-              <span className="session-idle-label">
-                <Icon name="video" size={17} />
-                나의 클래스룸
-              </span>
-              <span className="session-time">
-                {upcoming.length}개의 예정 수업
-              </span>
-            </div>
-            <div className="session-feature-copy">
-              <p>다음 만남을 준비하는 시간</p>
-              <h2>지금 진행 중인 수업이 없어요</h2>
-              <span>예정된 수업을 확인하거나 수업 링크로 참여하세요.</span>
-            </div>
-            <button
-              className="session-idle-action"
-              onClick={() =>
-                document
-                  .getElementById("dashboard-schedule")
-                  ?.scrollIntoView({ behavior: "smooth", block: "start" })
-              }
-            >
-              수업 일정 확인
-              <Icon name="chevron" size={16} />
-            </button>
-          </section>
-        )}
-
-        {renderSide(<section className="quick-join" aria-label="링크로 수업 참여">
-          <div className="quick-join-copy">
-            <span className="quick-join-icon" aria-hidden="true">
-              <Icon name="link" size={19} />
-            </span>
-            <h2>{designContent.quickJoinTitle}</h2>
-            <p>{designContent.quickJoinDescription}</p>
-          </div>
-          <form
-            className="quick-join-form"
-            onSubmit={async (event) => {
-              event.preventDefault()
-              if (code.trim().length < 6) {
-                setError("6자 이상의 코드나 수업 링크를 입력해 주세요.")
-                return
-              }
-              setError("")
-              setJoining(true)
-              try {
-                await onJoinCode(code.trim())
-              } catch (e) {
-                setError(
-                  e instanceof Error ? e.message : "수업을 찾지 못했어요.",
-                )
-              } finally {
-                setJoining(false)
-              }
-            }}
-          >
-            <label className={`quick-join-input ${error ? "has-error" : ""}`}>
-              <span className="sr-only">수업 코드 또는 링크</span>
-              <input
-                value={code}
-                onChange={(event) => {
-                  setCode(event.target.value)
-                  setError("")
-                }}
-                placeholder={designContent.quickJoinPlaceholder}
-                aria-invalid={Boolean(error)}
-                aria-describedby={error ? "join-code-error" : undefined}
-              />
-              <button
-                type="submit"
-                aria-label="입장 준비"
-                disabled={!code.trim() || joining}
-              >
-                <Icon name="chevron" size={18} />
-              </button>
-            </label>
-            {error && (
-              <p id="join-code-error" className="quick-join-error" role="alert">
-                {error}
-              </p>
-            )}
-          </form>
-          <p className="quick-join-note">
-            <Icon name="video" size={15} />
-            <span>입장 전에 카메라와 마이크를 확인할 수 있어요.</span>
-          </p>
-        </section>)}
+    <main className="student-home">
+      <h1 className="home-greeting">{fill(greeting, { name: callName(user.name) })}</h1>
+      <div className="student-home-grid">
+        <LessonHero focus={focus} now={now} onJoin={onJoin} onRecords={onNotes ? () => onNotes("records") : undefined} />
+        {onNotes && <ClassNotesHome refreshKey={lessons.map(item => `${item.id}:${item.state}:${item.date}`).join("|")} onOpen={onNotes} />}
       </div>
-
-      <section
-        className="dashboard-schedule"
-        id="dashboard-schedule"
-        aria-label="수업 일정"
-      >
-        <div className="dashboard-schedule-heading">
-          <h2>{designContent.scheduleTitle}</h2>
-          <span>
-            {tab === "live"
-              ? "수업을 선택하면 상단에서 확인할 수 있어요"
-              : tab === "upcoming"
-                ? "다가오는 수업을 미리 준비하세요"
-                : "함께한 수업을 확인하세요"}
-          </span>
-        </div>
-        <div className="dashboard-list-toolbar">
-          <div className="dashboard-tabs" role="tablist" aria-label="수업 목록">
-            <button
-              role="tab"
-              id="live-tab"
-              aria-controls="lesson-tabpanel"
-              aria-selected={tab === "live"}
-              className={tab === "live" ? "active" : ""}
-              onClick={() => setTab("live")}
-            >
-              {designContent.liveTab}<span>{liveLessons.length}</span>
-            </button>
-            <button
-              role="tab"
-              id="upcoming-tab"
-              aria-controls="lesson-tabpanel"
-              aria-selected={tab === "upcoming"}
-              className={tab === "upcoming" ? "active" : ""}
-              onClick={() => setTab("upcoming")}
-            >
-              {designContent.upcomingTab}<span>{upcoming.length}</span>
-            </button>
-            <button
-              role="tab"
-              id="history-tab"
-              aria-controls="lesson-tabpanel"
-              aria-selected={tab === "history"}
-              className={tab === "history" ? "active" : ""}
-              onClick={() => setTab("history")}
-            >
-              {designContent.historyTab}<span>{past.length}</span>
-            </button>
-          </div>
-          <label className="dashboard-search">
-            <Icon name="search" size={17} />
-            <input
-              aria-label="수업 검색"
-              placeholder="수업명, 학생 이름 검색"
-              value={search}
-              onChange={(event) => setSearch(event.target.value)}
-            />
-            {search && (
-              <button aria-label="검색어 지우기" onClick={() => setSearch("")}>
-                <Icon name="close" size={16} />
-              </button>
-            )}
-          </label>
-        </div>
-        <div
-          id="lesson-tabpanel"
-          className="dashboard-list"
-          role="tabpanel"
-          aria-labelledby={`${tab}-tab`}
-        >
-          {filtered.length > 0 && (
-            <div className="dashboard-columns" aria-hidden="true">
-              <span>날짜 및 시간</span>
-              <span>수업</span>
-              <span>참여 학생</span>
-              <span>상태</span>
-              <span />
-            </div>
-          )}
-          {filtered.map((lesson) => {
-            const [date, time] = lesson.date.split(", ")
-            const day = date.match(/(\d+)일/)?.[1]
-            const month = date.match(/(\d+)월/)?.[1]
-            const person = students.find(
-              (student) => student.name === lesson.people.split(" ")[0],
-            )
-            const isLive = lesson.state === "진행 중"
-            const isSelected = isLive && lesson.id === live?.id
-            return (
-              <button
-                className={`dashboard-lesson-row${
-                  isSelected ? " is-selected" : ""
-                }`}
-                key={lesson.id}
-                aria-pressed={isLive ? isSelected : undefined}
-                aria-controls={isLive ? "live-lesson-feature" : undefined}
-                onClick={() =>
-                  isLive ? selectLiveLesson(lesson) : onOpen(lesson)
-                }
-              >
-                <span className="dashboard-row-date">
-                  <strong>{month && day ? `${month}월 ${day}일` : date}</strong>
-                  <span>{time}</span>
-                </span>
-                <span className="dashboard-row-lesson">
-                  <strong>{lesson.title}</strong>
-                  <span>
-                    {lesson.accessMode === "OPEN" && (
-                      <>
-                        <span className="dashboard-access-label">
-                          <Icon name="globe" size={13} />
-                          공개 수업
-                        </span>
-                        <span aria-hidden="true">·</span>
-                      </>
-                    )}
-                    {subjectsEnabled && lesson.subject && (
-                      <>
-                        <span>{lesson.subject.name}</span>
-                        <span aria-hidden="true">·</span>
-                      </>
-                    )}
-                    {lesson.duration}
-                  </span>
-                </span>
-                <span className="dashboard-row-people">
-                  {lesson.accessMode === "OPEN" ? (
-                    <span className="dashboard-open-icon" aria-hidden="true">
-                      <Icon name="globe" size={16} />
-                    </span>
-                  ) : (
-                    <Avatar
-                      name={person?.name || lesson.people.split(" ")[0]}
-                      color={person?.color || "#706e9e"}
-                      small
-                    />
-                  )}
-                  <span>{lesson.people}</span>
-                </span>
-                <span
-                  className={`dashboard-row-status ${
-                    lesson.state === "취소" ? "cancelled" : ""
-                  }`}
-                >
-                  <i />
-                  {lesson.state}
-                </span>
-                <Icon name={isSelected ? "check" : "chevron"} size={17} />
-              </button>
-            )
-          })}
-          {!filtered.length && (
-            <div className="dashboard-empty">
-              <Icon name={search ? "search" : "calendar"} size={26} />
-              <h3>
-                {search
-                  ? "검색된 수업이 없어요"
-                  : tab === "live"
-                    ? "지금 진행 중인 수업이 없어요"
-                    : tab === "upcoming"
-                      ? "예정된 수업이 없어요"
-                      : "아직 지난 수업이 없어요"}
-              </h3>
-              <p>
-                {search
-                  ? "다른 수업명이나 학생 이름으로 검색해 주세요."
-                  : tab === "live"
-                    ? "수업이 시작되면 이곳에서 선택할 수 있어요."
-                    : "새로운 수업이 등록되면 이곳에 표시됩니다."}
-              </p>
-              {search && (
-                <button onClick={() => setSearch("")}>전체 수업 보기</button>
-              )}
-            </div>
-          )}
-        </div>
-      </section>
     </main>
+  )
+}
+
+/** The student's lesson card: filled while a lesson is on or due today, outlined otherwise. */
+function LessonHero({ focus, now, onJoin, onRecords }: { focus: ReturnType<typeof studentFocus<Lesson>>; now: number; onJoin: (lesson?: Lesson) => void; onRecords?: () => void }) {
+  if (focus.kind === "empty") return (
+    <section className="lesson-hero is-off is-empty" aria-label={copy.heroSchedule}>
+      <div className="hero-chips"><Chip>{copy.heroSchedule}</Chip></div>
+      <p className="hero-time">{copy.heroEmptyTitle}</p>
+      <p className="hero-subject">{copy.heroEmptyBody}</p>
+      <span className="hero-cta is-disabled">{copy.heroEmptyAction}</span>
+    </section>
+  )
+  const { lesson, kind } = focus
+  const active = kind === "live" || kind === "today"
+  const today = koreaDate(now)
+  const minutes = minutesUntil(lesson, now)
+  const badge = kind === "live" ? copy.heroLive
+    : kind === "today" ? (minutes > 0 && minutes <= 60 ? fill(copy.heroStartsIn, { minutes }) : minutes <= 0 ? copy.heroStartsSoon : "")
+    : kind === "next" ? (lesson.dateISO === addDays(today, 1) ? `${copy.heroTomorrow} (${weekdayLabel(lesson.dateISO)})` : dateLabel(lesson.dateISO))
+    : ""
+  const time = kind === "done" && lesson.endTime ? `${clockLabel(lesson.startTime)} – ${clockLabel(lesson.endTime).replace(/^(오전|오후) /, "")}` : clockLabel(lesson.startTime)
+  const following = focus.kind === "done" ? focus.following : undefined
+  const lead = kind === "live" && lesson.dateISO !== today ? dateLabel(lesson.dateISO) : active || kind === "done" ? copy.heroToday : copy.heroNext
+  return (
+    <section className={`lesson-hero ${active ? "is-on" : "is-off"}${kind === "done" ? " is-done" : ""}`} aria-label={lead} aria-live="polite">
+      <div className="hero-chips">
+        <Chip tone={active ? "onBrand" : "brand"}>{lead}</Chip>
+        {oneToOne(lesson) && <Chip tone={active ? "onBrand" : "brand"}>{copy.heroOneToOne}</Chip>}
+        {kind === "done" ? <Chip tone="success"><Icon name="check" size={14} />{copy.heroDone}</Chip>
+          : badge && <span className="hero-chip-end"><Chip tone={active ? "accent" : "neutral"}>{badge}</Chip></span>}
+      </div>
+      <p className="hero-time">{time}</p>
+      <p className="hero-subject">{kind === "done" ? [lesson.duration, lesson.subject?.name].filter(Boolean).join(" · ") : oneToOne(lesson) ? copy.heroLessonOneToOne : copy.heroLesson}</p>
+      <p className="hero-teacher"><span className="hero-teacher-icon"><Icon name="user" size={24} /></span>{fill(copy.heroTeacher, { name: lesson.teacher.name })}</p>
+      {following && <p className="hero-following"><Icon name="calendar" size={16} />{copy.heroNext} · {dateLabel(following.dateISO)} {clockLabel(following.startTime)}</p>}
+      {active ? <button className="hero-cta" onClick={() => onJoin(lesson)}>{copy.heroEnter}<Icon name="chevron" size={26} /></button>
+        : kind === "done" ? onRecords && <button className="hero-cta is-filled" onClick={onRecords}>{copy.heroRecords}<Icon name="chevron" size={24} /></button>
+        : <span className="hero-cta is-disabled">{copy.heroEnterLater}</span>}
+    </section>
+  )
+}
+
+const viewOptions = [{ value: "today", label: copy.viewToday }, { value: "week", label: copy.viewWeek }, { value: "month", label: copy.viewMonth }] as const
+
+function TeacherHome({ lessons, user, members, onMembers, setScreen, onOpen, onEdit, onJoin, view, onViewChange }: Parameters<typeof Home>[0]) {
+  const now = useNow()
+  const [localView, setLocalView] = useState<HomeView>({ tab: "today", month: 0 })
+  const [dayModal, setDayModal] = useState<string | null>(null)
+  const current = view ?? localView
+  const update = (changes: Partial<HomeView>) => { const next = { ...current, ...changes }; setLocalView(next); onViewChange?.(next) }
+  const openBoardLesson = (lesson: Lesson) => { if (lesson.status === "LIVE") onJoin(lesson); else onOpen(lesson) }
+  const today = koreaDate(now)
+  const todays = lessonsOn(lessons, today)
+  const done = todays.filter(lesson => lesson.status === "ENDED").length
+  const scheduled = new Set(lessons.filter(lesson => lesson.status === "SCHEDULED" || lesson.status === "LIVE").flatMap(lesson => lesson.students.map(student => student.id))).size
+  const summary = !todays.length ? copy.teacherTodayNone : done ? fill(copy.teacherTodayDone, { count: todays.length, done }) : fill(copy.teacherTodayCount, { count: todays.length })
+  const week = weekDates(today)
+  const grid = monthGrid(today, current.month)
+  const hasSchedule = lessons.some(lesson => lesson.status !== "CANCELLED")
+  const title = current.tab === "today" ? copy.scheduleToday : current.tab === "week" ? copy.scheduleWeek : copy.scheduleMonth
+  const range = current.tab === "today" ? fill(copy.scheduleCount, { count: todays.length })
+    : current.tab === "week" ? `${Number(week[0].slice(5, 7))}월 ${Number(week[0].slice(8))}일 – ${Number(week[6].slice(8))}일`
+    : `${grid.year}년 ${grid.month}월`
+  return (
+    <main className="teacher-home">
+      <header className="teacher-home-head">
+        <div>
+          <h1>{fill(copy.teacherGreeting, { name: user.name })}</h1>
+          <p>{dateLabel(today)} · {summary}</p>
+        </div>
+        {members !== undefined && (
+          <button className="coverage-pill" onClick={onMembers} disabled={!onMembers}>화상 스케줄 등록 <em>{scheduled}명</em> / 담당 회원 {members}명 ›</button>
+        )}
+      </header>
+      <section className="schedule-card" aria-label={title}>
+        <div className="schedule-card-head">
+          <h2>{title}<Chip>{range}</Chip></h2>
+          {current.tab === "month" && (
+            <span className="month-pager">
+              <button aria-label={copy.monthPrev} onClick={() => update({ month: current.month - 1 })}><Icon name="back" size={18} /></button>
+              <button aria-label={copy.monthNext} onClick={() => update({ month: current.month + 1 })}><Icon name="chevron" size={18} /></button>
+            </span>
+          )}
+          <Segmented label={copy.scheduleTitle} value={current.tab} options={viewOptions} onChange={tab => update({ tab, month: 0 })} />
+        </div>
+        {!hasSchedule ? (
+          <div className="schedule-empty">
+            <span className="schedule-empty-icon"><Icon name="calendar" size={44} /></span>
+            <b>{copy.scheduleEmptyTitle}</b>
+            <p>{copy.scheduleEmptyBody}</p>
+            <button className="schedule-empty-action" onClick={() => setScreen("form")}><Icon name="plus" size={22} />{copy.navCreate}</button>
+          </div>
+        ) : current.tab === "today" ? (
+          <TodayList lessons={todays} userId={user.id} onOpen={onOpen} onEdit={onEdit} onJoin={onJoin} />
+        ) : current.tab === "week" ? (
+          <div className="week-board">
+            {week.map(date => {
+              const items = lessonsOn(lessons, date)
+              return (
+                <div className={`week-day${date === today ? " is-today" : ""}`} key={date}>
+                  <b>{weekdayLabel(date)} {Number(date.slice(8))}</b>
+                  {items.map(lesson => <button type="button" className="week-lesson" key={lesson.id} onClick={() => openBoardLesson(lesson)}><strong>{lesson.startTime}</strong><span>{lesson.people}</span></button>)}
+                  {!items.length && <small>{copy.weekNoLesson}</small>}
+                </div>
+              )
+            })}
+          </div>
+        ) : (
+          <div className="month-board" role="grid" aria-label={`${grid.year}년 ${grid.month}월`}>
+            <div className="month-weekdays" role="row">{["월", "화", "수", "목", "금", "토", "일"].map(day => <span key={day} role="columnheader">{day}</span>)}</div>
+            {grid.weeks.map((row, index) => (
+              <div className="month-week" role="row" key={index}>
+                {row.map((date, column) => {
+                  if (!date) return <span className="month-cell is-blank" role="gridcell" key={column} />
+                  const items = lessonsOn(lessons, date)
+                  return (
+                    <div className={`month-cell${date === today ? " is-today" : ""}${date < today ? " is-past" : ""}${column > 4 ? " is-weekend" : ""}`} role="gridcell" key={date}>
+                      <b>{Number(date.slice(8))}</b>
+                      {items.slice(0, 3).map(lesson => <button type="button" className="month-lesson" key={lesson.id} onClick={() => openBoardLesson(lesson)}><em>{lesson.startTime}</em> {lesson.people}</button>)}
+                      {items.length > 3 && <button type="button" className="month-more" onClick={() => setDayModal(date)}>{fill(copy.monthMore, { count: items.length - 3 })}</button>}
+                    </div>
+                  )
+                })}
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
+      {dayModal && (
+        <div className="dialog-backdrop" role="presentation" onClick={() => setDayModal(null)}>
+          <div className="dialog month-day-dialog" role="dialog" aria-modal="true" aria-label={dateLabel(dayModal)} onClick={event => event.stopPropagation()}>
+            <div className="month-day-dialog-head">
+              <h3>{dateLabel(dayModal)}</h3>
+              <button type="button" className="icon-button" aria-label="닫기" onClick={() => setDayModal(null)}><Icon name="close" size={20} /></button>
+            </div>
+            <TodayList lessons={lessonsOn(lessons, dayModal)} userId={user.id}
+              onOpen={lesson => { setDayModal(null); onOpen(lesson) }}
+              onEdit={lesson => { setDayModal(null); onEdit(lesson) }}
+              onJoin={lesson => { setDayModal(null); onJoin(lesson) }} />
+          </div>
+        </div>
+      )}
+    </main>
+  )
+}
+
+/** Today's lessons in time order. The lesson to enter now is highlighted; finished lessons stay in place, greyed. */
+function TodayList({ lessons, userId, onOpen, onEdit, onJoin }: { lessons: Lesson[]; userId: string; onOpen: (lesson: Lesson) => void; onEdit: (lesson: Lesson) => void; onJoin: (lesson?: Lesson) => void }) {
+  if (!lessons.length) return (
+    <div className="schedule-empty">
+      <span className="schedule-empty-icon"><Icon name="calendar" size={44} /></span>
+      <b>{copy.scheduleTodayNoneTitle}</b>
+      <p>{copy.scheduleTodayNoneBody}</p>
+    </div>
+  )
+  const current = lessons.find(lesson => lesson.status === "LIVE") ?? lessons.find(lesson => lesson.status === "SCHEDULED")
+  return (
+    <ul className="today-list">
+      {lessons.map(lesson => {
+        const ended = lesson.status === "ENDED"
+        const live = lesson.status === "LIVE"
+        return (
+          <li className={`today-row${lesson === current ? " is-current" : ""}${ended ? " is-done" : ""}`} key={lesson.id}>
+            <b className="today-time">{lesson.startTime}{lesson.endTime && <small>~ {lesson.endTime}</small>}</b>
+            <div className="today-who">
+              <b>{lesson.people}</b>
+              {live && <Chip tone="accent">{copy.rowLive}</Chip>}
+              {ended && <Chip tone="success"><Icon name="check" size={14} />{copy.rowDone}</Chip>}
+            </div>
+            {ended ? <button className="row-button is-wide" onClick={() => onOpen(lesson)}>{copy.rowCheck}</button> : <>
+              {!live && lesson.teacher.id === userId && <button className="row-edit" onClick={() => onEdit(lesson)} aria-label={`${lesson.people} ${copy.rowChange}`}><Icon name="pen" size={18} />{copy.rowChange}</button>}
+              <button className={`row-button${lesson === current ? " is-filled" : ""}`} onClick={() => onJoin(lesson)} aria-label={`${lesson.people} ${copy.rowEnter}`}>{copy.rowEnter}</button>
+            </>}
+          </li>
+        )
+      })}
+    </ul>
   )
 }

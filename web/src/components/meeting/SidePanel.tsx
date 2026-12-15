@@ -12,19 +12,32 @@ import { useFeature } from "../../lib/useFeature"
 import { currentAssistance } from "../../lib/remoteAssistance"
 import { useMediaStreamTrack, useParticipantTrack, useRoomParticipants } from "../../lib/livekitMedia"
 import { TextbookPicker } from "./TextbookPicker"
+import { RoomHomework } from "../../screens/Homework"
 import { FEATURE_IDS } from "../../generated/feature-policy"
 
 type PanelProps = { panel: Panel; activePanel: Panel; setPanel: (panel: Panel) => void; user: User; lesson: ApiLesson; room: Room | null; snapshot: MeetingSnapshot | null; command: Command; onOutputChange: (id: string) => void; unreadChatCount?: number; textbookEnabled: boolean; textbookConnected: boolean; onTextbookOpened: () => void
   /** classroom.subject-switch: opens the subject picker from the more menu (phone width has no materials rail). */
-  onSubject?: () => void }
-export function SidePanel({ panel, activePanel, setPanel, user, lesson, room, snapshot, command, onOutputChange, unreadChatCount = 0, textbookEnabled, textbookConnected, onTextbookOpened, onSubject }: PanelProps) {
+  onSubject?: () => void
+  /** Mockup lesson room: materials are 교재 | 숙제 | 파일 tabs and stay available in mirroring mode. */
+  roomMode?: boolean
+  /** Lesson room: resolves false when the teacher keeps mirroring instead of putting material on stage. */
+  ensureClassroom?: () => Promise<boolean>
+  onShareScreen?: () => void
+  screenSharing?: boolean
+  /** classroom.homework: the stage with its annotations as an image, while a shared document can be captured. */
+  captureStage?: () => Promise<Blob> }
+export function SidePanel({ panel, activePanel, setPanel, user, lesson, room, snapshot, command, onOutputChange, unreadChatCount = 0, textbookEnabled, textbookConnected, onTextbookOpened, onSubject, roomMode = false, ensureClassroom, onShareScreen, screenSharing = false, captureStage }: PanelProps) {
   const isHost = lesson.teacher.id === user.id
   const assistanceSupported = useFeature(FEATURE_IDS.MeetingRemoteAssistance)
   const subjectStorage = useFeature(FEATURE_IDS.ClassroomSubjectStorage)
+  const homeworkEnabled = useFeature(FEATURE_IDS.ClassroomHomework)
+  // Homework belongs to one member: the tab works in 1:1 lessons.
+  const homeworkStudent = lesson.students.length === 1 ? lesson.students[0] : undefined
   const lessonSubject = subjectStorage ? (snapshot?.lesson ?? lesson).subject : undefined
   const phase = snapshot?.instruction?.phase
   const remoteAssistanceEnabled = assistanceSupported && phase === undefined
-  const showMaterials = isHost && (phase === undefined || phase === "classroom")
+  const showMaterials = isHost && (phase === undefined || phase === "classroom" || roomMode)
+  const toStage = async () => !ensureClassroom || await ensureClassroom()
   const [requestingAssistance, setRequestingAssistance] = useState(false)
   const assistanceRequestPending = useRef(false)
   const assistanceSession = currentAssistance(snapshot?.assistance) ? snapshot.assistance : null
@@ -40,7 +53,7 @@ export function SidePanel({ panel, activePanel, setPanel, user, lesson, room, sn
   const [students, setStudents] = useState<User[]>([])
   const [selected, setSelected] = useState<string[]>([])
   const [materials, setMaterials] = useState<Material[]>([])
-  const [contentTab, setContentTab] = useState<"media" | "document">(textbookEnabled ? "document" : "media")
+  const [contentTab, setContentTab] = useState<"media" | "document" | "homework">(textbookEnabled ? "document" : "media")
   const [listing, setListing] = useState(true)
   const [listError, setListError] = useState(false)
   const [listAttempt, setListAttempt] = useState(0)
@@ -169,9 +182,9 @@ export function SidePanel({ panel, activePanel, setPanel, user, lesson, room, sn
       {isHost && person.id !== lesson.teacher.id && <button aria-label={`${person.name} 퇴장`} onClick={() => setKick(person)}><Icon name="more" size={20} /></button>}
     </div>
   }
-  return <aside className={`side-panel ${panel === "content" && textbookTab ? "textbook-panel" : ""}`}>
+  return <aside className={`side-panel ${panel === "content" && textbookTab ? "textbook-panel" : ""} ${roomMode ? "room-panel" : ""} ${roomMode && panel === "content" ? "room-materials-panel" : ""}`}>
     <header><div><h2>{title}</h2>{panel === "people" && <span>{online.length}명 입장</span>}</div><button onClick={() => setPanel(null)} aria-label="패널 닫기"><Icon name="close" /></button></header>
-    {(panel === "people" || panel === "chat") && <nav className="participant-tabs" aria-label="참석자 패널 보기"><button className={panel === "people" ? "active" : ""} onClick={() => setPanel("people")}><Icon name="users" size={17} />참석자<span>{online.length}</span></button><button className={panel === "chat" ? "active" : ""} onClick={() => setPanel("chat")} aria-label={unreadChatCount ? `채팅, 읽지 않은 메시지 ${unreadChatCount}개` : "채팅"}><Icon name="chat" size={17} />채팅{unreadChatCount > 0 && <span className="chat-unread-badge" aria-hidden="true">{unreadChatCount > 99 ? "99+" : unreadChatCount}</span>}</button></nav>}
+    {(panel === "people" || panel === "chat") && !roomMode && <nav className="participant-tabs" aria-label="참석자 패널 보기"><button className={panel === "people" ? "active" : ""} onClick={() => setPanel("people")}><Icon name="users" size={17} />참석자<span>{online.length}</span></button><button className={panel === "chat" ? "active" : ""} onClick={() => setPanel("chat")} aria-label={unreadChatCount ? `채팅, 읽지 않은 메시지 ${unreadChatCount}개` : "채팅"}><Icon name="chat" size={17} />채팅{unreadChatCount > 0 && <span className="chat-unread-badge" aria-hidden="true">{unreadChatCount > 99 ? "99+" : unreadChatCount}</span>}</button></nav>}
     <div className="panel-view">
       {error && <p className="panel-error" role="alert">{error}</p>}{notice && <p className="panel-notice" role="status">{notice}</p>}
       {panel === "people" && <div className="panel-body"><label className="search compact"><Icon name="search" size={17} /><input value={search} onChange={e => setSearch(e.target.value)} placeholder="참석자 찾기" aria-label="참석자 찾기" /></label>{isHost && remoteAssistanceEnabled && <p className="chat-notice">{designContent.remoteAssistRequestHelp}</p>}
@@ -191,25 +204,37 @@ export function SidePanel({ panel, activePanel, setPanel, user, lesson, room, sn
       {panel === "settings" && <Settings room={room} onError={setError} onOutputChange={onOutputChange} />}
       {panel === "content" && contentOpen && <div className={`panel-body content-body ${textbookTab ? "textbook-body" : ""}`}>
         {lessonSubject && <h3 className="material-subject-heading">{designContent.textbookSubject.replace("{subject}", lessonSubject.name)}</h3>}
-        <div className="tabs">
+        {roomMode ? <div className="tabs room-tabs">
+          {([["document", "book", designContent.roomTabTextbook], ["homework", "file", designContent.roomTabHomework], ["media", "folder", designContent.roomTabFiles]] as const)
+            .filter(([tab]) => tab !== "document" || textbookEnabled).map(([tab, icon, label]) =>
+            <button key={tab} className={contentTab === tab ? "active" : ""} aria-pressed={contentTab === tab}
+              disabled={textbookBusy} onClick={() => setContentTab(tab)}><Icon name={icon} size={16} />{label}</button>)}
+        </div> : <div className="tabs">
           {(textbookEnabled ? ["document", "media"] as const : ["media", "document"] as const).map(tab =>
             <button key={tab} className={contentTab === tab ? "active" : ""} aria-pressed={contentTab === tab}
               disabled={textbookBusy} onClick={() => setContentTab(tab)}>
               {tab === "media" ? "미디어" : textbookEnabled ? designContent.textbookTab : "문서"}
             </button>)}
-        </div>
-        <input ref={fileInput} type="file" hidden accept={contentTab === "media" ? ".mp4,video/mp4" : ".pdf,application/pdf"} onChange={e => { const file = e.target.files?.[0]; if (file) uploadFile(file); e.target.value = "" }} />
+        </div>}
+        {contentTab === "homework" ? (homeworkEnabled && homeworkStudent
+          ? <RoomHomework studentId={homeworkStudent.id} studentName={homeworkStudent.name} connected={textbookConnected}
+            sharedMaterialId={snapshot?.share?.type === "document" ? snapshot.share.materialId : undefined} sharedPage={snapshot?.share?.page}
+            capture={captureStage} onError={setError}
+            open={async (materialId, page) => { if (!await toStage()) return false; await command("document.open", { materialId, page }); return true }} />
+          : <p className="chat-notice" role="status">{designContent.roomHomeworkSoon}</p>) : <>
+        <input ref={fileInput} type="file" hidden accept={roomMode && contentTab === "media" ? ".pdf,application/pdf,.mp4,video/mp4" : contentTab === "media" ? ".mp4,video/mp4" : ".pdf,application/pdf"} onChange={e => { const file = e.target.files?.[0]; if (file) uploadFile(file); e.target.value = "" }} />
         <button className="upload" disabled={listing || Boolean(upload) || textbookBusy} onClick={() => fileInput.current?.click()}>
-          <Icon name="plus" />{contentTab === "media" ? "미디어 파일 업로드" : textbookTab ? designContent.textbookAdd : "문서 파일 업로드"}
+          <Icon name="plus" />{roomMode && contentTab === "media" ? <>{designContent.roomFileUpload}<small>{designContent.roomFileUploadHint}</small></> : contentTab === "media" ? "미디어 파일 업로드" : textbookTab ? designContent.textbookAdd : "문서 파일 업로드"}
         </button>
         {upload && <div className="upload-progress"><div><strong>{upload.name}</strong><button onClick={cancelUpload}>취소</button></div><span><i style={{ width: `${upload.progress}%` }} /></span><small>{upload.progress >= 99 ? "파일을 확인하는 중" : `업로드 중 · ${upload.progress}%`}</small></div>}
         {failedFile && <button className="upload" disabled={listing || textbookBusy} onClick={() => uploadFile(failedFile)}>업로드 다시 시도</button>}
         {listError && <div className="panel-error" role="alert"><p>{textbookTab ? designContent.textbookListError : "자료 목록을 불러오지 못했어요."}</p><button className="textbook-retry" onClick={() => setListAttempt(value => value + 1)}>{designContent.textbookRetry}</button></div>}
         {listing ? <p className="chat-notice" role="status">자료 목록을 불러오는 중이에요.</p> : !listError && (textbookTab ?
           <TextbookPicker materials={materials.filter(item => item.type === "document")} share={snapshot?.share}
-            markUnclassified={Boolean(lessonSubject)}
+            markUnclassified={Boolean(lessonSubject)} direct={roomMode}
             busy={textbookBusy || Boolean(upload)} connected={textbookConnected}
             onOpen={(materialId, page) => changeTextbook(async () => {
+              if (!await toStage()) return
               await command("document.open", { materialId, page })
               if (latestPanel.current.contentOpen) latestPanel.current.onTextbookOpened()
             })}
@@ -218,14 +243,16 @@ export function SidePanel({ panel, activePanel, setPanel, user, lesson, room, sn
             <p className="panel-label">내 파일</p>
             {materials.filter(material => material.type === contentTab).map(material => <div className={`content-item ${snapshot?.share?.materialId === material.id ? "active" : ""}`} key={material.id}>
               <div className="file-thumb"><Icon name={material.type === "media" ? "video" : "file"} /></div>
-              <button className="content-share" onClick={() => void run(async () => { await command("share.start", { type: material.type, materialId: material.id }); setPanel(null) })}>
+              <button className="content-share" onClick={() => void run(async () => { if (!await toStage()) return; await command("share.start", { type: material.type, materialId: material.id }); if (!roomMode) setPanel(null) })}>
                 <strong>{material.name}{lessonSubject && !material.subject && <> <em className="subject-tag">{designContent.subjectUnclassified}</em></>}</strong><span>{material.type === "media" ? `${formatDuration(material.duration || 0)} · MP4` : `${material.pages || ""}페이지 · PDF`} · {(material.size / 1024 / 1024).toFixed(1)}MiB</span>
               </button>
               <button className="content-delete" disabled={snapshot?.share?.materialId === material.id} title={snapshot?.share?.materialId === material.id ? "공유를 중지한 후 삭제할 수 있어요." : "파일 삭제"} aria-label={`${material.name} 삭제`} onClick={() => void run(() => removeMaterial(material))}><Icon name="trash" size={17} /></button>
             </div>)}
-            {!materials.some(material => material.type === contentTab) && <p className="chat-notice">업로드한 자료가 없어요.</p>}
-            <div className="content-note"><Icon name="alert" size={17} /><span>새 자료 또는 화면을 공유하면 기존 공유가 전환됩니다. PDF 50MiB, MP4 500MiB까지 지원합니다.</span></div>
+            {!materials.some(material => material.type === contentTab) && <p className="chat-notice">{roomMode ? designContent.roomFilesEmpty : "업로드한 자료가 없어요."}</p>}
+            {roomMode && onShareScreen && <button className="upload room-screen-share" aria-pressed={screenSharing} onClick={onShareScreen}><Icon name="screen" />{screenSharing ? designContent.roomShareScreenStop : designContent.roomShareScreen}</button>}
+            {!roomMode && <div className="content-note"><Icon name="alert" size={17} /><span>새 자료 또는 화면을 공유하면 기존 공유가 전환됩니다. PDF 50MiB, MP4 500MiB까지 지원합니다.</span></div>}
           </>)}
+        </>}
       </div>}
     </div>
     <AnimatedPresence show={Boolean(kick)}><Confirm title={`${kick?.name || "참여자"} 님을 퇴장시킬까요?`} copy="이 참여자는 이 수업에 다시 입장할 수 없습니다." cancel={() => setKick(null)} confirm={() => { if (kick) void run(() => call("kickParticipant", { params: { id: lesson.id }, body: { userId: kick.id } }), "참여자를 퇴장시켰어요."); setKick(null) }} confirmText="퇴장시키기" /></AnimatedPresence>

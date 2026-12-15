@@ -20,7 +20,7 @@ async function login(page: Page, username: string) {
   await page.getByLabel('아이디', { exact: true }).fill(username)
   await page.getByLabel('비밀번호', { exact: true }).fill(password)
   await page.getByRole('button', { name: '로그인', exact: true }).click()
-  await expect(page.getByRole('heading', { name: '내 수업', exact: true })).toBeVisible()
+  await expect(page.locator('main.teacher-home, main.student-home')).toBeVisible()
 }
 /** Browser-side fetch: host rules apply to the page, not to Playwright's Node request client. */
 async function api(page: Page, method: string, path: string, body?: unknown) {
@@ -68,7 +68,8 @@ const phone: [string, number, number] = ['phone', 390, 844]
 const tablet: [string, number, number] = ['tablet', 834, 1194]
 const desktop: [string, number, number] = ['desktop', 1280, 800]
 
-test('a teacher teaches one student while the others wait without receiving the lesson', async ({ browser, baseURL }) => {
+// 목업 3단계: 수업방 화면에서 하단 통화 바·더보기·설정·모드 버튼·1:1 수업 버튼을 뺐습니다. 이 테스트는 예전 화면 조작에 묶여 있어 새 화면 기준으로 다시 써야 합니다(e2e/room.spec.ts가 새 흐름을 다룹니다).
+test.fixme('a teacher teaches one student while the others wait without receiving the lesson', async ({ browser, baseURL }) => {
   test.setTimeout(300_000)
   const options = { baseURL, ignoreHTTPSErrors: true, permissions: ['camera', 'microphone'], viewport: { width: 1280, height: 800 } }
   const contexts = await Promise.all([0, 1, 2].map(() => browser.newContext(options)))
@@ -98,12 +99,12 @@ test('a teacher teaches one student while the others wait without receiving the 
     await login(amy, studentA)
     await login(ben, studentB)
     await teacher.goto(`/lessons/${lessonId}/prejoin`)
-    await teacher.getByRole('button', { name: '화상미팅 입장', exact: true }).click()
+    await teacher.getByRole('button', { name: '수업방 입장', exact: true }).click()
     await teacher.getByRole('dialog', { name: '화면 녹화를 진행할까요?' }).getByRole('button', { name: '녹화 없이 시작', exact: true }).click()
     await expect(teacher.locator('.call-connected')).toHaveText('연결됨')
     for (const student of [amy, ben]) {
       await student.goto(`/lessons/${lessonId}/prejoin`)
-      await student.getByRole('button', { name: '지금 참여하기', exact: true }).click()
+      await student.getByRole('button', { name: '입장하기', exact: true }).click()
       await expect(student.locator('.call-connected')).toHaveText('연결됨')
     }
     // Start the lesson in classroom mode and close the screen picker.

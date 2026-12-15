@@ -27,20 +27,44 @@ class MainActivity : ComponentActivity() {
     /** Dismiss actions of open in-screen popups (ScreenOverlayOpen), newest last. */
     internal val screenOverlays = mutableStateListOf<() -> Unit>()
     private var finishOnPipEntry = false
+    private var expandOnPipEntry = false
     private var terminalPipGeneration = 0
 
     internal fun attachPictureInPictureController(controller: AndroidPictureInPictureController) {
         if (pictureInPictureController === controller) return
         pictureInPictureController?.close()
         finishOnPipEntry = false
+        expandOnPipEntry = false
         terminalPipGeneration++
         pictureInPictureController = controller
     }
     internal fun detachPictureInPictureController(controller: AndroidPictureInPictureController) {
         if (pictureInPictureController === controller) pictureInPictureController = null
     }
+    internal fun expandFromPictureInPicture(entering: Boolean) {
+        if (isFinishing || isDestroyed || isChangingConfigurations) return
+        finishOnPipEntry = false
+        if (isInPictureInPictureMode) {
+            expandOnPipEntry = false
+            expandToFullScreen()
+        } else if (entering) {
+            expandOnPipEntry = true
+            val generation = ++terminalPipGeneration
+            window.decorView.postDelayed({
+                if (terminalPipGeneration == generation) expandOnPipEntry = false
+            }, 3_000)
+        }
+    }
+    internal fun expandToFullScreen() {
+        if (isFinishing || isDestroyed) return
+        runCatching {
+            startActivity(Intent.makeMainActivity(android.content.ComponentName(this, MainActivity::class.java))
+                .addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT or Intent.FLAG_ACTIVITY_SINGLE_TOP))
+        }
+    }
     internal fun dismissTerminalPictureInPicture(entering: Boolean) {
         if (isFinishing || isDestroyed || isChangingConfigurations) return
+        expandOnPipEntry = false
         if (isInPictureInPictureMode) {
             finishOnPipEntry = false
             finishAndRemoveTask()
@@ -69,6 +93,7 @@ class MainActivity : ComponentActivity() {
         super.onResume()
         if (!isInPictureInPictureMode) {
             finishOnPipEntry = false
+            expandOnPipEntry = false
             terminalPipGeneration++
         }
         pictureInPictureController?.onResume()
@@ -92,6 +117,11 @@ class MainActivity : ComponentActivity() {
     override fun onPictureInPictureModeChanged(isInPictureInPictureMode: Boolean, newConfig: Configuration) {
         super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
         inPictureInPicture = isInPictureInPictureMode
+        if (isInPictureInPictureMode && expandOnPipEntry) {
+            expandOnPipEntry = false
+            expandToFullScreen()
+            return
+        }
         if (isInPictureInPictureMode && finishOnPipEntry) {
             finishOnPipEntry = false
             if (!isFinishing && !isChangingConfigurations) finishAndRemoveTask()

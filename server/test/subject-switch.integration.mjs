@@ -113,6 +113,21 @@ test('a live lesson switches subject into a new live lesson with the same member
     const again = await switchTo(next.id, math.id)
     assert.equal(again.status, 201)
     assert.equal((await api(`/join/${lesson.code}`, student)).body.id, again.body.id)
+
+    // A lesson made without a subject (classroom.schedule) takes its first subject in place: no new lesson.
+    const bare = await database.lesson.create({ data: { teacherId: owner.id, title: '과목 없는 수업', startsAt: new Date(), status: 'LIVE', startedAt: new Date(),
+      instructionPhase: 'preparing', code: randomUUID().slice(0, 12), roomName: `first-subject-${randomUUID()}`, members: { create: [{ userId: owner.id }, { userId: student.id }] } } })
+    assert.equal((await switchTo(bare.id, foreign.id)).status, 403)
+    const first = await switchTo(bare.id, math.id)
+    assert.equal(first.status, 201, JSON.stringify(first.body))
+    assert.equal(first.body.id, bare.id)
+    assert.equal(first.body.status, 'LIVE')
+    assert.equal(first.body.subject.id, math.id)
+    assert.equal(first.body.nextLessonId ?? null, null)
+    // The next change is an ordinary switch into a new lesson.
+    const second = await switchTo(bare.id, english.id)
+    assert.equal(second.status, 201)
+    assert.notEqual(second.body.id, bare.id)
   } finally {
     const lessons = await database.lesson.findMany({ where: { teacherId: { in: userIds } }, select: { id: true } })
     await database.lesson.updateMany({ where: { id: { in: lessons.map(row => row.id) } }, data: { nextLessonId: null } })

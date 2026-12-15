@@ -330,6 +330,8 @@ internal class RemoteAssistanceSession(
                 val snapshot = link.send(ContractProtocol.Commands.AssistanceStart, AssistanceStartPayload(sessionId, geometry))
                 requireCurrent(sessionId, token, "active")
                 if (pipAvailable) {
+                    // Mark mirroring before enter() so PiP dismissal/occlusion never leaves the lesson even before recomposition.
+                    pip.setMirroring(true)
                     // A teacher with the camera off still has an audio-call PiP presentation.
                     pip.update(true, assistancePipTarget(remote, userId, snapshot.lesson.teacher.id, snapshot.assistance?.geometry))
                     if (pipRequired) pip.enter()
@@ -371,6 +373,7 @@ internal class RemoteAssistanceSession(
         optimistic.value = emptyMap()
         // However mirroring ends (teacher, mode change, OS capture stop), the student returns from the mirroring PiP
         // to the full-screen classroom, as with the PiP menu's own stop button.
+        pip.setMirroring(false)
         pip.restore()
         try { remote.stopScreenShare() }
         catch (error: CancellationException) { throw error }
@@ -383,7 +386,7 @@ internal class RemoteAssistanceSession(
     }
 
     fun close() {
-        generation++; remote.clearPointer(); remote.showAnnotations(emptyList()); remote.setStudentAnnotation(false); remote.setRemoteControl(RemoteControlMode.Off); pip.setActionBarAtStart(false)
+        generation++; remote.clearPointer(); remote.showAnnotations(emptyList()); remote.setStudentAnnotation(false); remote.setRemoteControl(RemoteControlMode.Off); pip.setActionBarAtStart(false); pip.setMirroring(false)
         scope.cancel(); remote.close()
     }
 

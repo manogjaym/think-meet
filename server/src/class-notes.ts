@@ -30,7 +30,7 @@ const unavailable = () => new ApiError('NOT_FOUND', '수업 노트에서 항목�
 const changedTarget = () => new ApiError('NOTE_TARGET_CHANGED', '제출할 수업이 바뀌었어요. 대상을 다시 확인해 주세요.', 409)
 const changedShare = () => new ApiError('NOTE_SHARE_CHANGED', '공유 자료가 바뀌었어요. 화면을 다시 저장해 주세요.', 409)
 
-function image(row: StoredImage): ClassNoteImage {
+export function image(row: StoredImage): ClassNoteImage {
   return { id: row.id, createdAt: row.createdAt.toISOString() }
 }
 
@@ -119,7 +119,7 @@ export class ClassNotes {
     const names = await this.names(rows.flatMap(row => [row.authorId, row.lesson.teacherId]))
     return rows.map(row => ({
       lesson: this.lessonDto(row.lesson, names, row.subject), studentName: names.get(row.authorId) ?? '학생',
-      original: image(row), correction: row.correction ? image(row.correction) : null,
+      original: image(row), correction: row.correction && !(row.correction.draft && user.role !== 'teacher') ? image(row.correction) : null,
     }))
   }
 
@@ -141,7 +141,8 @@ export class ClassNotes {
 
   async content(user: PublicUser, id: string, res: Response) {
     const row = await this.db.classNoteImage.findFirst({ where: { id: uuid.parse(id), OR: [
-      { kind: { in: ['worksheet', 'correction'] }, OR: [{ studentId: user.id }, { lesson: { teacherId: user.id } }] },
+      // classroom.homework: a draft marking stays with the teacher.
+      { kind: { in: ['worksheet', 'correction'] }, OR: [{ studentId: user.id, draft: false }, { lesson: { teacherId: user.id } }] },
       this.capturesVisibleTo(user),
     ] } })
     if (!row) throw unavailable()

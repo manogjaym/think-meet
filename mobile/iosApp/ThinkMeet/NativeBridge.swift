@@ -11,7 +11,17 @@ import ThinkMeet
 
 /// The platform layer contains media and OS integration only; screens and rules live in KMP.
 final class NativeBridge: NSObject, IosNativeBridge, RoomDelegate, TrackDelegate, BroadcastManagerDelegate, UIDocumentPickerDelegate, AVAudioPlayerDelegate, @unchecked Sendable {
-    private let room = Room(roomOptions: RoomOptions(defaultScreenShareCaptureOptions: ScreenShareCaptureOptions(appAudio: true, useBroadcastExtension: true), adaptiveStream: true, dynacast: true, suspendLocalVideoTracksInBackground: false))
+    private let room = Room(roomOptions: RoomOptions(
+        defaultScreenShareCaptureOptions: ScreenShareCaptureOptions(fps: 24, appAudio: true, useBroadcastExtension: true),
+        defaultVideoPublishOptions: VideoPublishOptions(
+            screenShareEncoding: VideoEncoding(maxBitrate: 2_000_000, maxFps: 24),
+            preferredCodec: .h264,
+            degradationPreference: .maintainFramerate
+        ),
+        adaptiveStream: true,
+        dynacast: true,
+        suspendLocalVideoTracksInBackground: false
+    ))
     private var listener: ((MediaState) -> Void)?
     private var preview: LocalVideoTrack?
     private weak var previewOwner: VideoView?

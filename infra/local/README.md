@@ -41,6 +41,8 @@ cd /Users/pang/Project/woongjin/think-meet/infra/local
 ./scripts/start.sh --lan-ip 192.168.0.64  # 사용할 LAN IPv4 지정
 ```
 
+HTTPS 포트는 `31000`입니다(`https://<LAN_IP>:31000`). 다른 포트를 쓰려면 최초 실행에 `HTTPS_PORT=8443 ./scripts/start.sh`처럼 지정합니다. `443`을 지정하면 주소에서 포트를 생략합니다. 이미 만든 `.env`는 저장된 `HTTPS_PORT`를 그대로 사용하므로 아래 [주소 변경](#다른-pc태블릿에서-접속) 절차로 바꿉니다.
+
 LAN 옵션은 이번 실행의 HTTPS 주소와 LiveKit 접속 주소에 적용합니다. 기존 `.env`의 주소는 그대로 두며 계정과 데이터 볼륨을 재사용합니다. 완료 후 출력되는 `Think Meet: https://...` 주소로 접속하세요.
 
 시작 스크립트는 다음을 처리합니다.
@@ -100,15 +102,15 @@ Compose의 bind 경로를 바꿨다면 이 폴더에서 `docker compose up -d`�
 | Android | 설정 → 보안/인증 정보 → 인증서 설치 → CA 인증서. 메뉴는 기기별로 다르며 관리형 기기는 설치를 제한할 수 있음 |
 | Firefox | OS CA를 사용하지 않으면 개인정보 및 보안 → 인증서 → 인증 기관에서 별도로 가져오기 |
 
-Mac 방화벽에서 Docker의 `443/TCP`, `7881/TCP`, `7882/UDP`를 허용하세요. Wi-Fi 기기 간 격리가 켜져 있으면 연결되지 않습니다. 모바일 브라우저의 화면 송출·출력 장치 선택은 브라우저 지원 여부에 따라 안내합니다.
+Mac 방화벽에서 Docker의 `31000/TCP`(`.env`의 `HTTPS_PORT`), `7881/TCP`, `7882/UDP`를 허용하세요. Wi-Fi 기기 간 격리가 켜져 있으면 연결되지 않습니다. 모바일 브라우저의 화면 송출·출력 장치 선택은 브라우저 지원 여부에 따라 안내합니다.
 
-IP가 바뀐 환경에서 잠시 실행하려면 `./scripts/start.sh --lan`을 사용하세요. 기본 주소를 바꾸려면 `.env`의 `LAN_IP`, `PUBLIC_ORIGIN`, `LIVEKIT_PUBLIC_URL`을 함께 수정하고 `./scripts/start.sh`를 실행하세요. CA 볼륨을 유지하면 인증서를 다시 설치할 필요는 없습니다. 인터넷 공개에는 별도 도메인·공인 인증서·방화벽·TURN 배포가 필요합니다.
+IP가 바뀐 환경에서 잠시 실행하려면 `./scripts/start.sh --lan`을 사용하세요. 기본 주소나 포트를 바꾸려면 `.env`의 `LAN_IP`, `HTTPS_PORT`, `PUBLIC_ORIGIN`, `LIVEKIT_PUBLIC_URL`을 함께 수정하고 `./scripts/start.sh`를 실행하세요. CA 볼륨을 유지하면 인증서를 다시 설치할 필요는 없습니다. 인터넷 공개에는 별도 도메인·공인 인증서·방화벽·TURN 배포가 필요합니다.
 
 `LAN_IP`는 브라우저가 접근할 수 있는 미디어 서버 주소여야 합니다. 인터넷 접속에는 공인 IP를 지정합니다. LiveKit은 실행 시 `--rtc.node_ip.ipv4`로 적용된 주소를 읽습니다. `.env`의 주소만 바꿨다면 이 폴더에서 `docker compose up -d --no-build --force-recreate livekit api web`으로 세 서비스를 함께 재생성할 수 있습니다.
 
 ### Android 앱 내려받기
 
-`artifacts/downloads/`의 파일을 `https://<LAN_IP>/downloads/<파일명>`으로 내려받을 수 있습니다(목록은 보이지 않음). 이 폴더는 Git에서 제외되며 web 컨테이너에 읽기 전용으로 연결됩니다. 파일만 바꾸면 재시작 없이 반영됩니다.
+`artifacts/downloads/`의 파일을 `<PUBLIC_ORIGIN>/downloads/<파일명>`으로 내려받을 수 있습니다(목록은 보이지 않음). 이 폴더는 Git에서 제외되며 web 컨테이너에 읽기 전용으로 연결됩니다. 파일만 바꾸면 재시작 없이 반영됩니다.
 
 | 파일 | 빌드 | 대상 |
 |---|---|---|

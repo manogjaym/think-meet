@@ -13,7 +13,7 @@ test('a human teacher receives every continuously publishing virtual student',as
   await page.goto(`/lessons/${run.lessonId}/prejoin`)
   await page.getByRole('button',{name:'마이크 끄기',exact:true}).click()
   await page.getByRole('button',{name:'카메라 끄기',exact:true}).click()
-  await page.getByRole('button',{name:'지금 참여하기',exact:true}).click()
+  await page.getByRole('button',{name:'입장하기',exact:true}).click()
   await expect(page.locator('.call-connected')).toHaveText('연결됨')
   const virtualStudents=lesson.students.filter((person:{username:string})=>run.studentUsernames.includes(person.username))
   const received=new Set<string>()

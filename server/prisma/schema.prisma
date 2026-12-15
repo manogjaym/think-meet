@@ -17,6 +17,7 @@ model User {
   studentLinks TeacherStudent[] @relation("student")
   attendanceOverrides StudentAttendanceOverride[]
   subjects TeacherSubject[]
+  studentSubjects StudentSubject[]
   // History references are RESTRICT: there is no user deletion, and records must not be orphaned.
   taughtLessons Lesson[] @relation("LessonTeacher")
   lessonMemberships LessonMember[]
@@ -94,7 +95,18 @@ model TeacherSubject {
   lessons Lesson[]
   materials Material[]
   noteImages ClassNoteImage[]
+  students StudentSubject[]
   @@unique([teacherId, name])
+}
+
+model StudentSubject {
+  studentId String @db.Uuid
+  subjectId String @db.Uuid
+  createdAt DateTime @default(now())
+  student User @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  subject TeacherSubject @relation(fields: [subjectId], references: [id], onDelete: Cascade)
+  @@id([studentId, subjectId])
+  @@index([subjectId])
 }
 
 enum LessonInstructionPhase {
@@ -123,6 +135,8 @@ model Lesson {
   nextLessonId String? @unique @db.Uuid
   nextLesson Lesson? @relation("LessonSubjectSwitch", fields: [nextLessonId], references: [id], onDelete: SetNull)
   previousLesson Lesson? @relation("LessonSubjectSwitch")
+  /// classroom.schedule: lessons created together by one repeat schedule; null for a single lesson.
+  seriesId String? @db.Uuid
   roomName String @unique
   seq Int @default(0)
   share Json?
@@ -142,6 +156,7 @@ model Lesson {
   @@index([teacherId, startsAt])
   @@index([subjectId])
   @@index([accessMode, status, startsAt])
+  @@index([seriesId, startsAt])
 }
 model LessonMember {
   lessonId String @db.Uuid
@@ -229,6 +244,8 @@ model Material {
   contentType String
   duration Float?
   pages Int?
+  /// classroom.homework: set on the hidden PDF built from one homework for showing it in a lesson.
+  homeworkId String? @unique @db.Uuid
   createdAt DateTime @default(now())
   @@index([ownerId, subjectId])
 }
@@ -280,6 +297,13 @@ model ClassNoteImage {
   subject TeacherSubject? @relation(fields: [subjectId], references: [id], onDelete: SetNull)
   kind ClassNoteImageKind
   requestId String @db.Uuid
+  /// classroom.homework: worksheet photos submitted together and their order; null for single uploads made before it.
+  submissionId String? @db.Uuid
+  page Int?
+  /// classroom.homework: a correction the teacher has not released to the student yet.
+  draft Boolean @default(false)
+  /// classroom.homework: the correction's pen strokes, kept so the teacher can continue editing.
+  strokes Json?
   originalId String? @unique @db.Uuid
   original ClassNoteImage? @relation("ClassNoteCorrection", fields: [originalId], references: [id], onDelete: Cascade)
   correction ClassNoteImage? @relation("ClassNoteCorrection")
@@ -291,6 +315,7 @@ model ClassNoteImage {
   @@index([studentId, kind, createdAt])
   @@index([lessonId, kind, createdAt])
   @@index([subjectId])
+  @@index([submissionId])
 }
 
 /// A teacher app's screen recording, uploaded in fixed-size chunks through an S3 multipart upload and kept for 30 days.

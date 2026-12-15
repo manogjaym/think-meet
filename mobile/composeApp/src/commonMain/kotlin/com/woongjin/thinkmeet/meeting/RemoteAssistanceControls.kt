@@ -22,7 +22,8 @@ internal fun RemoteAssistanceControls(
     pointer: Boolean = true,
 ) {
     val student = session.studentId == user.id
-    Surface(modifier, color = Palette.MeetingTile, shape = RoundedCornerShape(Corner.R8)) {
+    val light = LocalLightStage.current
+    Surface(modifier, color = if (light) Palette.ControlActive else Palette.MeetingTile, shape = RoundedCornerShape(if (light) Corner.R20 else Corner.R8)) {
         Row(Modifier.padding(horizontal = Space.S12, vertical = Space.S8), verticalAlignment = Alignment.CenterVertically) {
             val status = when {
                 student && !supported -> DesignContent.RemoteAssistUnsupported
@@ -34,9 +35,9 @@ internal fun RemoteAssistanceControls(
                 else -> DesignContent.RemoteAssistActive
             }
             Text(if (!student && studentName != null) (if (session.status == "pending") "$studentName $status" else "$studentName · $status") else status,
-                Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, color = Palette.MeetingText)
+                Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, color = if (light) Palette.PrimaryPressed else Palette.MeetingText)
             TextButton(onClick = onStop, enabled = !busy || student) {
-                Text(if (requestCancel) DesignContent.MeetingLessonCancelRequest else DesignContent.RemoteAssistStop, color = Palette.PrimaryOnDark)
+                Text(if (requestCancel) DesignContent.MeetingLessonCancelRequest else DesignContent.RemoteAssistStop, color = if (light) Palette.Primary else Palette.PrimaryOnDark)
             }
         }
     }

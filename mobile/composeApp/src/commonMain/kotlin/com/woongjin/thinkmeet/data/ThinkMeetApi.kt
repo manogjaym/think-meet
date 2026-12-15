@@ -41,8 +41,6 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
-import kotlinx.serialization.json.encodeToJsonElement
-import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 
 private val HttpOperationsById = ContractProtocol.HttpOperations.associateBy { it.id }
@@ -162,28 +160,24 @@ class ThinkMeetApi(internal val client: HttpClient, origin: String) {
     suspend fun saveStudentAttendance(studentId: String, lessonId: String, input: StudentAttendanceInput): StudentAttendanceMonth = json(
         "saveStudentAttendance", mapOf("studentId" to studentId, "lessonId" to lessonId), ThinkMeetJson.encodeToString(input),
     )
-    suspend fun subjects(): List<TeacherSubject> = json("listTeacherSubjects")
+    suspend fun subjects(studentId: String? = null): List<TeacherSubject> {
+        val path = apiPath("listTeacherSubjects")
+        val target = if (studentId.isNullOrBlank()) path else "$path?studentId=${studentId.encodeURLQueryComponent()}"
+        return ThinkMeetJson.decodeFromString(response(target).bodyAsText())
+    }
     suspend fun lesson(id: String): Lesson = json("getLesson", mapOf("id" to id))
     suspend fun resolve(code: String): Lesson = json("resolveLesson", mapOf("code" to code.trim()))
     suspend fun byCode(code: String): Lesson = resolve(code)
-    suspend fun saveLesson(input: LessonInput, id: String? = null, clearSubject: Boolean = false): Lesson {
-        val payload = ThinkMeetJson.encodeToJsonElement(input).jsonObject
-        val body = if (input.subjectId != null || clearSubject) {
-            requireFeature(ContractProtocol.FeatureIds.ClassroomSubjects)
-            payload
-        } else {
-            // A missing subjectId preserves an existing subject; null clears it.
-            JsonObject(payload - "subjectId")
-        }
-        return json(
-            if (id == null) "createLesson" else "updateLesson",
-            id?.let { mapOf("id" to it) } ?: emptyMap(),
-            body.toString(),
-        )
-    }
-    /** classroom.repeat-schedule: books every repeat date at once; the server creates all or none. */
-    suspend fun createLessonSeries(input: LessonSeriesInput): LessonSeries =
-        json("createLessonSeries", body = ThinkMeetJson.encodeToString(input))
+    /** classroom.schedule: makes one member's 1:1 lessons, once or on every repeat date; the server checks overlaps again. */
+    suspend fun createLessonSchedule(input: LessonScheduleInput): LessonSchedule =
+        json("createLessonSchedule", body = ThinkMeetJson.encodeToString(input))
+    /** classroom.schedule-edit: moves the schedule's lessons that have not started to the new weekly times, or cancels them all. */
+    suspend fun replaceLessonSchedule(seriesId: String, input: LessonScheduleInput): LessonSchedule =
+        json("replaceLessonSchedule", mapOf("seriesId" to seriesId), ThinkMeetJson.encodeToString(input))
+    suspend fun cancelLessonSchedule(seriesId: String): LessonReschedule = json("cancelLessonSchedule", mapOf("seriesId" to seriesId))
+    /** classroom.schedule: moves this scheduled lesson, or it and the following lessons of its repeat schedule. */
+    suspend fun rescheduleLesson(id: String, input: LessonRescheduleInput): LessonReschedule =
+        json("rescheduleLesson", mapOf("id" to id), ThinkMeetJson.encodeToString(input))
     /** classroom.subject-switch: ends this live lesson and returns the new live lesson in [subjectId]. */
     suspend fun switchSubject(id: String, subjectId: String): Lesson =
         json("switchLessonSubject", mapOf("id" to id), ThinkMeetJson.encodeToString(LessonSubjectSwitchInput(subjectId)))
@@ -275,6 +269,24 @@ class ThinkMeetApi(internal val client: HttpClient, origin: String) {
         })
         return ThinkMeetJson.decodeFromString(operationResponse(operation, mapOf("id" to id), body).bodyAsText())
     }
+
+    // classroom.homework
+    suspend fun homeworkTarget(): HomeworkTarget = json("getHomeworkTarget")
+    suspend fun homework(month: String? = null, studentId: String? = null): List<Homework> {
+        val query = listOfNotNull(month?.let { "month=${it.encodeURLQueryComponent()}" }, studentId?.let { "studentId=${it.encodeURLQueryComponent()}" }).joinToString("&")
+        return ThinkMeetJson.decodeFromString(response(apiPath("listHomework") + if (query.isEmpty()) "" else "?$query").bodyAsText())
+    }
+    suspend fun homeworkStudents(): List<HomeworkStudent> = json("listHomeworkStudents")
+    /** Adds one photo to the homework [id] (a client-made UUID); the first page fixes the subject. */
+    suspend fun submitHomeworkPage(id: String, page: Int, image: ByteArray, requestId: String, subjectId: String?): ClassNoteImage =
+        uploadNote("submitHomeworkPage", id, image, requestId, listOfNotNull("page" to page.toString(), subjectId?.let { "subjectId" to it }).toMap())
+    suspend fun setHomeworkSubject(id: String, subjectId: String): Homework =
+        json("setHomeworkSubject", mapOf("id" to id), ThinkMeetJson.encodeToString(HomeworkSubjectInput(subjectId)))
+    suspend fun openHomeworkMaterial(id: String): Material = json("openHomeworkMaterial", mapOf("id" to id))
+    suspend fun homeworkMarking(pageId: String): HomeworkMarking = json("getHomeworkMarking", mapOf("id" to pageId))
+    /** Replaces a page's marking with the flattened image; [strokes] keeps the pen strokes editable. */
+    suspend fun saveHomeworkMarking(pageId: String, image: ByteArray, draft: Boolean, strokes: List<HomeworkStroke>, requestId: String): ClassNoteImage =
+        uploadNote("saveHomeworkMarking", pageId, image, requestId, mapOf("draft" to draft.toString(), "strokes" to ThinkMeetJson.encodeToString(strokes)))
 
     suspend fun createRecording(lessonId: String, input: LessonRecordingInput): LessonRecording =
         json("createLessonRecording", mapOf("id" to lessonId), ThinkMeetJson.encodeToString(input))

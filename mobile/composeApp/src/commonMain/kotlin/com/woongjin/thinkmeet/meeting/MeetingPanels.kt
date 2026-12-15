@@ -35,6 +35,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.DpSize
@@ -46,6 +47,7 @@ import com.woongjin.thinkmeet.data.*
 import com.woongjin.thinkmeet.platform.*
 import com.woongjin.thinkmeet.ui.NoteDialog
 import com.woongjin.thinkmeet.ui.NotePreview
+import com.woongjin.thinkmeet.ui.RoomHomework
 import kotlinx.datetime.toLocalDateTime
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
@@ -64,11 +66,17 @@ internal fun MeetingPanel(
     textbookEnabled: Boolean, textbookConnected: Boolean, closeAfterTextbook: Boolean,
     /** classroom.subject-switch: opens the subject picker from the more menu (phone width has no materials rail). */
     onSubject: (() -> Unit)? = null,
+    /** Mockup lesson room: materials are 교재 | 숙제 | 파일 tabs without a header and stay available in mirroring mode. */
+    roomMode: Boolean = false,
+    /** Lesson room: false when the teacher keeps mirroring instead of putting material on stage. */
+    ensureClassroom: (suspend () -> Boolean)? = null,
+    stageCapture: StageCapture? = null,
+    onShareScreen: (() -> Unit)? = null, screenSharing: Boolean = false,
 ) {
     var textbookTab by remember(panel, textbookEnabled) { mutableStateOf(textbookEnabled) }
     val textbookHeader = panel == Panel.Materials && textbookTab
     Column(Modifier.fillMaxSize()) {
-        Row(Modifier.fillMaxWidth().heightIn(min = if (textbookHeader) Space.S56 else LayoutToken.MeetingHeader)
+        if (!(roomMode && panel == Panel.Materials)) Row(Modifier.fillMaxWidth().heightIn(min = if (textbookHeader) Space.S56 else LayoutToken.MeetingHeader)
             .padding(horizontal = Space.S24, vertical = if (textbookHeader) Space.S4 else Space.S12),
             verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
@@ -83,7 +91,7 @@ internal fun MeetingPanel(
             }
             IconButton(onClick = onClose) { DesignIcon("close", Modifier.size(Space.S24), Palette.MeetingSecondary, "패널 닫기") }
         }
-        if (panel == Panel.Chat || panel == Panel.People) {
+        if ((panel == Panel.Chat || panel == Panel.People) && !roomMode) {
             Column {
             Row(Modifier.fillMaxWidth().padding(horizontal = Space.S24)) {
                 listOf(Panel.People to "users", Panel.Chat to "chat").forEach { (target, icon) ->
@@ -105,10 +113,11 @@ internal fun MeetingPanel(
         when (panel) {
             Panel.Chat -> ChatPanel(snapshot, user, realtime, report, chatDraft)
             Panel.People -> PeoplePanel(api, lesson, user, snapshot, mediaState, realtime, report)
-            Panel.Materials -> if (snapshot?.instruction?.phase.let { it == null || it == "classroom" }) {
-                MaterialsPanel(api, lesson, user, snapshot, realtime, report, onClose, textbookEnabled, textbookConnected,
+            Panel.Materials -> if (roomMode || snapshot?.instruction?.phase.let { it == null || it == "classroom" }) {
+                MaterialsPanel(api, lesson, user, snapshot, realtime, report, { if (!roomMode || closeAfterTextbook) onClose() }, textbookEnabled, textbookConnected,
                     onTextbookTab = { textbookTab = it },
-                    onTextbookOpened = { if (closeAfterTextbook) onClose() })
+                    onTextbookOpened = { if (closeAfterTextbook) onClose() },
+                    roomMode = roomMode, ensureClassroom = ensureClassroom, onShareScreen = onShareScreen, screenSharing = screenSharing, stageCapture = stageCapture)
             }
             Panel.Settings -> DevicePanel(media, mediaState, report)
             Panel.Invite -> InvitePanel(api, lesson, report)
@@ -367,7 +376,10 @@ private fun ColumnScope.MaterialsPanel(
     api: ThinkMeetApi, lesson: Lesson, user: User, snapshot: MeetingSnapshot?, realtime: MeetingRealtime, report: (Throwable) -> Unit,
     onShared: () -> Unit, textbookEnabled: Boolean, textbookConnected: Boolean,
     onTextbookTab: (Boolean) -> Unit, onTextbookOpened: () -> Unit,
+    roomMode: Boolean = false, ensureClassroom: (suspend () -> Boolean)? = null, onShareScreen: (() -> Unit)? = null, screenSharing: Boolean = false,
+    stageCapture: StageCapture? = null,
 ) {
+    suspend fun toStage() = ensureClassroom?.invoke() ?: true
     val scope = rememberCoroutineScope()
     val capabilities by api.capabilities.collectAsState()
     // Subject storage scopes the list and new uploads to the lesson; the server files by the owner's subject only.
@@ -437,6 +449,21 @@ private fun ColumnScope.MaterialsPanel(
                 style = MaterialTheme.typography.labelLarge.copy(fontSize = Type.Support, lineHeight = Type.Support * 1.5f),
                 fontWeight = DesignWeight.Bold, color = Palette.TextSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
+        if (roomMode) Row(Modifier.fillMaxWidth().padding(bottom = Space.S8).background(Palette.Canvas, RoundedCornerShape(Corner.R14)).padding(Space.S4),
+            horizontalArrangement = Arrangement.spacedBy(Space.S4)) {
+            listOfNotNull(Triple("document", "book", DesignContent.RoomTabTextbook).takeIf { textbookEnabled },
+                Triple("homework", "file", DesignContent.RoomTabHomework), Triple("media", "folder", DesignContent.RoomTabFiles)).forEach { (value, icon, label) ->
+                val active = contentTab == value
+                Surface(onClick = { contentTab = value }, enabled = !textbookBusy && !uploading, modifier = Modifier.weight(1f).heightIn(min = Space.S40).semantics { selected = active },
+                    shape = RoundedCornerShape(Corner.R10), color = if (active) Palette.White else androidx.compose.ui.graphics.Color.Transparent, shadowElevation = if (active) Space.S1 else 0.dp) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.S4, Alignment.CenterHorizontally)) {
+                        DesignIcon(icon, Modifier.size(Space.S16), if (active) Palette.Primary else Palette.Muted)
+                        Text(label, style = MaterialTheme.typography.labelMedium.copy(fontSize = Type.Support, lineHeight = Type.Support * 1.5f), fontWeight = DesignWeight.SemiBold,
+                            color = if (active) Palette.Primary else Palette.Muted)
+                    }
+                }
+            }
+        } else {
         val tabs = if (textbookEnabled) listOf("document" to DesignContent.TextbookTab, "media" to "미디어")
             else listOf("media" to "미디어", "document" to "문서")
         Row(Modifier.fillMaxWidth().padding(bottom = if (textbookTab) Space.S4 else Space.S16)) {
@@ -450,8 +477,9 @@ private fun ColumnScope.MaterialsPanel(
                 }
             }
         }
-        DesignButton(
-            if (uploading) "업로드 중…" else if (contentTab == "media") "미디어 파일 업로드" else if (textbookTab) DesignContent.TextbookAdd else "문서 파일 업로드",
+        }
+        if (contentTab != "homework")         DesignButton(
+            if (uploading) "업로드 중…" else if (roomMode && contentTab == "media") "${DesignContent.RoomFileUpload} · ${DesignContent.RoomFileUploadHint}" else if (contentTab == "media") "미디어 파일 업로드" else if (textbookTab) DesignContent.TextbookAdd else "문서 파일 업로드",
             onClick = picker, modifier = Modifier.fillMaxWidth(), enabled = !uploading && !loading && !textbookBusy, secondary = true,
             textStyle = MaterialTheme.typography.labelLarge.copy(color = Palette.Primary),
             icon = { if (uploading) CircularProgressIndicator(Modifier.size(Space.S18), strokeWidth = Space.S2) else DesignIcon("plus", Modifier.size(Space.S20), Palette.Primary) },
@@ -465,9 +493,10 @@ private fun ColumnScope.MaterialsPanel(
             when {
                 loading -> TextbookNotice("자료 목록을 불러오는 중이에요.")
                 listFailed -> TextbookRetry(DesignContent.TextbookListError) { listAttempt++ }
-                else -> TextbookPicker(api, shown, snapshot?.share, textbookBusy || uploading, textbookConnected, unclassifiedTag = subject != null,
+                else -> TextbookPicker(api, shown, snapshot?.share, textbookBusy || uploading, textbookConnected, unclassifiedTag = subject != null, direct = roomMode,
                     onOpen = { material, page ->
                         changeTextbook {
+                            if (!toStage()) return@changeTextbook
                             realtime.send(ContractProtocol.Commands.DocumentOpen, DocumentOpenPayload(material.id, page))
                             onTextbookOpened()
                         }
@@ -483,15 +512,29 @@ private fun ColumnScope.MaterialsPanel(
         return
     }
 
-    LazyColumn(Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(horizontal = Space.S24, vertical = Space.S16)) {
+    LazyColumn(Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(horizontal = if (roomMode) Space.S12 else Space.S24, vertical = if (roomMode) Space.S8 else Space.S16)) {
         item {
             tools()
-            Text("내 파일", Modifier.padding(top = Space.S32, bottom = Space.S8), color = Palette.Muted, style = MaterialTheme.typography.bodySmall.copy(fontSize = Type.Caption, lineHeight = Type.Caption * 1.5f))
+            if (!roomMode) Text("내 파일", Modifier.padding(top = Space.S32, bottom = Space.S8), color = Palette.Muted, style = MaterialTheme.typography.bodySmall.copy(fontSize = Type.Caption, lineHeight = Type.Caption * 1.5f))
         }
         when {
             loading -> item { Box(Modifier.fillMaxWidth().padding(Space.S24), contentAlignment = Alignment.Center) { CircularProgressIndicator(Modifier.size(Space.S28)) } }
             listFailed -> item { TextbookRetry("자료 목록을 불러오지 못했어요.") { listAttempt++ } }
-            shown.isEmpty() -> item { TextbookNotice("업로드한 자료가 없어요.") }
+            contentTab == "homework" -> item {
+                // classroom.homework: homework belongs to one member, so the tab works in 1:1 lessons.
+                val student = lesson.students.singleOrNull()
+                val share = snapshot?.share
+                if (student != null && capabilities.supports(ContractProtocol.FeatureIds.ClassroomHomework)) RoomHomework(
+                    api, student.id, student.name, sharedMaterialId = share?.materialId?.takeIf { share.type == "document" }, sharedPage = share?.page,
+                    connected = textbookConnected, capture = stageCapture?.read, report = report,
+                    opened = stageCapture?.homework, onOpened = { stageCapture?.homework = it },
+                    open = { materialId, page ->
+                        if (!toStage()) false
+                        else { realtime.send(ContractProtocol.Commands.DocumentOpen, DocumentOpenPayload(materialId, page)); onTextbookOpened(); true }
+                    })
+                else TextbookNotice(DesignContent.RoomHomeworkSoon)
+            }
+            shown.isEmpty() -> item { TextbookNotice(if (roomMode) DesignContent.RoomFilesEmpty else "업로드한 자료가 없어요.") }
         }
         items(if (loading || listFailed) emptyList() else shown, key = { it.id }) { material ->
             val active = snapshot?.share?.materialId == material.id
@@ -500,7 +543,7 @@ private fun ColumnScope.MaterialsPanel(
                 .background(if (active) Palette.Selection else Palette.White, RoundedCornerShape(Corner.R8)).padding(Space.S12),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.S12)) {
                 Box(Modifier.size(42.dp, Space.S44).background(Palette.Selection, RoundedCornerShape(Corner.R7)), contentAlignment = Alignment.Center) { DesignIcon(if (material.type == "document") "file" else "video", Modifier.size(Space.S22), Palette.Primary) }
-                Column(Modifier.weight(1f).clickable { scope.launch { try { realtime.send(ContractProtocol.Commands.ShareStart, ShareStartPayload(material.type, material.id)); onShared() } catch (error: Throwable) { report(error) } } }, verticalArrangement = Arrangement.spacedBy(Space.S4)) {
+                Column(Modifier.weight(1f).clickable { scope.launch { try { if (!toStage()) return@launch; realtime.send(ContractProtocol.Commands.ShareStart, ShareStartPayload(material.type, material.id)); onShared() } catch (error: Throwable) { report(error) } } }, verticalArrangement = Arrangement.spacedBy(Space.S4)) {
                     Text(material.name, style = MaterialTheme.typography.labelMedium.copy(fontSize = Type.Support, lineHeight = Type.Support * 1.5f), fontWeight = DesignWeight.SemiBold, color = Palette.TextSecondary, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     if (subject != null && material.subject == null) SubjectUnclassifiedTag()
                     val detail = if (material.type == "document") "${material.pages ?: 0}페이지 · PDF" else "${meetingDuration(material.duration?.toDouble() ?: 0.0)} · MP4"
@@ -512,7 +555,11 @@ private fun ColumnScope.MaterialsPanel(
                 }) { DesignIcon("trash", Modifier.size(Space.S17), if (active) Palette.Line else Palette.MeetingWeak, "${material.name} 삭제") }
             }
         }
-        item { Row(Modifier.fillMaxWidth().padding(top = Space.S24).background(Palette.Canvas, RoundedCornerShape(Corner.R8)).padding(horizontal = Space.S16, vertical = Space.S12), horizontalArrangement = Arrangement.spacedBy(Space.S8)) {
+        if (roomMode && onShareScreen != null && contentTab == "media") item {
+            DesignButton(if (screenSharing) DesignContent.RoomShareScreenStop else DesignContent.RoomShareScreen, onShareScreen, Modifier.fillMaxWidth().padding(top = Space.S12), secondary = true,
+                textStyle = MaterialTheme.typography.labelLarge.copy(color = Palette.Primary), icon = { DesignIcon("screen", Modifier.size(Space.S20), Palette.Primary) })
+        }
+        if (!roomMode) item { Row(Modifier.fillMaxWidth().padding(top = Space.S24).background(Palette.Canvas, RoundedCornerShape(Corner.R8)).padding(horizontal = Space.S16, vertical = Space.S12), horizontalArrangement = Arrangement.spacedBy(Space.S8)) {
             DesignIcon("alert", Modifier.size(Space.S17), Palette.Muted)
             Text("새 자료 또는 화면을 공유하면 기존 공유가 전환됩니다. PDF 50MiB, MP4 500MiB까지 지원합니다.", style = MaterialTheme.typography.bodySmall.copy(fontSize = Type.Caption, lineHeight = Type.Caption * 1.5f), color = Palette.Muted)
         } }

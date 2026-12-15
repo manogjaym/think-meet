@@ -4,7 +4,9 @@ import { useParticipantSpeaking, useParticipantTrack } from "../../lib/livekitMe
 import { Icon } from "../ui"
 import { ParticipantControls, participantControlsVisible, useParticipantControlState } from "./ParticipantControls"
 
-export function VideoTile({ person, small = false, hand = false, self = false, participant, teacher = false, userId = participant?.identity }: {
+export function VideoTile({ person, small = false, hand = false, self = false, participant, teacher = false, userId = participant?.identity, plainName = false }: {
+  /** Lesson room: the name tag shows `person` as given. */
+  plainName?: boolean
   userId?: string
   person: string
   small?: boolean
@@ -33,7 +35,7 @@ export function VideoTile({ person, small = false, hand = false, self = false, p
         <div className="tile-avatar" aria-hidden="true">{initial}</div>
         {!small && <span className="tile-camera-status"><Icon name={camera.enabled ? "video" : "videoOff"} size={14} />{camera.enabled ? "영상 연결 중" : "카메라 꺼짐"}</span>}
       </>}
-      <span className="name-tag">{teacher && <span className="host-label">선생님</span>}{displayName}{self ? " (나)" : ""}</span>
+      <span className="name-tag">{plainName ? person : <>{teacher && <span className="host-label">선생님</span>}{displayName}{self ? " (나)" : ""}</>}</span>
       {hand && <span className="hand-badge"><Icon name="hand" size={17} />손들기</span>}
       <span className={`mic-state ${muted ? "off" : ""}`} title={muted ? "음소거" : "마이크 켜짐"}><Icon name={muted ? "micOff" : "mic"} size={16} /></span>
     </div>

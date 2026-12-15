@@ -1,18 +1,22 @@
 package com.woongjin.thinkmeet.platform
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
 import com.woongjin.thinkmeet.design.DesignButton
 import com.woongjin.thinkmeet.design.DesignWeight
 import com.woongjin.thinkmeet.design.ThinkMeetTheme
@@ -67,16 +71,16 @@ fun RemoteControlRequestCard(serviceReady: Boolean, restrictedHint: Boolean, onO
 @Composable
 fun RemoteControlRequestChip(onExpand: () -> Unit) {
     ThinkMeetTheme {
-        Surface(Modifier.padding(start = Space.S8, end = Space.S8, top = Space.S6, bottom = Space.S12), shape = RoundedCornerShape(Space.S48),
-            color = Palette.White, shadowElevation = Space.S6) {
-            Row(Modifier.padding(start = Space.S16, end = Space.S6, top = Space.S6, bottom = Space.S6), horizontalArrangement = Arrangement.spacedBy(Space.S8),
+        Surface(Modifier.padding(start = Space.S8, end = Space.S8, top = Space.S6, bottom = Space.S12).widthIn(max = Component.RemoteControlCardMaxWidth),
+            shape = RoundedCornerShape(Corner.R24), color = Palette.White, shadowElevation = Space.S6) {
+            Row(Modifier.padding(start = Space.S14, end = Space.S6, top = Space.S6, bottom = Space.S6), horizontalArrangement = Arrangement.spacedBy(Space.S8),
                 verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(Space.S8).background(Palette.Primary, CircleShape))
                 // Short enough for the ~320dp first measurement of wrap-content overlay windows.
                 Text(DesignContent.RemoteControlRequestPending, Modifier.weight(1f, fill = false),
                     style = MaterialTheme.typography.bodySmall.copy(fontSize = Type.Caption, lineHeight = Type.Caption * 1.5f),
                     color = Palette.Ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                DesignButton(DesignContent.RemoteControlShowRequest, onClick = onExpand, secondary = true)
+                OverlayPillButton(DesignContent.RemoteControlShowRequest, onClick = onExpand, secondary = true)
             }
         }
     }
@@ -86,15 +90,31 @@ fun RemoteControlRequestChip(onExpand: () -> Unit) {
 @Composable
 fun RemoteControlActiveBar(blocked: Boolean, onStop: () -> Unit) {
     ThinkMeetTheme {
-        Surface(Modifier.padding(start = Space.S8, end = Space.S8, top = Space.S6, bottom = Space.S12), shape = RoundedCornerShape(Space.S48),
-            color = Palette.White, shadowElevation = Space.S6) {
-            Row(Modifier.padding(start = Space.S16, end = Space.S6, top = Space.S6, bottom = Space.S6), horizontalArrangement = Arrangement.spacedBy(Space.S8),
+        Surface(Modifier.padding(start = Space.S8, end = Space.S8, top = Space.S6, bottom = Space.S12).widthIn(max = Component.RemoteControlCardMaxWidth),
+            shape = RoundedCornerShape(Corner.R24), color = Palette.White, shadowElevation = Space.S6) {
+            Row(Modifier.padding(start = Space.S14, end = Space.S6, top = Space.S6, bottom = Space.S6), horizontalArrangement = Arrangement.spacedBy(Space.S8),
                 verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(Space.S8).background(Palette.Danger, CircleShape))
                 Text(if (blocked) DesignContent.RemoteControlBlocked else DesignContent.RemoteControlActiveStudent, Modifier.weight(1f, fill = false),
                     style = MaterialTheme.typography.bodySmall.copy(fontSize = Type.Caption, lineHeight = Type.Caption * 1.5f),
                     color = if (blocked) Palette.Danger else Palette.Ink, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                DesignButton(DesignContent.RemoteControlStop, onClick = onStop, danger = true)
+                OverlayPillButton(DesignContent.RemoteControlStop, onClick = onStop, danger = true)
+            }
+        }
+    }
+}
+
+/** Concentric pill action button sized to stay cleanly inside overlay pill bars without overflowing or wrapping. */
+@Composable
+private fun OverlayPillButton(text: String, onClick: () -> Unit, secondary: Boolean = false, danger: Boolean = false) {
+    val background = when { danger -> Palette.Danger; secondary -> Palette.White; else -> Palette.Primary }
+    val foreground = if (secondary) Palette.TextSecondary else Palette.White
+    CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides 0.dp) {
+        Surface(onClick = onClick, shape = RoundedCornerShape(Corner.R18), color = background,
+            border = if (secondary) BorderStroke(1.dp, Palette.Line) else null) {
+            Box(Modifier.heightIn(min = Space.S36).padding(horizontal = Space.S12, vertical = Space.S6), contentAlignment = Alignment.Center) {
+                Text(text, color = foreground, style = MaterialTheme.typography.labelMedium.copy(fontSize = Type.Caption, lineHeight = Type.Caption * 1.4f),
+                    fontWeight = DesignWeight.SemiBold, maxLines = 1, softWrap = false)
             }
         }
     }

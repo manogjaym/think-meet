@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, Get, HttpCode, Param, Patch, Post, Put, Req } from '@nestjs/common'
+import { Body, Controller, Delete, Get, HttpCode, Param, Patch, Post, Put, Query, Req } from '@nestjs/common'
 import { ApiTags } from '@nestjs/swagger'
 import type { Request } from 'express'
 import { FeaturePolicy } from '../features'
@@ -11,7 +11,7 @@ import { CurrentUser } from './auth-guard'
 @Controller('api/v1')
 export class LessonsController {
   constructor(readonly lessons: Lessons, readonly features: FeaturePolicy) {}
-  @Get('subjects') subjects(@CurrentUser() user: PublicUser) { return this.lessons.subjects(user) }
+  @Get('subjects') subjects(@CurrentUser() user: PublicUser, @Query('studentId') studentId?: string) { return this.lessons.subjects(user, studentId) }
   @Get('lessons') list(@CurrentUser() user: PublicUser) { return this.lessons.list(user) }
   private requiresSubject(req: Request) { return this.features.capabilities(req.headers).features['classroom.subject-storage'] === true }
   @Post('lessons') create(@CurrentUser() user: PublicUser, @Req() req: Request, @Body() body: LessonInput) {
@@ -22,6 +22,11 @@ export class LessonsController {
   @Post('lesson-series') createSeries(@CurrentUser() user: PublicUser, @Req() req: Request, @Body() body: unknown) {
     return this.lessons.createSeries(user, body, this.requiresSubject(req))
   }
+  // Route feature gating (classroom.schedule) runs in HttpFeatureGuard.
+  @Post('lesson-schedules') createSchedule(@CurrentUser() user: PublicUser, @Body() body: unknown) { return this.lessons.createSchedule(user, body) }
+  @Put('lesson-schedules/:seriesId') replaceSchedule(@CurrentUser() user: PublicUser, @Param('seriesId') seriesId: string, @Body() body: unknown) { return this.lessons.replaceSchedule(seriesId, user, body) }
+  @Delete('lesson-schedules/:seriesId') cancelSchedule(@CurrentUser() user: PublicUser, @Param('seriesId') seriesId: string) { return this.lessons.cancelSchedule(seriesId, user) }
+  @Post('lessons/:id/reschedule') reschedule(@CurrentUser() user: PublicUser, @Param('id') id: string, @Body() body: unknown) { return this.lessons.reschedule(id, user, body) }
   @Get('join/:code') resolve(@CurrentUser() user: PublicUser, @Param('code') code: string) { return this.lessons.resolve(code, user) }
   @Get('lessons/:id') async detail(@CurrentUser() user: PublicUser, @Param('id') id: string) { return this.lessons.dto(await this.lessons.access(id, user)) }
   @Patch('lessons/:id') edit(@CurrentUser() user: PublicUser, @Req() req: Request, @Param('id') id: string, @Body() body: LessonInput) {

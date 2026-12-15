@@ -320,17 +320,13 @@
   .shared-participants .participant-control.annotation span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 }
 
-/* Lesson owner rail: participant videos above the materials card; an opened panel replaces the card. */
+/* Lesson owner rail: participant videos above the materials panel; chat takes the panel's place. */
 .meeting .meeting-panel-container.teacher-rail { gap: var(--space-3); }
-.teacher-rail.shows-materials .side-panel { display: none; }
-/* An opened panel keeps room for its input (chat box, menu items); on short screens the videos above it scroll instead. */
-.teacher-rail:not(.shows-materials) .textbook-participants { flex-shrink: 1; min-height: 0; overflow-y: auto; }
-.teacher-rail:not(.shows-materials) .side-panel { min-height: min(300px, 100%); }
+/* The panel keeps room for its content (tabs, chat box); on short screens the videos above it scroll instead. */
+.teacher-rail .textbook-participants { flex-shrink: 1; min-height: 0; overflow-y: auto; }
+.teacher-rail .side-panel { min-height: min(300px, 100%); }
 /* Spare height goes to the videos first (up to a 16:9-like tile), then to the card. */
 .teacher-rail .textbook-participants.rail-participants { flex: 100 1 0; min-height: 0; max-height: calc(2 * (200px + var(--tm-spacing-s36) + var(--space-2)) + var(--space-2)); }
-/* On short screens keep at least one participant cell (tile + controls + pager) visible; the materials card scrolls instead. */
-.teacher-rail.shows-materials .textbook-participants.rail-participants { min-height: min(160px, 45%); }
-.teacher-rail .materials-card { flex-shrink: 1; }
 .rail-participants .shared-participants { flex-direction: column; gap: var(--space-2); }
 .rail-participants .shared-participants .video-tile {
   flex: 1 1 0;
@@ -342,41 +338,6 @@
 /* With participant controls, each rail cell (tile + controls row) shares the height and the tile shrinks first. */
 .rail-participants .shared-participants > .participant-cell { flex: 1 1 0; min-height: 0; }
 .rail-participants .shared-participants > .participant-cell > .video-tile { flex: 1 1 0; height: auto; min-height: 60px; max-height: 200px; }
-.materials-card {
-  flex: 1 0 auto;
-  min-height: 0;
-  overflow: auto;
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-  padding: var(--space-4);
-  border-radius: var(--tm-radius-r12);
-  background: var(--tm-color-white);
-  color: var(--tm-color-ink);
-  color-scheme: light;
-}
-.materials-card h2 { margin: 0 0 var(--space-1); font-size: var(--type-body); font-weight: var(--weight-bold); line-height: 1.5; }
-.materials-card button {
-  display: flex;
-  flex: none;
-  align-items: center;
-  gap: var(--space-2);
-  min-height: var(--tm-spacing-s44);
-  padding: 0 var(--space-3);
-  border: 0;
-  border-radius: var(--tm-radius-r8);
-  font: inherit;
-  font-size: var(--type-support);
-  font-weight: var(--weight-semibold);
-  text-align: left;
-  cursor: pointer;
-}
-.materials-card button:disabled { opacity: .5; cursor: not-allowed; }
-.materials-card .materials-item { background: var(--tm-color-control-inactive); color: var(--tm-color-ink); }
-.materials-card .materials-item svg { color: var(--tm-color-primary); flex: none; }
-.materials-card .materials-subject { justify-content: center; border: 2px solid var(--tm-color-primary); background: var(--tm-color-white); color: var(--tm-color-primary); }
-.materials-card .materials-homework { justify-content: center; margin-top: var(--space-1); background: var(--tm-color-homework-action); color: var(--tm-color-white); }
-.materials-card .materials-notice { min-height: 1.5em; margin: 0; color: var(--tm-color-muted); font-size: var(--type-caption); line-height: 1.5; }
 .teacher-stage-guide {
   display: flex;
   height: 100%;

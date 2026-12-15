@@ -12,8 +12,8 @@ import androidx.compose.ui.unit.dp
 object DesignVectors {
     private val brand by lazy {
         ImageVector.Builder(name = "brand", defaultWidth = 24.dp, defaultHeight = 24.dp, viewportWidth = 24f, viewportHeight = 24f).apply {
-            addPath(pathData = PathParser().parsePathString("M4 4.5c2.8 0 5.1.8 7 2.3v13c-1.9-1.5-4.2-2.3-7-2.3a1 1 0 0 1-1-1v-11a1 1 0 0 1 1-1Z").toNodes(), fill = SolidColor(Color.Black), stroke = null, strokeLineWidth = 1.8f, strokeLineCap = StrokeCap.Round, strokeLineJoin = StrokeJoin.Round)
-            addPath(pathData = PathParser().parsePathString("M20 4.5c-2.8 0-5.1.8-7 2.3v13c1.9-1.5 4.2-2.3 7-2.3a1 1 0 0 0 1-1v-11a1 1 0 0 0-1-1Z").toNodes(), fill = SolidColor(Color.Black), stroke = null, strokeLineWidth = 1.8f, strokeLineCap = StrokeCap.Round, strokeLineJoin = StrokeJoin.Round)
+            addPath(pathData = PathParser().parsePathString("M4 4.9h9a3.1 3.1 0 0 1 3.1 3.1v8a3.1 3.1 0 0 1-3.1 3.1H4A3.1 3.1 0 0 1 .9 16V8A3.1 3.1 0 0 1 4 4.9ZM4 7.1a.9.9 0 0 0-.9.9v8a.9.9 0 0 0 .9.9h9a.9.9 0 0 0 .9-.9V8a.9.9 0 0 0-.9-.9Z").toNodes(), fill = SolidColor(Color.Black), stroke = null, strokeLineWidth = 1.8f, strokeLineCap = StrokeCap.Round, strokeLineJoin = StrokeJoin.Round)
+            addPath(pathData = PathParser().parsePathString("M13.9 9.9 20.9 5.8Q22.1 5.1 22.1 6.5V17.5Q22.1 18.9 20.9 18.2L13.9 14.1ZM16.1 11.13V12.87L19.9 15.09V8.91Z").toNodes(), fill = SolidColor(Color.Black), stroke = null, strokeLineWidth = 1.8f, strokeLineCap = StrokeCap.Round, strokeLineJoin = StrokeJoin.Round)
         }.build()
     }
     private val globe by lazy {
@@ -300,6 +300,22 @@ object DesignVectors {
             addPath(pathData = PathParser().parsePathString("M7 5H17a2 2 0 0 1 2 2V17a2 2 0 0 1 -2 2H7a2 2 0 0 1 -2 -2V7a2 2 0 0 1 2 -2Z").toNodes(), fill = null, stroke = SolidColor(Color.Black), strokeLineWidth = 1.8f, strokeLineCap = StrokeCap.Round, strokeLineJoin = StrokeJoin.Round)
         }.build()
     }
+    private val menu by lazy {
+        ImageVector.Builder(name = "menu", defaultWidth = 24.dp, defaultHeight = 24.dp, viewportWidth = 24f, viewportHeight = 24f).apply {
+            addPath(pathData = PathParser().parsePathString("M4 7h16M4 12h16M4 17h16").toNodes(), fill = null, stroke = SolidColor(Color.Black), strokeLineWidth = 1.8f, strokeLineCap = StrokeCap.Round, strokeLineJoin = StrokeJoin.Round)
+        }.build()
+    }
+    private val logout by lazy {
+        ImageVector.Builder(name = "logout", defaultWidth = 24.dp, defaultHeight = 24.dp, viewportWidth = 24f, viewportHeight = 24f).apply {
+            addPath(pathData = PathParser().parsePathString("M15 4h4v16h-4M10 8l-4 4 4 4M6 12h10").toNodes(), fill = null, stroke = SolidColor(Color.Black), strokeLineWidth = 1.8f, strokeLineCap = StrokeCap.Round, strokeLineJoin = StrokeJoin.Round)
+        }.build()
+    }
+    private val book by lazy {
+        ImageVector.Builder(name = "book", defaultWidth = 24.dp, defaultHeight = 24.dp, viewportWidth = 24f, viewportHeight = 24f).apply {
+            addPath(pathData = PathParser().parsePathString("M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2z").toNodes(), fill = null, stroke = SolidColor(Color.Black), strokeLineWidth = 1.8f, strokeLineCap = StrokeCap.Round, strokeLineJoin = StrokeJoin.Round)
+            addPath(pathData = PathParser().parsePathString("M4 19V5").toNodes(), fill = null, stroke = SolidColor(Color.Black), strokeLineWidth = 1.8f, strokeLineCap = StrokeCap.Round, strokeLineJoin = StrokeJoin.Round)
+        }.build()
+    }
     fun icon(name: String): ImageVector = when (name) {
         "brand" -> brand
         "globe" -> globe
@@ -351,6 +367,9 @@ object DesignVectors {
         "touch" -> touch
         "home" -> home
         "recents" -> recents
+        "menu" -> menu
+        "logout" -> logout
+        "book" -> book
         else -> error("Unknown shared icon: $name")
     }
 }

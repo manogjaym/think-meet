@@ -10,7 +10,9 @@ test('every app URL maps to one screen and unknown URLs are reported instead of 
     ['/lessons/new', { page: 'screen', screen: 'form', lessonId: undefined }],
     ['/lessons/abc', { page: 'screen', screen: 'detail', lessonId: 'abc' }],
     ['/lessons/abc/edit', { page: 'screen', screen: 'form', lessonId: 'abc' }],
-    ...['created', 'prejoin', 'waiting', 'meeting', 'ended', 'observe'].map(screen => [`/lessons/abc/${screen}`, { page: 'screen', screen, lessonId: 'abc' }]),
+    ...['prejoin', 'waiting', 'meeting', 'ended', 'observe'].map(screen => [`/lessons/abc/${screen}`, { page: 'screen', screen, lessonId: 'abc' }]),
+    // classroom.schedule: the schedule form of one member.
+    ['/lessons/new/student-1', { page: 'screen', screen: 'form', lessonId: undefined }],
     ['/class-notes', { page: 'screen', screen: 'class-notes', lessonId: undefined }],
     ['/students', { page: 'screen', screen: 'students', lessonId: undefined }],
     ['/students/s1/attendance', { page: 'screen', screen: 'attendance', lessonId: undefined }],
@@ -18,9 +20,11 @@ test('every app URL maps to one screen and unknown URLs are reported instead of 
     ['/join/code', { page: 'join', screen: 'home', lessonId: undefined }],
   ]
   for (const [path, expected] of cases) assert.deepEqual(pick(parseRoute(path)), expected, path)
-  for (const path of ['/foo', '/lessons/abc/garbage', '/lessons/abc/edit/more', '/students/s1', '/join', '/class-notes/x'])
+  // '/lessons/abc/created' was the old booking-complete page.
+  for (const path of ['/foo', '/lessons/abc/garbage', '/lessons/abc/created', '/lessons/new/s1/more', '/lessons/abc/edit/more', '/students/s1', '/join', '/class-notes/x'])
     assert.equal(parseRoute(path).page, 'unknown', path)
   assert.equal(parseRoute('/students/s%201/attendance').studentId, 's 1')
+  assert.equal(parseRoute('/lessons/new/s%201').studentId, 's 1')
   assert.equal(parseRoute('/join/a%2Fb').joinCode, 'a/b')
   assert.equal(parseRoute('/error/kicked').exception, 'kicked')
   assert.equal(parseRoute('/error/whatever').exception, 'failed')
@@ -35,7 +39,7 @@ test('screen navigation targets round-trip through the parser', () => {
   assert.deepEqual(screenPath('prejoin', current), { to: '/lessons/abc/prejoin', state: { from: '/lessons/abc' } })
   assert.deepEqual(screenPath('exception', current), { to: '/error/failed?lesson=abc' })
   assert.deepEqual(screenPath('meeting', { ...current, lessonId: undefined }), { to: '/' })
-  for (const next of ['home', 'students', 'detail', 'created', 'prejoin', 'waiting', 'meeting', 'ended']) {
+  for (const next of ['home', 'students', 'detail', 'prejoin', 'waiting', 'meeting', 'ended']) {
     const { to } = screenPath(next, current)
     const [pathname, search = ''] = to.split('?')
     assert.equal(parseRoute(pathname, search).screen, next, to)

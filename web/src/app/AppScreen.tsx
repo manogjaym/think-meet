@@ -3,12 +3,16 @@ import type { Location, NavigateFunction } from "react-router-dom"
 import { designContent } from "../generated/design-content"
 import { call, displayLesson, type ApiLesson, type JoinResult, type User } from "../lib/api"
 import type { Screen } from "../models"
-import { exceptionType, joinCodeFrom, type Route } from "../routes"
+import { exceptionType, type Route } from "../routes"
 import { ClassNotes } from "../screens/ClassNotes"
 import { Home, type HomeView } from "../screens/Home"
 import type { JoinDevices } from "../screens/Join"
-import { Created, Detail, Form } from "../screens/Lessons"
-import { AttendanceStudents, StudentAttendance } from "../screens/StudentAttendance"
+import { Detail } from "../screens/Lessons"
+import { LessonChange, ScheduleForm, ScheduleMembers } from "../screens/Schedule"
+import { MemberDetail, MemberList, RecordDetail, TeacherRecords } from "../screens/Records"
+import { memberSchedules } from "../lib/lessonRecords"
+import { useFeature } from "../lib/useFeature"
+import { FEATURE_IDS } from "../generated/feature-policy"
 import { Status } from "./Status"
 
 const Prejoin = lazy(() => import("../screens/Join").then((m) => ({ default: m.Prejoin })))
@@ -25,7 +29,7 @@ export type AppScreenProps = {
   setScreen: (next: Screen) => void
   rememberScroll: () => void
   onLogout: () => void
-  features: { notes: boolean; attendance: boolean; prejoin: boolean }
+  features: { notes: boolean; attendance: boolean; prejoin: boolean; schedule: boolean }
   directory: { lessons: ApiLesson[]; students: User[]; loading: boolean; error: string; refresh: () => Promise<void> | void }
   detail: { selected: ApiLesson | null; setSelected: (lesson: ApiLesson) => void; detailLoading: boolean; detailError: unknown }
   homeView: HomeView
@@ -57,13 +61,10 @@ export function AppScreen(props: AppScreenProps) {
   if (selected && currentMeetingKey) shownMeeting.current = { key: currentMeetingKey, lesson: selected }
   const lesson = selected ?? (currentMeetingKey && shownMeeting.current?.key === currentMeetingKey ? shownMeeting.current.lesson : null)
   const lessonRole = lesson?.teacher.id === user.id ? "teacher" : "student"
+  const scheduleEdit = useFeature(FEATURE_IDS.ClassroomScheduleEdit)
   const directoryGate = (ready: () => ReactElement) => loading ? <Status /> : error ? <Status error={error} retry={() => void refresh()} /> : ready()
-  const created = (item: ApiLesson, count?: number) => {
-    detail.setSelected(item)
-    void refresh()
-    navigate(`/lessons/${item.id}/created`, count && count > 1 ? { state: { seriesCount: count } } : undefined)
-  }
-
+  /** classroom.schedule: back to the schedule with a short notice of what was saved. */
+  const scheduleDone = (notice: string) => { void refresh(); navigate("/", { state: { notice } }) }
   if (route.page !== "screen") return <Status />
   if (screen === "exception")
     return <Exception setScreen={setScreen} type={route.exception} message={(location.state as { message?: string } | null)?.message} onLogout={props.onLogout} />
@@ -79,28 +80,61 @@ export function AppScreen(props: AppScreenProps) {
         setScreen={setScreen}
         onOpen={(item) => { rememberScroll(); navigate(`/lessons/${item.id}`) }}
         onJoin={(item) => { if (item) { rememberScroll(); navigate(`/lessons/${item.id}/prejoin`, { state: { from: "/" } }) } }}
-        onJoinCode={async (value) => {
-          const item = await call("resolveLesson", { params: { code: joinCodeFrom(value, window.location.origin) } })
-          navigate(`/lessons/${item.id}/prejoin`)
-        }}
+        onEdit={(item) => { rememberScroll(); navigate(`/lessons/${item.id}/edit`) }}
+        members={user.role === "teacher" ? students.length : undefined}
+        onMembers={features.attendance ? () => setScreen("students") : undefined}
       />
     ))
   if (screen === "class-notes")
     return features.notes ? <ClassNotes key={user.id} role={user.role} tab={route.notesTab} onTab={tab => navigate(`/class-notes?tab=${tab}`, { replace: true })} /> : <Status error="수업 노트를 이용할 수 없어요." />
+  const openRecord = (id: string) => { rememberScroll(); navigate(`/lessons/${id}`) }
+  const makeSchedule = (studentId: string) => { rememberScroll(); navigate(`/lessons/new/${studentId}`) }
+  if (screen === "records")
+    return directoryGate(() => user.role !== "teacher" ? <Exception type="account" setScreen={setScreen} /> : (
+      <main className="page rec-page" aria-label={designContent.recordsTitle}>
+        <header className="rec-members-head"><h1>{designContent.recordsTitle}</h1><span>{designContent.recordsLead}</span></header>
+        <TeacherRecords lessons={lessons} user={user} onOpen={openRecord} />
+      </main>
+    ))
   if (screen === "students" || screen === "attendance")
-    return !features.attendance ? <Status error={designContent.attendanceUnavailable} />
-      : screen === "students" ? <AttendanceStudents key={user.id} />
-      : <StudentAttendance key={user.id} studentId={route.studentId!} />
+    return !features.attendance ? <Status error={designContent.attendanceUnavailable} /> : directoryGate(() =>
+      screen === "students" ? <MemberList key={user.id} students={students} lessons={lessons} onOpen={id => { rememberScroll(); navigate(`/students/${encodeURIComponent(id)}/attendance`) }}
+        onMakeSchedule={features.schedule ? makeSchedule : undefined} />
+      : <MemberDetail key={`${user.id}:${route.studentId}`} studentId={route.studentId!} tab={route.memberTab} lessons={lessons} user={user} students={students}
+        onTab={tab => navigate(`/students/${encodeURIComponent(route.studentId!)}/attendance?tab=${tab}`, { replace: true })}
+        onBack={() => setScreen("students")} onOpenRecord={openRecord}
+        onEditSchedule={scheduleEdit ? schedule => { rememberScroll(); navigate(`/students/${encodeURIComponent(route.studentId!)}/schedule/${schedule.seriesId}`) } : undefined}
+        onMakeSchedule={features.schedule ? () => makeSchedule(route.studentId!) : undefined} />)
+  if (screen === "form" && !features.schedule) return <Status error={designContent.scheduleUnavailable} />
   if (screen === "form" && !lessonId)
-    return directoryGate(() => user.role === "teacher"
-      ? <Form key="new" students={students} lessons={lessons} teacherId={user.id} setScreen={setScreen} onCreated={created} />
-      : <Exception type="account" setScreen={setScreen} />)
+    return directoryGate(() => {
+      if (user.role !== "teacher") return <Exception type="account" setScreen={setScreen} />
+      const member = route.studentId ? students.find(student => student.id === route.studentId) : undefined
+      if (route.studentId && !member) return <Exception type="invalid" setScreen={setScreen} />
+      // classroom.schedule-edit: the member's weekly schedule, edited from the next lesson on.
+      if (member && route.seriesId) {
+        const schedule = scheduleEdit ? memberSchedules(lessons, member.id, Date.now()).find(item => item.seriesId === route.seriesId) : undefined
+        if (!schedule) return <Exception type="invalid" setScreen={setScreen} />
+        const back = `/students/${encodeURIComponent(member.id)}/attendance`
+        return <ScheduleForm key={schedule.seriesId} student={member} series={{ seriesId: schedule.seriesId, count: schedule.count, plan: { date: schedule.from, time: schedule.time, repeat: true, weekdays: schedule.weekdays, weeks: 4, until: schedule.until } }}
+          // The schedule's own upcoming lessons are not conflicts: they are the ones being moved.
+          lessons={lessons.filter(item => !(item.seriesId === schedule.seriesId && item.status === "SCHEDULED")).map(displayLesson)}
+          onBack={() => navigate(back)} onDone={notice => { void refresh(); navigate(back, { state: { notice } }) }} />
+      }
+      return member
+        ? <ScheduleForm key={member.id} student={member} lessons={lessons.map(displayLesson)} onBack={() => navigate("/lessons/new")} onDone={scheduleDone} />
+        : <ScheduleMembers students={students} onBack={() => setScreen("home")} onPick={student => { rememberScroll(); navigate(`/lessons/new/${student.id}`) }} />
+    })
   if (detail.detailLoading && !lesson) return <Status />
   if (detail.detailError)
     return <Exception type={exceptionType(detail.detailError)} setScreen={setScreen} message={detail.detailError instanceof Error ? detail.detailError.message : undefined} />
   if (!lesson) return <Status />
   switch (screen) {
     case "detail":
+      // A teacher's finished or cancelled lesson opens as its record (mockup 수업 기록 · 한 수업 자세히).
+      if (lessonRole === "teacher" && (lesson.status === "ENDED" || lesson.status === "CANCELLED"))
+        return directoryGate(() => <main className="page rec-page"><RecordDetail lesson={lesson} lessons={lessons} user={user}
+          onBack={() => navigate(-1)} onMember={features.attendance ? id => navigate(`/students/${encodeURIComponent(id)}/attendance?tab=records`) : undefined} /></main>)
       return (
         <Detail
           lesson={lesson}
@@ -116,11 +150,8 @@ export function AppScreen(props: AppScreenProps) {
       )
     case "form":
       return directoryGate(() => lesson.teacher.id === user.id && lesson.status === "SCHEDULED"
-        ? <Form key={lesson.id} students={students} lessons={lessons} teacherId={user.id} lesson={lesson}
-            setScreen={(next) => next === "home" ? navigate(`/lessons/${lesson.id}`) : setScreen(next)} onCreated={created} />
-        : <Exception type="account" message="예정된 본인 수업만 수정할 수 있어요." setScreen={setScreen} />)
-    case "created":
-      return <Created lesson={lesson} setScreen={setScreen} seriesCount={(location.state as { seriesCount?: number } | null)?.seriesCount} />
+        ? <LessonChange key={lesson.id} lesson={lesson} lessons={lessons.map(displayLesson)} onBack={() => setScreen("home")} onDone={scheduleDone} />
+        : <Exception type="account" message={designContent.changeUnavailable} setScreen={setScreen} />)
     case "prejoin":
       return lesson.status === "CANCELLED" || lesson.status === "ENDED"
         ? <Exception type={lesson.status === "CANCELLED" ? "cancelled" : "ended"} setScreen={setScreen} />
@@ -178,6 +209,7 @@ export function AppScreen(props: AppScreenProps) {
       // meeting.observer: only admin and parent accounts watch lessons (ObserverApp in App.tsx).
       return <Exception type="account" setScreen={setScreen} />
     default:
-      return <Ended lesson={lesson} user={user} role={lessonRole} setScreen={setScreen} onRecords={() => navigate("/class-notes?tab=records")} />
+      return <Ended lesson={lesson} lessons={lessons.map(displayLesson)} user={user} role={lessonRole} setScreen={setScreen} // Teachers open this lesson's record; students open their saved screens.
+        onRecords={() => navigate(lessonRole === "teacher" ? `/lessons/${lesson.id}` : "/class-notes?tab=records")} />
   }
 }

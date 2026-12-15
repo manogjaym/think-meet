@@ -63,6 +63,8 @@ data class Lesson(
     val nextLessonId: String? = null,
     val participants: List<LessonParticipant> = emptyList(),
     val attendance: List<Attendance> = emptyList(),
+    @EncodeDefault(EncodeDefault.Mode.NEVER)
+    val seriesId: String? = null,
 ) {
     val canJoin: Boolean get() = status == "SCHEDULED" || status == "LIVE"
     val isOpen: Boolean get() = accessMode == "OPEN"
@@ -622,4 +624,89 @@ data class ObserveResult(
     val lesson: Lesson,
     val token: String,
     val livekitUrl: String,
+)
+
+@Serializable
+data class LessonScheduleRepeat(
+    val weekdays: List<Int>,
+    val until: String,
+)
+
+@Serializable
+data class LessonScheduleInput(
+    val studentId: String,
+    val startsAt: String,
+    val repeat: LessonScheduleRepeat? = null,
+    val skipConflicts: Boolean = false,
+)
+
+@Serializable
+data class LessonSchedule(
+    val lessons: List<Lesson>,
+    val skipped: List<String>,
+)
+
+typealias LessonRescheduleScope = String
+
+@Serializable
+data class LessonRescheduleInput(
+    val startsAt: String,
+    val scope: LessonRescheduleScope = "ONE",
+)
+
+@Serializable
+data class LessonReschedule(
+    val lessons: List<Lesson>,
+)
+
+@Serializable
+data class HomeworkTarget(
+    val teacherName: String?,
+    val subjects: List<TeacherSubject>,
+)
+
+@Serializable
+data class HomeworkPage(
+    val id: String,
+    val original: ClassNoteImage,
+    val correction: ClassNoteImage?,
+    val draft: Boolean,
+)
+
+@Serializable
+data class Homework(
+    val id: String,
+    val studentId: String,
+    val studentName: String,
+    val teacherName: String,
+    @EncodeDefault(EncodeDefault.Mode.NEVER)
+    val subject: TeacherSubject? = null,
+    val submittedAt: String,
+    val status: String,
+    val pages: List<HomeworkPage>,
+)
+
+@Serializable
+data class HomeworkStudent(
+    val student: User,
+    val pending: Int,
+    val marked: Int,
+)
+
+@Serializable
+data class HomeworkStroke(
+    val color: String,
+    val width: Double,
+    val points: List<Double>,
+)
+
+@Serializable
+data class HomeworkMarking(
+    val draft: Boolean,
+    val strokes: List<HomeworkStroke>,
+)
+
+@Serializable
+data class HomeworkSubjectInput(
+    val subjectId: String,
 )

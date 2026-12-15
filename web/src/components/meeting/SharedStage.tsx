@@ -179,6 +179,7 @@ export function SharedStage({ user, snapshot, room, command, previews, sendPrevi
     const video = videoRef.current
     if (!video || !screenTrack) return
     setVideoReady(false)
+    if ("setPlayoutDelay" in screenTrack && typeof screenTrack.setPlayoutDelay === "function") screenTrack.setPlayoutDelay(0)
     screenTrack.attach(video)
     measureVideo(video)
     return () => { screenTrack.detach(video) }
@@ -346,9 +347,13 @@ export function SharedStage({ user, snapshot, room, command, previews, sendPrevi
         <button disabled={controlPending} onClick={() => void execute("assistance.control.stop", { sessionId: assistance.id })}><Icon name="close" size={17} />{designContent.remoteControlEnd}</button>
       </>}</div>
   const mediaControls = <div className="media-controls"><button aria-label="영상 재생" className={share.playing ? "active" : ""} disabled={!canControl || controlPending} onClick={() => void execute("media.update", { playing: true, position: videoRef.current?.currentTime || 0 })}><Icon name="play" size={17} />재생</button><button aria-label="영상 정지" className={!share.playing ? "active" : ""} disabled={!canControl || controlPending} onClick={() => void execute("media.update", { playing: false, position: videoRef.current?.currentTime || 0 })}><Icon name="pause" size={17} />정지</button><input aria-label="영상 재생 위치" type="range" min={0} max={Number.isFinite(duration) ? duration : 0} step={.1} value={Math.min(position, Number.isFinite(duration) ? duration : 0)} disabled={!canControl || controlPending} onChange={event => void execute("media.update", { playing: share.playing, position: Number(event.target.value) })} /><span>{formatDuration(position)} / {formatDuration(duration)}</span></div>
+  const assistHint = !canPoint ? designContent.remoteAssistGeometryWaiting
+    : controlTool || remoteDraw ? null
+    : remoteAnnotationEnabled && assistance?.annotation === false ? designContent.remoteAssistAnnotationUnavailable
+    : designContent.remoteAssistActive
   return <div className={`shared-stage ${textbookLayout ? "textbook-stage" : ""} ${dockedParticipants ? "textbook-stage-docked" : ""}`}>
     <div ref={contentRef} className="shared-content live-shared-content">
-      {remoteActive && canControl && <p className="remote-assist-hint" role="status">{!canPoint ? designContent.remoteAssistGeometryWaiting : controlTool ? designContent.remoteControlActive : remoteDraw ? designContent.remoteAssistActiveAnnotate : remoteAnnotationEnabled && assistance?.annotation === false ? designContent.remoteAssistAnnotationUnavailable : designContent.remoteAssistActive}</p>}
+      {remoteActive && canControl && assistHint && <p className="remote-assist-hint" role="status">{assistHint}</p>}
       {loading && <p className="live-stage-message">문서를 불러오는 중이에요.</p>}
       {share.type === "screen" && !screenTrack && <p className="live-stage-message">공유 화면 연결을 기다리고 있어요.</p>}
       <div ref={surfaceRef} className="content-surface" style={{ width, height, maxWidth: "none", display: loading || share.type === "screen" && !screenTrack ? "none" : undefined }}>
@@ -419,7 +424,10 @@ export function SharedParticipants({ snapshot, user, room, docked = false, rail 
   const personParticipant = (id: string) => participants.find(person => person.identity === id)
 
   return <div ref={areaRef} className={`shared-participant-gallery ${docked ? "textbook-participants" : ""} ${docked && rail ? "rail-participants" : ""}`}>
-      <div id={controlsId} className="shared-participants" style={{ "--shared-tile-height": `${participantTileHeight}px` } as CSSProperties}>{!docked && <div className="shared-participants-title"><Icon name="users" size={14} />{canControl ? `참여자 ${people.length}명` : "선생님"}</div>}{people.slice(participantPages.start, participantPages.end).map(({ user: person, raised }) => { const participant = personParticipant(person.id); return <VideoTile key={person.id} userId={person.id} person={person.name} teacher={person.id === snapshot.lesson.teacher.id} participant={participant} small={!(docked && rail)} self={person.id === user.id} hand={raised} /> })}{!people.length && <div className="shared-participants-empty"><Icon name="users" size={18} />입장 대기 중</div>}</div>
+      <div id={controlsId} className="shared-participants" style={{ "--shared-tile-height": `${participantTileHeight}px` } as CSSProperties}>{!docked && <div className="shared-participants-title"><Icon name="users" size={14} />{canControl ? `참여자 ${people.length}명` : "선생님"}</div>}{people.slice(participantPages.start, participantPages.end).map(({ user: person, raised }) => { const participant = personParticipant(person.id); const isTeacher = person.id === snapshot.lesson.teacher.id, isSelf = person.id === user.id
+        // Lesson room name tags: "나", "나 (선생님)", "○○○ 선생님".
+        const roomName = !snapshot.instruction ? undefined : isSelf ? (isTeacher ? designContent.roomSelfTeacher : designContent.roomSelf) : isTeacher ? designContent.roomTeacherName.replace("{teacher}", person.name) : person.name
+        return <VideoTile key={person.id} userId={person.id} person={roomName ?? person.name} plainName={!!roomName} teacher={person.id === snapshot.lesson.teacher.id} participant={participant} small={!(docked && rail)} self={person.id === user.id} hand={raised} /> })}{!people.length && <div className="shared-participants-empty"><Icon name="users" size={18} />입장 대기 중</div>}</div>
       <ParticipantPagination page={participantPages.page} pageCount={participantPages.pageCount} start={participantPages.start} end={participantPages.end} total={people.length} onPageChange={participantPages.setPage} compact controlsId={controlsId} />
     </div>
 }

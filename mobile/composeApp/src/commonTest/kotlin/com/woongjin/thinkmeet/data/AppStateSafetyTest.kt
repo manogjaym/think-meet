@@ -9,6 +9,7 @@ import io.ktor.client.engine.mock.respond
 import io.ktor.client.plugins.HttpTimeout
 import io.ktor.http.HttpMethod
 import io.ktor.http.HttpStatusCode
+import io.ktor.http.content.TextContent
 import io.ktor.http.headersOf
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -294,35 +295,36 @@ class AppStateSafetyTest {
     }
 
     @Test
-    fun newAndEditFormsSaveToTheirOwnDestination() = runTest {
-        val created = lesson.copy(id = "new-lesson")
-        val edited = created.copy(title = "수정한 수업")
-        var saved: Lesson? = null
-        val mutations = mutableListOf<Pair<HttpMethod, String>>()
+    fun scheduleAndChangeReturnHomeWithANoticeAndServerErrorsStayOnTheForm() = runTest {
+        val student = User("student", "student1", "이서윤", "student")
+        val created = lesson.copy(id = "new-lesson", students = listOf(student), seriesId = "series")
+        val later = created.copy(id = "later-lesson", startsAt = "2027-01-08T07:00:00Z")
+        var saved = emptyList<Lesson>()
+        var conflict = true
+        val bodies = mutableListOf<String>()
         val engine = MockEngine(MockEngineConfig().apply {
             dispatcher = StandardTestDispatcher(testScheduler)
             addHandler { request ->
                 val path = request.url.encodedPath
-                val body = when {
-                    path == "/api/v1/auth/me" -> ThinkMeetJson.encodeToString(teacher)
-                    path == "/api/v1/students" -> "[]"
-                    path == "/api/v1/lessons" && request.method == HttpMethod.Get ->
-                        ThinkMeetJson.encodeToString(listOfNotNull(saved))
-                    path == "/api/v1/lessons" && request.method == HttpMethod.Post -> {
-                        mutations += request.method to path
-                        saved = created
-                        ThinkMeetJson.encodeToString(created)
+                if (request.method == HttpMethod.Post) bodies += (request.body as TextContent).text
+                when {
+                    // A server answer replaces the baseline, so it lists every feature the screens use.
+                    path == "/api/v1/capabilities" -> respond(ThinkMeetJson.encodeToString(
+                        CapabilitiesResponse(ContractProtocol.Revision, ContractProtocol.Features.associate { it.id to true })), headers = jsonHeaders)
+                    path == "/api/v1/auth/me" -> respond(ThinkMeetJson.encodeToString(teacher), headers = jsonHeaders)
+                    path == "/api/v1/students" -> respond(ThinkMeetJson.encodeToString(listOf(student)), headers = jsonHeaders)
+                    path == "/api/v1/lessons" -> respond(ThinkMeetJson.encodeToString(saved), headers = jsonHeaders)
+                    path == "/api/v1/lesson-schedules" && conflict -> {
+                        conflict = false
+                        respond("""{"code":"CONFLICT","message":"다른 수업과 시간이 겹쳐요."}""", HttpStatusCode.Conflict, jsonHeaders)
                     }
-                    path == "/api/v1/lessons/new-lesson" && request.method == HttpMethod.Patch -> {
-                        mutations += request.method to path
-                        saved = edited
-                        ThinkMeetJson.encodeToString(edited)
+                    path == "/api/v1/lesson-schedules" -> {
+                        saved = listOf(created, later)
+                        respond(ThinkMeetJson.encodeToString(LessonSchedule(saved, listOf("2027-01-15"))), headers = jsonHeaders)
                     }
-                    path == "/api/v1/lessons/new-lesson" && request.method == HttpMethod.Get ->
-                        ThinkMeetJson.encodeToString(saved)
+                    path == "/api/v1/lessons/new-lesson/reschedule" -> respond(ThinkMeetJson.encodeToString(LessonReschedule(saved)), headers = jsonHeaders)
                     else -> error("Unexpected request: ${request.method} $path")
                 }
-                respond(body, headers = jsonHeaders)
             }
         })
         val client = HttpClient(engine) { install(HttpTimeout) }
@@ -331,22 +333,74 @@ class AppStateSafetyTest {
             runCurrent()
             controller.form()
             assertEquals(Route.Create, controller.state.value.route)
-            val input = LessonInput(title = created.title, startsAt = created.startsAt, endsAt = null)
-            controller.save(input)
+            controller.schedule(student)
+            val input = LessonScheduleInput(student.id, created.startsAt, LessonScheduleRepeat(listOf(5), "2027-01-15"), skipConflicts = true)
+            // An overlap the server finds stays on the form as an error.
+            controller.createSchedule(input)
             runCurrent()
-            assertEquals(Route.Created(created), controller.state.value.route)
-            controller.open(created)
+            assertEquals(Route.Schedule(student), controller.state.value.route)
+            assertEquals("다른 수업과 시간이 겹쳐요.", controller.state.value.error)
+            assertNull(controller.state.value.notice)
+            controller.createSchedule(input)
             runCurrent()
-            val detail = assertIs<Route.Detail>(controller.state.value.route)
-            controller.edit(detail.lesson)
+            assertEquals(Route.Home, controller.state.value.route)
+            assertEquals("이서윤 수업 2회를 만들었어요 · 겹치는 1회는 뺐어요", controller.state.value.notice)
+            assertNull(controller.state.value.error)
+            assertEquals(saved, controller.state.value.lessons)
+            assertEquals(input, ThinkMeetJson.decodeFromString<LessonScheduleInput>(bodies.last()))
+            // Opening another screen drops the notice; a change of the following lessons reports how many moved.
+            controller.edit(created)
             assertEquals(Route.Edit(created), controller.state.value.route)
-            controller.detail()
-            assertEquals(Route.Detail(created), controller.state.value.route)
-            controller.edit(detail.lesson)
-            controller.save(input.copy(title = edited.title))
+            assertNull(controller.state.value.notice)
+            controller.reschedule("2027-01-01T08:00:00Z", "FOLLOWING")
             runCurrent()
-            assertEquals(Route.Detail(edited), controller.state.value.route)
-            assertEquals(listOf(HttpMethod.Post to "/api/v1/lessons", HttpMethod.Patch to "/api/v1/lessons/new-lesson"), mutations)
+            assertEquals(Route.Home, controller.state.value.route)
+            assertEquals("이서윤 수업 2회의 시간을 바꿨어요", controller.state.value.notice)
+            assertEquals(LessonRescheduleInput("2027-01-01T08:00:00Z", "FOLLOWING"), ThinkMeetJson.decodeFromString<LessonRescheduleInput>(bodies.last()))
+            controller.dismissNotice()
+            assertNull(controller.state.value.notice)
+        } finally { controller.close(); client.close() }
+    }
+
+    @Test
+    fun scheduleRowsReturnHomeAfterCancelAndRememberThePrejoinOrigin() = runTest {
+        var cancelled = false
+        val engine = MockEngine(MockEngineConfig().apply {
+            dispatcher = StandardTestDispatcher(testScheduler)
+            addHandler { request ->
+                val current = if (cancelled) lesson.copy(status = "CANCELLED") else lesson
+                val body = when (request.url.encodedPath) {
+                    "/api/v1/auth/me" -> ThinkMeetJson.encodeToString(teacher)
+                    "/api/v1/students" -> "[]"
+                    "/api/v1/lessons" -> ThinkMeetJson.encodeToString(listOf(current))
+                    "/api/v1/lessons/lesson" -> ThinkMeetJson.encodeToString(current)
+                    "/api/v1/lessons/lesson/cancel" -> { cancelled = true; ThinkMeetJson.encodeToString(lesson.copy(status = "CANCELLED")) }
+                    else -> error("Unexpected request: ${request.url.encodedPath}")
+                }
+                respond(body, headers = jsonHeaders)
+            }
+        })
+        val client = HttpClient(engine) { install(HttpTimeout) }
+        val controller = AppState(ThinkMeetApi(client, "https://example.test"), backgroundScope)
+        try {
+            runCurrent()
+            // A schedule row opens prejoin directly, so back returns home; from the detail screen it returns there.
+            controller.prejoin(lesson)
+            runCurrent()
+            assertEquals(Route.Prejoin(lesson), controller.state.value.route)
+            controller.open(lesson)
+            runCurrent()
+            controller.prejoin(lesson)
+            runCurrent()
+            assertEquals(Route.Prejoin(lesson, fromDetail = true), controller.state.value.route)
+            // Cancelling from the change screen returns to the schedule with a notice instead of the detail screen.
+            controller.edit(lesson)
+            controller.cancel()
+            runCurrent()
+            assertTrue(cancelled)
+            assertEquals(Route.Home, controller.state.value.route)
+            assertEquals("초대 학생 없음 수업을 취소했어요", controller.state.value.notice)
+            assertEquals(listOf("CANCELLED"), controller.state.value.lessons.map { it.status })
         } finally { controller.close(); client.close() }
     }
 

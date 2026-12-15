@@ -14,9 +14,11 @@ type Props = {
   markUnclassified?: boolean
   onOpen: (id: string, page: number) => Promise<void>
   onDelete: (material: Material) => Promise<void>
+  /** Lesson room: pressing a page puts it on stage at once; there is no separate open button. */
+  direct?: boolean
 }
 
-export function TextbookPicker({ materials, share, busy, connected, markUnclassified = false, onOpen, onDelete }: Props) {
+export function TextbookPicker({ materials, share, busy, connected, markUnclassified = false, onOpen, onDelete, direct = false }: Props) {
   const [selection, setSelection] = useState<{ id: string; page: number }>()
   const material = materials.find(item => item.id === selection?.id)
     ?? materials.find(item => item.id === share?.materialId) ?? materials[0]
@@ -36,13 +38,14 @@ export function TextbookPicker({ materials, share, busy, connected, markUnclassi
       <button className="content-delete" disabled={busy || share?.materialId === material.id} aria-label={`${material.name} 삭제`}
         onClick={() => void onDelete(material)}><Icon name="trash" size={17} /></button>
     </div>
-    <TextbookPages key={material.id} material={material} page={page} busy={busy} connected={connected}
+    <TextbookPages key={material.id} material={material} page={page} busy={busy} connected={connected} direct={direct}
       onSelect={page => setSelection({ id: material.id, page })}
       onOpen={page => { setSelection({ id: material.id, page }); return onOpen(material.id, page) }} />
   </>
 }
 
-function TextbookPages({ material, page, busy, connected, onSelect, onOpen }: {
+function TextbookPages({ material, page, busy, connected, direct, onSelect, onOpen }: {
+  direct: boolean
   material: Material
   page: number
   busy: boolean
@@ -98,7 +101,7 @@ function TextbookPages({ material, page, busy, connected, onSelect, onOpen }: {
       {Array.from({ length: count }, (_, index) => {
         const number = index + 1
         return <button className="textbook-page" data-textbook-page={number} key={number}
-          aria-pressed={selected === number} disabled={busy} onClick={() => onSelect(number)}>
+          aria-pressed={selected === number} disabled={busy || (direct && !connected)} onClick={() => direct ? void onOpen(number) : onSelect(number)}>
           <div className="textbook-thumbnail">
             {visible.has(number) && <TextbookThumbnail pdf={pdf} page={number} onError={() => setFailed(true)} />}
           </div>
@@ -106,8 +109,8 @@ function TextbookPages({ material, page, busy, connected, onSelect, onOpen }: {
         </button>
       })}
     </div>}
-    <button className="primary textbook-open" disabled={!pdf || !count || busy || !connected}
-      onClick={() => void onOpen(selected)}>{copy.textbookOpenPage.replace("{page}", String(selected))}</button>
+    {!direct && <button className="primary textbook-open" disabled={!pdf || !count || busy || !connected}
+      onClick={() => void onOpen(selected)}>{copy.textbookOpenPage.replace("{page}", String(selected))}</button>}
   </>
 }
 

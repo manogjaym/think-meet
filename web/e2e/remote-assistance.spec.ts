@@ -189,7 +189,7 @@ async function activateDevice(page: Page, platform: "Android" | "iOS") {
 
 test("Android student session starts with the pointer and saves pen strokes for the student's screen", async ({ page }) => {
   await activateDevice(page, "Android")
-  await expect(page.locator(".remote-assist-hint")).toHaveText("포인터로 위치를 알리거나 펜으로 학생 화면에 판서해 주세요")
+  await expect(page.locator(".remote-assist-hint")).toHaveCount(0)
   await expect(page.getByRole("button", { name: "포인터", exact: true })).toHaveAttribute("aria-pressed", "true")
   await expect(page.getByRole("button", { name: "판서 종료", exact: true })).toHaveCount(0)
   const surface = page.locator(".content-surface")
@@ -247,7 +247,7 @@ for (const [name, size] of Object.entries({ phone: { width: 390, height: 844 }, 
   await page.getByRole("button", { name: "학생 조작 허용", exact: true }).click()
   const tool = page.getByRole("button", { name: "조작", exact: true })
   await expect(tool).toHaveAttribute("aria-pressed", "true")
-  await expect(page.locator(".remote-assist-hint")).toHaveText("학생 화면을 누르거나 끌어서 학생 기기를 조작해 주세요")
+  await expect(page.locator(".remote-assist-hint")).toHaveCount(0)
   if (process.env.ASSISTANCE_EVIDENCE_DIR) {
     const hidden = await page.addStyleTag({ content: ".fixture-controls { display:none !important; }" })
     await page.screenshot({ animations: "disabled", path: path.join(process.env.ASSISTANCE_EVIDENCE_DIR, `web-${name}-teacher-remote-control.png`) })

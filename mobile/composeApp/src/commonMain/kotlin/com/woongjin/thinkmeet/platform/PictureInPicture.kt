@@ -62,6 +62,8 @@ interface PictureInPictureController {
     /** Taps on [setActions] buttons. Platforms without app PiP buttons never emit. */
     val actions: Flow<PipAction> get() = emptyFlow()
     fun setActions(actions: List<PipAction>) {}
+    /** Marks whether the current PiP presentation belongs to student mirroring (closing PiP must not leave the class). */
+    fun setMirroring(active: Boolean) {}
     /** Return a PiP presentation to the full-screen classroom. No-op when already full screen. */
     fun restore() {}
     /** A short system message that stays visible while the app is only a PiP window. */

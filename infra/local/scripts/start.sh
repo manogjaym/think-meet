@@ -42,7 +42,7 @@ import os
 import sys
 from local_stack import read_env
 
-port = os.environ.get('HTTPS_PORT', read_env().get('HTTPS_PORT')) or '443'
+port = os.environ.get('HTTPS_PORT', read_env().get('HTTPS_PORT')) or '31000'
 print(sys.argv[1] if port == '443' else f'{sys.argv[1]}:{port}')
 PY
     )

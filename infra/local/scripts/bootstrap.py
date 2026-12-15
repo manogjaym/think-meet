@@ -25,7 +25,7 @@ def load_env():
         return env
     address = os.environ.get('LAN_IP') or detect_lan_ip()
     db_password = secrets.token_hex(24)
-    port = os.environ.get('HTTPS_PORT', '443')
+    port = os.environ.get('HTTPS_PORT', '31000')
     authority = address + (':' + port if port != '443' else '')
     env = {
         'LAN_IP': address, 'HTTPS_PORT': port, 'PORT': '3000',

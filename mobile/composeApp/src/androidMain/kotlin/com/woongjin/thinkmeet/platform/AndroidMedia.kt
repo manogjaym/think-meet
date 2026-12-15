@@ -3,11 +3,10 @@ package com.woongjin.thinkmeet.platform
 import android.Manifest
 import android.app.Activity
 import android.content.Context
-import android.graphics.SurfaceTexture
-import androidx.compose.ui.graphics.asImageBitmap
-import android.content.Intent
-import android.content.pm.PackageManager
+import android.graphics.Point
 import android.graphics.Rect
+import android.graphics.SurfaceTexture
+import android.view.WindowManager
 import android.hardware.camera2.CameraCharacteristics
 import android.hardware.camera2.CameraManager
 import android.media.AudioFormat
@@ -27,6 +26,10 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
+import android.content.Intent
+import android.content.pm.PackageManager
+import androidx.compose.ui.graphics.asImageBitmap
+import com.woongjin.thinkmeet.meeting.mirroringCaptureSize
 import io.livekit.android.AudioOptions
 import io.livekit.android.LiveKit
 import io.livekit.android.LiveKitOverrides
@@ -39,13 +42,19 @@ import io.livekit.android.events.collect
 import io.livekit.android.renderer.TextureViewRenderer
 import io.livekit.android.room.Room
 import io.livekit.android.room.participant.Participant
+import io.livekit.android.room.participant.VideoTrackPublishDefaults
 import io.livekit.android.room.track.CameraPosition
-import io.livekit.android.room.track.LocalVideoTrack
 import io.livekit.android.room.track.LocalAudioTrack
+import io.livekit.android.room.track.LocalVideoTrack
+import io.livekit.android.room.track.LocalVideoTrackOptions
 import io.livekit.android.room.track.Track
+import io.livekit.android.room.track.VideoCaptureParameter
+import io.livekit.android.room.track.VideoCodec
+import io.livekit.android.room.track.VideoEncoding
 import io.livekit.android.room.track.VideoTrack
 import io.livekit.android.room.track.screencapture.ScreenCaptureParams
 import io.livekit.android.util.LoggingLevel
+import livekit.org.webrtc.RtpParameters
 import livekit.org.webrtc.VideoFrame
 import livekit.org.webrtc.VideoSink
 import livekit.org.webrtc.audio.JavaAudioDeviceModule
@@ -71,7 +80,19 @@ internal class AndroidMediaController(private val context: Context) : MediaContr
         LiveKit.enableWebRTCLogging = false
         // The playout tap only copies samples while a screen recording is active.
         val audio = AudioOptions(javaAudioDeviceModuleCustomizer = { builder -> builder.setPlaybackSamplesReadyCallback(recorder::onPlayback) })
-        LiveKit.create(context, options = RoomOptions(adaptiveStream = true, dynacast = true), overrides = LiveKitOverrides(audioOptions = audio))
+        // Prefer hardware H.264, single stream (no simulcast overhead), 2 Mbps / 24 fps and framerate-first degradation for low-latency mirroring.
+        val screenPublish = VideoTrackPublishDefaults(
+            videoEncoding = VideoEncoding(maxBitrate = 2_000_000, maxFps = 24),
+            simulcast = false,
+            videoCodec = VideoCodec.H264.codecName,
+            backupCodec = null,
+            degradationPreference = RtpParameters.DegradationPreference.MAINTAIN_FRAMERATE,
+        )
+        LiveKit.create(
+            context,
+            options = RoomOptions(adaptiveStream = true, dynacast = true, screenShareTrackPublishDefaults = screenPublish),
+            overrides = LiveKitOverrides(audioOptions = audio),
+        )
     }
     internal var preview by mutableStateOf<LocalVideoTrack?>(null)
     private var previewSink: VideoSink? = null
@@ -87,6 +108,7 @@ internal class AndroidMediaController(private val context: Context) : MediaContr
     private fun cameraPosition() = if (readPreference("devices.cameraFacing", "front") == "back") CameraPosition.BACK else CameraPosition.FRONT
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var disconnected = false
+    private var released = false
     private var microphoneDesired = false
     private var screenAudioActive = false
     private var screenAudioCapturer: ScreenAudioCapturer? = null
@@ -134,6 +156,7 @@ internal class AndroidMediaController(private val context: Context) : MediaContr
         deferred.await()[permission] == true
     }
     internal fun refresh() {
+        if (released) return
         recorder.attachMicrophone(room.localParticipant.getTrackPublication(Track.Source.MICROPHONE)?.track as? LocalAudioTrack)
         val people = listOf(room.localParticipant) + room.remoteParticipants.values
         fun Participant.enabled(source: Track.Source) = getTrackPublication(source)?.let { !it.muted && it.track != null } ?: false
@@ -183,13 +206,13 @@ internal class AndroidMediaController(private val context: Context) : MediaContr
     internal fun disconnectNow() {
         if (disconnected) return
         disconnected = true
-        recorder.stop()
+        runCatching { recorder.stop() }
         try {
-            stopPreview()
-            endRegularCapture()
-            room.disconnect()
+            runCatching { stopPreview() }
+            runCatching { endRegularCapture() }
+            runCatching { room.disconnect() }
         } finally {
-            disposeScreenAudio()
+            runCatching { disposeScreenAudio() }
             microphoneDesired = false
             refresh()
         }
@@ -243,6 +266,11 @@ internal class AndroidMediaController(private val context: Context) : MediaContr
         check(room.localParticipant.getTrackPublication(Track.Source.SCREEN_SHARE) == null && regularScreenTrack == null) {
             "기존 화면 공유를 중지한 뒤 원격 화면 안내를 시작해 주세요."
         }
+        val (captureLong, captureShort) = screenCaptureSize()
+        room.localParticipant.screenShareTrackCaptureDefaults = LocalVideoTrackOptions(
+            isScreencast = true,
+            captureParams = VideoCaptureParameter(width = captureLong, height = captureShort, maxFps = 24),
+        )
         room.localParticipant.setScreenShareEnabled(true, ScreenCaptureParams(data, onStop = { scope.launch {
             if (attempt == captureGeneration) {
                 if (fullDisplay) { stopScreenAudio(); refresh() }
@@ -271,6 +299,20 @@ internal class AndroidMediaController(private val context: Context) : MediaContr
             throw error
         }
         return track
+    }
+
+    @Suppress("DEPRECATION")
+    private fun screenCaptureSize(): Pair<Int, Int> {
+        val windows = context.getSystemService(WindowManager::class.java)
+        val size = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            val bounds = windows.maximumWindowMetrics.bounds
+            bounds.width() to bounds.height()
+        } else {
+            val point = Point()
+            windows.defaultDisplay.getRealSize(point)
+            point.x to point.y
+        }
+        return mirroringCaptureSize(size.first, size.second)
     }
 
     private fun endRegularCapture(): LocalVideoTrack? {
@@ -502,7 +544,13 @@ internal class AndroidMediaController(private val context: Context) : MediaContr
             tone.release()
         }
     }
-    internal fun release() { disconnectNow(); videoRenderers.clear(); room.release(); scope.cancel() }
+    internal fun release() {
+        released = true
+        runCatching { disconnectNow() }
+        videoRenderers.clear()
+        runCatching { room.release() }
+        scope.cancel()
+    }
     /** Called from the WebRTC render thread; republishes state only when the ratio changes. */
     internal fun reportScreenFrame(identity: String, width: Int, height: Int) {
         if (width <= 0 || height <= 0) return
@@ -613,12 +661,12 @@ private class NoteTextureView(context: Context) : MeasuredTextureView(context) {
             }
         }
     }
-    DisposableEffect(track, renderer) { track?.addRenderer(renderer); onDispose { track?.removeRenderer(renderer) } }
+    DisposableEffect(track, renderer) { track?.addRenderer(renderer); onDispose { runCatching { track?.removeRenderer(renderer) } } }
     DisposableEffect(controller, renderer, identity, screen) {
         if (identity != null) controller.registerVideoRenderer(identity, screen, renderer)
         onDispose { if (identity != null) controller.unregisterVideoRenderer(identity, screen, renderer) }
     }
-    DisposableEffect(renderer) { onDispose { renderer.release() } }
+    DisposableEffect(renderer) { onDispose { runCatching { renderer.release() } } }
     AndroidView(factory = { renderer }, modifier = modifier.onGloballyPositioned {
         context.findMainActivity()?.pictureInPictureController?.onMediaChanged()
     }, update = { it.setMirror(mirror) })

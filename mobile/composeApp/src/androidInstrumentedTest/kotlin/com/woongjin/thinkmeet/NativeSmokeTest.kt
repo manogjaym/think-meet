@@ -17,6 +17,7 @@ import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.Until
 import com.woongjin.thinkmeet.data.MeetingSnapshot
 import com.woongjin.thinkmeet.data.Stroke
+import com.woongjin.thinkmeet.design.generated.DesignContent
 import com.woongjin.thinkmeet.data.ThinkMeetApi
 import com.woongjin.thinkmeet.platform.AppLinks
 import com.woongjin.thinkmeet.platform.createHttpClient
@@ -60,7 +61,7 @@ class NativeSmokeTest {
         val api = ThinkMeetApi(client, ServerConfig.ORIGIN)
         try {
             waitFor("login screen or restored dashboard") {
-                exists(hasText("로그인")) || exists(hasText("내 수업"))
+                exists(hasText("로그인")) || exists(hasText(DesignContent.ScheduleToday))
             }
             if (exists(hasText("로그인"))) {
                 val fields = compose.onAllNodes(hasSetTextAction())
@@ -68,7 +69,7 @@ class NativeSmokeTest {
                 fields[1].performTextReplacement(arguments.getString("password") ?: "test123")
                 compose.onNodeWithText("로그인").performClick()
             }
-            waitFor("signed in as the teacher") { exists(hasText("내 수업")) }
+            waitFor("signed in as the teacher") { exists(hasText(DesignContent.ScheduleToday)) }
             val teacher = runBlocking { withTimeout(15_000) { api.me() } }
             compose.runOnIdle { AppLinks.receive("thinkmeet://join/$lessonCode") }
             val join = hasText("화상미팅 입장") or hasText("지금 참여하기")
@@ -141,9 +142,11 @@ class NativeSmokeTest {
     private fun runSmoke() {
         val arguments = InstrumentationRegistry.getArguments()
         val lessonCode = arguments.getString("lessonCode")?.trim().orEmpty()
+        // Teacher home shows the schedule card; student home shows the homework card.
+        val home = hasText(DesignContent.ScheduleToday) or hasText(DesignContent.HomeworkTitle)
 
         waitFor("login screen or restored dashboard") {
-            exists(hasText("로그인", substring = false)) || exists(hasText("오늘도 함께 배우는 시간"))
+            exists(hasText("로그인", substring = false)) || exists(home)
         }
         if (exists(hasText("로그인", substring = false))) {
             val fields = compose.onAllNodes(hasSetTextAction())
@@ -151,8 +154,8 @@ class NativeSmokeTest {
             fields[1].performTextReplacement(arguments.getString("password") ?: "test123")
             compose.onNodeWithText("로그인").performScrollTo().performClick()
         }
-        waitFor("authenticated dashboard") { exists(hasText("오늘도 함께 배우는 시간")) }
-        compose.onNodeWithText("오늘도 함께 배우는 시간").assertIsDisplayed()
+        waitFor("authenticated dashboard") { exists(home) }
+        compose.onNode(home).assertIsDisplayed()
         screenshot("01-dashboard")
 
         // The tablet layout run stops here; the phone media run supplies the fixture code.

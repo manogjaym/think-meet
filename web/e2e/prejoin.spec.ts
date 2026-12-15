@@ -50,7 +50,7 @@ test("device checks and private waiting presence follow actual admission", async
     await expect(
       studentPage.getByRole("heading", { name: "장치 상태" }),
     ).toBeVisible()
-    await expect(studentPage.getByText(/^[0-9]+ ms$/)).toBeVisible()
+    await expect(studentPage.getByLabel(/^[0-9]+ ms$/)).toBeVisible()
     await expect
       .poll(() =>
         studentPage
@@ -65,7 +65,7 @@ test("device checks and private waiting presence follow actual admission", async
       .getByRole("button", { name: "소리 테스트", exact: true })
       .click()
     await expect(
-      studentPage.getByText("재생 완료", { exact: true }),
+      studentPage.getByLabel("재생 완료", { exact: true }),
     ).toBeVisible()
     await expect(
       teacherPage.getByText("대기 중인 학생이 없어요."),
@@ -84,10 +84,10 @@ test("device checks and private waiting presence follow actual admission", async
     ).toEqual({ status: "SCHEDULED" })
 
     await studentPage
-      .getByRole("button", { name: "수업 시작 대기", exact: true })
+      .getByRole("button", { name: "입장하기", exact: true })
       .click()
     await expect(
-      studentPage.getByRole("heading", { name: "곧 수업이 시작돼요" }),
+      studentPage.getByRole("heading", { name: "선생님을 기다리고 있어요" }),
     ).toBeVisible()
     await expect
       .poll(ownerStatus)
@@ -136,7 +136,7 @@ test("device checks and private waiting presence follow actual admission", async
       .getByRole("button", { name: "다시 시도", exact: true })
       .last()
       .click()
-    await expect(studentPage.getByText(/^[0-9]+ ms$/)).toBeVisible()
+    await expect(studentPage.getByLabel(/^[0-9]+ ms$/)).toBeVisible()
     await studentPage.evaluate(() => window.scrollTo(0, 0))
     await studentPage.screenshot({
       path: info.outputPath("prejoin-student-phone.png"),
@@ -144,7 +144,7 @@ test("device checks and private waiting presence follow actual admission", async
       animations: "disabled",
     })
     await studentPage
-      .getByRole("button", { name: "수업 시작 대기", exact: true })
+      .getByRole("button", { name: "입장하기", exact: true })
       .click()
     await expect(teacherWaiting).toContainText(lesson.students[0].name)
     await teacherPage.evaluate(() => window.scrollTo(0, 0))
@@ -154,8 +154,9 @@ test("device checks and private waiting presence follow actual admission", async
       animations: "disabled",
     })
     await teacherPage
-      .getByRole("button", { name: "화상미팅 입장", exact: true })
+      .getByRole("button", { name: "수업방 입장", exact: true })
       .click()
+    await teacherPage.getByRole("button", { name: "녹화 없이 시작", exact: true }).click({ timeout: 5_000 }).catch(() => undefined)
     await expect(teacherPage.locator(".call-connected")).toHaveText("연결됨")
     await expect(studentPage.locator(".call-connected")).toHaveText("연결됨")
     expect(await ownerStatus()).toEqual([])
@@ -211,7 +212,7 @@ test("open-class wait ends on cancellation and camera access errors leave joinin
     await login(studentPage, "student2")
     await studentPage.goto(`/lessons/${lesson.id}/prejoin`)
     const checks = studentPage.getByRole("region", { name: "장치 상태" })
-    await expect(checks.getByText("권한 필요", { exact: true })).toBeVisible()
+    await expect(checks.getByLabel("권한 필요", { exact: true })).toBeVisible()
     await expect(
       checks.getByRole("button", { name: "다시 시도", exact: true }),
     ).toBeVisible()
@@ -220,10 +221,10 @@ test("open-class wait ends on cancellation and camera access errors leave joinin
       403,
     )
     await studentPage
-      .getByRole("button", { name: "수업 시작 대기", exact: true })
+      .getByRole("button", { name: "입장하기", exact: true })
       .click()
     await expect(
-      studentPage.getByRole("heading", { name: "곧 수업이 시작돼요" }),
+      studentPage.getByRole("heading", { name: "선생님을 기다리고 있어요" }),
     ).toBeVisible()
     await expect
       .poll(async () => {

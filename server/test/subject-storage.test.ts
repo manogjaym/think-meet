@@ -43,15 +43,42 @@ test('a lesson lists its owner subject materials plus unclassified ones', async 
   let lesson: any = owned
   const materials = new Materials(db, { teacher: () => {}, access: async () => lesson, materialDto: (row: unknown) => row } as any)
 
+  // classroom.homework: the PDF built from a homework for a lesson (homeworkId set) never appears in the library.
   await materials.list(teacher, randomUUID())
-  assert.deepEqual(queries.at(-1), { ownerId: teacher.id, OR: [{ subjectId }, { subjectId: null }] })
+  assert.deepEqual(queries.at(-1), { ownerId: teacher.id, homeworkId: null, OR: [{ subjectId }, { subjectId: null }] })
   await materials.list(teacher)
-  assert.deepEqual(queries.at(-1), { ownerId: teacher.id })
+  assert.deepEqual(queries.at(-1), { ownerId: teacher.id, homeworkId: null })
   lesson = { teacherId: teacher.id, subjectId: null }
   await materials.list(teacher, randomUUID())
-  assert.deepEqual(queries.at(-1), { ownerId: teacher.id })
+  assert.deepEqual(queries.at(-1), { ownerId: teacher.id, homeworkId: null })
   // Subjects belong to one teacher, so another teacher's lesson never classifies this teacher's library.
   lesson = { teacherId: randomUUID(), subjectId }
   await materials.list(teacher, randomUUID())
-  assert.deepEqual(queries.at(-1), { ownerId: teacher.id })
+  assert.deepEqual(queries.at(-1), { ownerId: teacher.id, homeworkId: null })
+})
+
+test('subjects filters by a student enrolled subjects and falls back to all teacher subjects when unassigned', async () => {
+  const math = { id: randomUUID(), name: '수학' }
+  const korean = { id: randomUUID(), name: '국어' }
+  const enrolledStudent = randomUUID()
+  const unassignedStudent = randomUUID()
+  const outsiderStudent = randomUUID()
+  const db: any = {
+    teacherStudent: { count: async ({ where }: any) => where.studentId.in.every((id: string) => id === enrolledStudent || id === unassignedStudent) ? where.studentId.in.length : 0 },
+    teacherSubject: { findMany: async () => [korean, math] },
+    studentSubject: {
+      findMany: async ({ where }: any) => where.studentId === enrolledStudent ? [{ subjectId: math.id, subject: math }] : [],
+    },
+  }
+  const lessons = new Lessons(db)
+
+  assert.deepEqual(await lessons.subjects(teacher), [korean, math])
+  assert.deepEqual(await lessons.subjects(teacher, enrolledStudent), [math])
+  assert.deepEqual(await lessons.subjects(teacher, unassignedStudent), [korean, math])
+  assert.equal(await code(lessons.subjects(teacher, outsiderStudent)), 'FORBIDDEN')
+
+  const validateStudent = (lessons as any).validateStudentSubject.bind(lessons)
+  assert.equal(await code(validateStudent(teacher.id, [enrolledStudent], math.id)), 'accepted')
+  assert.equal(await code(validateStudent(teacher.id, [enrolledStudent], korean.id)), 'FORBIDDEN')
+  assert.equal(await code(validateStudent(teacher.id, [unassignedStudent], korean.id)), 'accepted')
 })

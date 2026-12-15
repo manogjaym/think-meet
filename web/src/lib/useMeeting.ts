@@ -41,6 +41,7 @@ export function useMeeting({ lesson, user, initialDevices, admission, onEnded, o
   const remotePointerTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   const remotePointerSentAt = useRef(0)
   const [serverOffset, setServerOffset] = useState(0)
+  const [serverClock, setServerClock] = useState<{ serverAt: number; receivedAt: number } | null>(null)
   const socketRef = useRef<Socket | null>(null)
   const snapshotRef = useRef<MeetingSnapshot | null>(null)
   const closing = useRef(false)
@@ -78,7 +79,12 @@ export function useMeeting({ lesson, user, initialDevices, admission, onEnded, o
     setRemotePointer(current => current && matchesAssistancePointer(current, value) ? current : null)
     setSnapshot(value)
     setPreviews({})
-    setServerOffset(Date.parse(value.serverTime) - Date.now())
+    const receivedAt = Date.now()
+    const serverAt = Date.parse(value.serverTime)
+    if (Number.isFinite(serverAt)) {
+      setServerOffset(serverAt - receivedAt)
+      setServerClock({ serverAt, receivedAt })
+    }
     if (value.lesson.status === "ENDED") finish("ended")
     else if (value.lesson.status === "CANCELLED") finish("cancelled")
   }, [user.id, finish])
@@ -170,6 +176,7 @@ export function useMeeting({ lesson, user, initialDevices, admission, onEnded, o
         const nextRoom = new Room({ adaptiveStream: true, dynacast: true, disconnectOnPageLeave: true,
           audioCaptureDefaults: { deviceId: devices.microphoneId || undefined, noiseSuppression: devices.noise ?? true, echoCancellation: true },
           videoCaptureDefaults: { deviceId: devices.cameraId || undefined, resolution: { width: 1280, height: 720 } },
+          publishDefaults: { screenShareEncoding: { maxBitrate: 2_000_000, maxFramerate: 24 }, screenShareSimulcastLayers: [], degradationPreference: "maintain-framerate" },
           audioOutput: devices.speakerId && devices.speakerId !== "muted" ? { deviceId: devices.speakerId } : undefined,
         })
         connectedRoom = nextRoom
@@ -297,5 +304,5 @@ export function useMeeting({ lesson, user, initialDevices, admission, onEnded, o
   }, [user.id])
   /** The teacher's own subject change: follow the new lesson without waiting for the ENDED snapshot. */
   const followLesson = useCallback((nextLessonId: string) => followRef.current(nextLessonId), [])
-  return { lessonId, room, snapshot, connection, error, setError, notice, showNotice, appConnected, admissionId, previews, remotePointer, sendAssistancePointer, sendAssistanceInput, serverOffset, command, setMic, setCam, startScreen, stopShare, leave, sendPreview, followLesson }
+  return { lessonId, room, snapshot, connection, error, setError, notice, showNotice, appConnected, admissionId, previews, remotePointer, sendAssistancePointer, sendAssistanceInput, serverOffset, serverClock, command, setMic, setCam, startScreen, stopShare, leave, sendPreview, followLesson }
 }

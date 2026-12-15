@@ -40,3 +40,4 @@
   .observer-not-started { max-width: none; text-align: left; }
   .observer-account > span { display: none; }
 }
+.dashboard-greeting { margin-bottom: var(--space-1); color: var(--muted); font-size: var(--type-support); font-weight: var(--weight-medium); }

@@ -61,9 +61,9 @@ internal fun MeetingLightTheme(content: @Composable () -> Unit) {
 }
 
 @Composable
-internal fun MeetingLightPanel(modifier: Modifier, overlay: Boolean = false, content: @Composable () -> Unit) {
+internal fun MeetingLightPanel(modifier: Modifier, overlay: Boolean = false, /** Lesson room rail card on the light canvas. */ room: Boolean = false, content: @Composable () -> Unit) {
     MeetingLightTheme {
-        Surface(modifier, shape = RoundedCornerShape(Corner.R12), color = Palette.White, contentColor = Palette.Ink, border = if (overlay) BorderStroke(Space.S1, Palette.Line) else null, shadowElevation = if (overlay) Space.S12 else 0.dp) { content() }
+        Surface(modifier, shape = RoundedCornerShape(if (room) Corner.R20 else Corner.R12), color = Palette.White, contentColor = Palette.Ink, border = if (overlay) BorderStroke(Space.S1, Palette.Line) else if (room) BorderStroke(1.5.dp, Palette.Line) else null, shadowElevation = if (overlay) Space.S12 else 0.dp) { content() }
     }
 }
 
@@ -153,15 +153,23 @@ private fun LessonModeButton(label: String, active: Boolean, enabled: Boolean, o
 @Composable
 private fun MeetingElapsed(startedAt: String?, serverTime: String?) {
     val receivedAt = remember(serverTime) { Clock.System.now() }
-    val serverAt = remember(serverTime) { serverTime?.let { runCatching { Instant.parse(it) }.getOrNull() } ?: receivedAt }
+    val serverAt = remember(serverTime) { serverTime?.let { runCatching { Instant.parse(it) }.getOrNull() } }
     val started = remember(startedAt) { startedAt?.let { runCatching { Instant.parse(it) }.getOrNull() } }
-    var now by remember { mutableStateOf(Clock.System.now()) }
-    LaunchedEffect(startedAt) { while (true) { delay(1000); now = Clock.System.now() } }
-    val seconds = started?.let { ((serverAt - it) + (now - receivedAt)).inWholeSeconds.coerceAtLeast(0) } ?: 0L
+    var now by remember(serverTime) { mutableStateOf(receivedAt) }
+    LaunchedEffect(startedAt, serverTime) {
+        now = receivedAt
+        while (true) { delay(1000); now = Clock.System.now() }
+    }
+    val seconds = if (started != null && serverAt != null) {
+        ((serverAt - started) + (now - receivedAt).coerceAtLeast(kotlin.time.Duration.ZERO)).inWholeSeconds.coerceAtLeast(0)
+    } else 0L
+    val hours = seconds / 3600
+    val mins = ((seconds % 3600) / 60).toString().padStart(2, '0')
+    val secs = (seconds % 60).toString().padStart(2, '0')
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.S4)) {
         DesignIcon("clock", Modifier.size(Space.S16), Palette.MeetingMuted)
-        Text("${(seconds / 60).toString().padStart(2, '0')}:${(seconds % 60).toString().padStart(2, '0')}",
-            style = MaterialTheme.typography.bodyMedium.copy(fontSize = Type.Support, lineHeight = Type.Support * 1.5f), color = Palette.MeetingMuted)
+        Text(if (hours > 0) "$hours:$mins:$secs" else "$mins:$secs",
+            style = MaterialTheme.typography.bodyMedium.copy(fontSize = Type.Support, lineHeight = Type.Support * 1.5f), color = Palette.MeetingMuted, maxLines = 1, softWrap = false)
     }
 }
 

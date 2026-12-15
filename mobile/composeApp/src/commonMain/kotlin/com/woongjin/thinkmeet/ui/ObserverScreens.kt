@@ -40,8 +40,8 @@ fun ObserverHeader(user: User, compact: Boolean, busy: Boolean, logout: () -> Un
         Column(Modifier.statusBarsPadding()) {
             Row(Modifier.fillMaxWidth().height(if (compact) LayoutToken.RootHeaderCompactHeight else LayoutToken.RootHeaderHeight).padding(horizontal = if (compact) Space.S20 else Space.S24),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.S12)) {
-                BrandSymbol(Modifier.size(28.dp))
-                Text(DesignContent.BrandName, Modifier.weight(1f), fontSize = if (compact) 21.sp else 22.sp, lineHeight = 33.sp, letterSpacing = (-.03).em, fontWeight = DesignWeight.Bold)
+                BrandLogo(36.dp, nameSize = if (compact) 20.sp else 26.sp)
+                Spacer(Modifier.weight(1f))
                 DesignAvatar(user.name, user.id, size = 30.dp)
                 if (!compact) Column {
                     Text(user.name, fontSize = Type.Label, lineHeight = 22.sp, fontWeight = DesignWeight.SemiBold, color = Ink)

@@ -12,25 +12,30 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.rotate
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import com.woongjin.thinkmeet.data.ThinkMeetApi
 import com.woongjin.thinkmeet.data.ClassNoteLesson
+import com.woongjin.thinkmeet.data.TeacherSubject
 import com.woongjin.thinkmeet.config.ServerConfig
 import com.woongjin.thinkmeet.design.*
 import com.woongjin.thinkmeet.design.generated.DesignContent
 import com.woongjin.thinkmeet.design.generated.DesignTokens.Colors as Palette
-import com.woongjin.thinkmeet.design.generated.DesignTokens.Component as Component
 import com.woongjin.thinkmeet.design.generated.DesignTokens.Layout as LayoutToken
+import com.woongjin.thinkmeet.design.generated.DesignTokens.Radius as Corner
 import com.woongjin.thinkmeet.design.generated.DesignTokens.Typography as Type
-import com.woongjin.thinkmeet.design.generated.DesignTokens.LineHeight as Leading
 import com.woongjin.thinkmeet.meeting.MeetingScreen
 import com.woongjin.thinkmeet.meeting.ObserverMeetingScreen
 import com.woongjin.thinkmeet.data.CapabilitySource
@@ -49,17 +54,29 @@ fun App() {
         val capabilities = api.capabilities.collectAsState().value
         val notesEnabled = capabilities.supports(ContractProtocol.FeatureIds.ClassroomNotes)
         val prejoinEnabled = capabilities.supports(ContractProtocol.FeatureIds.ClassroomPrejoin)
+        val scheduleEnabled = capabilities.supports(ContractProtocol.FeatureIds.ClassroomSchedule)
         val user = state.user
         val attendanceEnabled = user?.isTeacher == true && capabilities.supports(ContractProtocol.FeatureIds.ClassroomAttendance)
-        val openStudents = (controller::attendanceStudents).takeIf { attendanceEnabled }
-        val openNotes = { controller.notes(NotesTab.Worksheets) }.takeIf { notesEnabled }
+        val scheduleEditEnabled = scheduleEnabled && capabilities.supports(ContractProtocol.FeatureIds.ClassroomScheduleEdit)
         val route = state.route
+        // The teacher's choice to collapse the navigation rail survives the lesson screens that hide it.
+        var railCollapsed by rememberSaveable { mutableStateOf(false) }
         var worksheetStudent by rememberSaveable { mutableStateOf<String?>(null) }
         var worksheetLesson by rememberSaveable { mutableStateOf<String?>(null) }
         var worksheetLabel by rememberSaveable { mutableStateOf("") }
-        val inWorksheetCamera = (route == Route.Home || route is Route.Notes) && user != null && worksheetStudent == user.id && worksheetLesson != null
+        // classroom.homework: the multi-shot camera, with the subject the student chose (empty id: no subject).
+        var homeworkStudent by rememberSaveable { mutableStateOf<String?>(null) }
+        var homeworkSubjectId by rememberSaveable { mutableStateOf("") }
+        var homeworkSubjectName by rememberSaveable { mutableStateOf("") }
+        val inHomeworkCamera = (route == Route.Home || route is Route.Notes) && user != null && homeworkStudent == user.id
+        val inWorksheetCamera = inHomeworkCamera || ((route == Route.Home || route is Route.Notes) && user != null && worksheetStudent == user.id && worksheetLesson != null)
         val worksheetLessons = remember(state.lessons) { state.lessons.map { Triple(it.id, it.status, it.startsAt) } }
         fun closeWorksheetCamera() { worksheetStudent = null; worksheetLesson = null; worksheetLabel = "" }
+        fun openHomeworkCamera(subject: TeacherSubject?) {
+            homeworkStudent = user?.id ?: return
+            homeworkSubjectId = subject?.id.orEmpty()
+            homeworkSubjectName = subject?.name.orEmpty()
+        }
         fun openWorksheetCamera(lesson: ClassNoteLesson) {
             worksheetStudent = user?.id ?: return
             worksheetLesson = lesson.id
@@ -69,7 +86,8 @@ fun App() {
         val pendingLink = AppLinks.code.collectAsState().value
         val snackbar = remember { SnackbarHostState() }
         val savedScreens = rememberSaveableStateHolder()
-        ConfigureSystemAppearance((inMeeting || inWorksheetCamera) && user != null)
+        // Dark bars for the dark room, waiting and camera screens; the teacher's light room keeps dark icons.
+        ConfigureSystemAppearance(((inMeeting && !com.woongjin.thinkmeet.meeting.roomLightBars.value) || inWorksheetCamera || route is Route.Waiting) && user != null)
         DisposableEffect(controller) { onDispose { controller.close(); client.close() } }
         LaunchedEffect(pendingLink, user, state.busy, inMeeting, inWorksheetCamera) {
             if (pendingLink != null && user != null && !state.busy && !inMeeting && !inWorksheetCamera) {
@@ -79,22 +97,35 @@ fun App() {
         LaunchedEffect(state.error) {
             if (state.error != null && user != null) snackbar.showSnackbar(state.error, actionLabel = "닫기", withDismissAction = true)
         }
-        BackHandler(user != null && route != Route.Home && !inMeeting) {
+        // classroom.schedule: a save that returns home says what happened for a few seconds (web: Toast).
+        LaunchedEffect(state.notice) {
+            val notice = state.notice
+            if (notice != null && user != null) { snackbar.showSnackbar(notice, duration = SnackbarDuration.Short); controller.dismissNotice() }
+        }
+        // The schedule opens the change screen and prejoin directly, so back returns home unless prejoin came from the detail screen.
+        val goBack = {
             when {
-                route is Route.Prejoin || route is Route.Edit -> controller.detail()
-                route is Route.Attendance && openStudents != null -> openStudents()
+                route is Route.Prejoin && route.fromDetail -> controller.detail()
+                route is Route.Schedule -> if (route.series != null) controller.studentAttendance(route.student) else controller.form()
+                route is Route.Attendance -> controller.attendanceStudents()
+                route is Route.Detail && route.back != null -> controller.back(route.back)
                 else -> controller.home()
             }
         }
+        BackHandler(user != null && route != Route.Home && !inMeeting, goBack)
         Surface(Modifier.fillMaxSize(), color = Canvas) {
             when {
                 state.loading -> Box(Modifier.fillMaxSize().safeDrawingPadding(), contentAlignment = Alignment.Center) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(20.dp)) {
-                        BrandMark(); CircularProgressIndicator(Modifier.size(28.dp), strokeWidth = 3.dp)
+                        BrandLogo(); CircularProgressIndicator(Modifier.size(28.dp), strokeWidth = 3.dp)
                         Text("수업을 준비하고 있어요", color = Muted)
                     }
                 }
                 user == null -> LoginScreen(state.busy, state.error, controller::login)
+                inHomeworkCamera -> HomeworkCameraScreen(api, user.id, homeworkSubjectId.ifEmpty { null }, homeworkSubjectName.ifEmpty { null }, onClose = { homeworkStudent = null }) {
+                    homeworkStudent = null
+                    controller.notes(NotesTab.Worksheets)
+                }
                 inWorksheetCamera -> WorksheetCameraScreen(api, user.id, checkNotNull(worksheetLesson), worksheetLabel,
                     worksheetLessons, notesEnabled, ::closeWorksheetCamera) {
                     closeWorksheetCamera()
@@ -125,189 +156,146 @@ fun App() {
                     }
                 }
                 else -> BoxWithConstraints(Modifier.fillMaxSize()) {
-                    val mobile = maxWidth <= LayoutToken.RootNavigationMobile
-                    val compact = maxWidth <= LayoutToken.RootHeaderCompact
-                    val rootRoute = route == Route.Home || route == Route.Create || (route == Route.Students && attendanceEnabled) || (route is Route.Notes && notesEnabled)
-                    val rootTabs = rootRoute && mobile && (user.isTeacher || notesEnabled)
-                    Scaffold(containerColor = Canvas, contentWindowInsets = WindowInsets(0, 0, 0, 0),
-                        snackbarHost = { SnackbarHost(snackbar) },
-                        topBar = {
-                            if (route is Route.Attendance && openStudents != null) AttendanceHeader(route.student.name, mobile, openStudents)
-                            else AppHeader(state, mobile, compact, maxWidth, controller::home, controller::form, controller::logout, controller::detail, openStudents, openNotes, prejoinEnabled)
-                        },
-                        bottomBar = { if (rootTabs) RootNavigation(route, true, controller::home, controller::form, openStudents, openNotes, user.isTeacher) },
-                    ) { padding ->
-                        Box(Modifier.fillMaxSize().padding(padding).then(if (rootTabs) Modifier else Modifier.navigationBarsPadding())) {
-                            when (route) {
-                                Route.Home -> savedScreens.SaveableStateProvider("home:${user.id}") { HomeScreen(state, controller, ::openWorksheetCamera) }
-                                is Route.Notes -> if (notesEnabled) key(user.id) { ClassNotesScreen(api, route.tab, user.isTeacher, controller::notes, ::openWorksheetCamera) }
-                                    else PageColumn { ErrorCard("수업 노트를 이용할 수 없어요.") }
-                                Route.Students -> if (attendanceEnabled) key(user.id) { AttendanceStudentsScreen(api, controller::studentAttendance) }
-                                    else PageColumn { ErrorCard(DesignContent.AttendanceUnavailable) }
-                                is Route.Attendance -> if (attendanceEnabled) key(user.id, route.student.id) { StudentAttendanceScreen(api, route.student.id) }
-                                    else PageColumn { ErrorCard(DesignContent.AttendanceUnavailable) }
-                                Route.Create -> LessonForm(state, controller, existing = null)
-                                is Route.Edit -> LessonForm(state, controller, existing = route.lesson)
-                                is Route.Detail -> LessonDetail(route.lesson, state, controller, api.origin)
-                                is Route.Created -> CreatedLesson(route.lesson, controller, api.origin, route.seriesCount)
-                                is Route.Prejoin -> PrejoinScreen(route.lesson, user, state, controller)
-                                is Route.Waiting -> WaitingScreen(route.lesson, user, state, controller)
-                                is Route.Ended -> EndedScreen(route.lesson, user, state, controller)
-                                is Route.Meeting, is Route.Observe -> Unit
+                    val viewport = maxWidth
+                    val mobile = viewport <= LayoutToken.RootNavigationMobile
+                    val shell = shellLayout(route, user.isTeacher, notesEnabled, attendanceEnabled)
+                    val actions = ShellActions(controller::home, controller::form, controller::notes, controller::records, controller::attendanceStudents, controller::logout)
+                    var menuOpen by remember(user.id) { mutableStateOf(false) }
+                    Row(Modifier.fillMaxSize()) {
+                        if (shell.rail && !mobile) {
+                            val narrow = viewport <= LayoutToken.NavRailBreakpoint
+                            TeacherNavRail(user, route, narrow || railCollapsed, !narrow, notesEnabled, attendanceEnabled, state.busy, actions) { railCollapsed = !railCollapsed }
+                        }
+                        Scaffold(Modifier.weight(1f), containerColor = Canvas, contentWindowInsets = WindowInsets(0, 0, 0, 0),
+                            snackbarHost = { SnackbarHost(snackbar) },
+                            topBar = {
+                                when {
+                                    shell.ownHead -> Spacer(Modifier.statusBarsPadding())
+                                    // classroom.schedule screens draw their own page header beside the rail.
+                                    shell.pageHeader -> Unit
+                                    // Mockup: waiting and lesson end are full screens without a bar.
+                                    route is Route.Waiting || route is Route.Ended -> Unit
+                                    !shell.root -> ScreenAppBar(route, mobile, prejoinEnabled, goBack, controller::home, student = !user.isTeacher)
+                                    !user.isTeacher -> StudentHeader(user, mobile, controller::home) { menuOpen = true }
+                                    mobile -> TeacherPhoneHeader(user, state.busy, actions)
+                                    // Tablet teachers get the brand and profile from the rail; only the status bar inset remains.
+                                    else -> Spacer(Modifier.statusBarsPadding())
+                                }
+                            },
+                            bottomBar = { if (shell.rail && mobile) TeacherBottomTabs(route, notesEnabled, attendanceEnabled, actions) },
+                        ) { padding ->
+                            // The dark waiting screen runs under the navigation bar and pads itself.
+                            Box(Modifier.fillMaxSize().padding(padding).then(if ((shell.rail && mobile) || route is Route.Waiting) Modifier else Modifier.navigationBarsPadding())) {
+                                when (route) {
+                                    Route.Home -> savedScreens.SaveableStateProvider("home:${user.id}") { HomeScreen(state, controller, viewport, ::openWorksheetCamera, ::openHomeworkCamera) }
+                                    is Route.Notes -> if (notesEnabled) key(user.id) { ClassNotesScreen(api, route.tab, user.isTeacher, controller::notes, ::openWorksheetCamera, ::openHomeworkCamera) }
+                                        else PageColumn { ErrorCard("수업 노트를 이용할 수 없어요.") }
+                                    Route.Records -> if (user.isTeacher) key(user.id) { TeacherRecordsScreen(state, user) { controller.open(it, route) } }
+                                        else PageColumn { ErrorCard("수업 기록을 이용할 수 없어요.") }
+                                    Route.Students -> if (attendanceEnabled) key(user.id) {
+                                        MemberListScreen(state, { controller.studentAttendance(it) }, if (scheduleEnabled) ({ student -> controller.schedule(student) }) else null)
+                                    } else PageColumn { ErrorCard(DesignContent.AttendanceUnavailable) }
+                                    is Route.Attendance -> if (attendanceEnabled) key(user.id, route.student.id) {
+                                        MemberDetailScreen(route.student, route.tab, state, controller, user, goBack, { controller.studentAttendance(route.student, it) },
+                                            onOpenRecord = { controller.open(it, route) },
+                                            onEditSchedule = if (scheduleEditEnabled) ({ schedule -> controller.schedule(route.student, schedule) }) else null,
+                                            onMakeSchedule = if (scheduleEnabled) ({ controller.schedule(route.student) }) else null)
+                                    } else PageColumn { ErrorCard(DesignContent.AttendanceUnavailable) }
+                                    // classroom.schedule: teachers choose a member, make the lessons, and change one scheduled lesson of their own.
+                                    Route.Create, is Route.Schedule, is Route.Edit -> when {
+                                        !scheduleEnabled || (!user.isTeacher && route !is Route.Edit) -> ScheduleUnavailableScreen(DesignContent.ScheduleUnavailable, shell.pageHeader)
+                                        route is Route.Schedule && route.series != null && !scheduleEditEnabled -> ScheduleUnavailableScreen(DesignContent.ScheduleUnavailable, shell.pageHeader)
+                                        route is Route.Schedule -> key(user.id, route.student.id, route.series?.seriesId) { ScheduleFormScreen(route.student, state, controller, viewport, goBack, route.series) }
+                                        route !is Route.Edit -> key(user.id) { ScheduleMembersScreen(state.students, viewport, goBack, controller::schedule) }
+                                        route.lesson.isOwner(user) && route.lesson.status == "SCHEDULED" ->
+                                            key(route.lesson.id) { LessonChangeScreen(route.lesson, state, controller, viewport, goBack) }
+                                        else -> ScheduleUnavailableScreen(DesignContent.ChangeUnavailable, shell.pageHeader)
+                                    }
+                                    // A teacher's finished or cancelled lesson opens as its record (mockup 수업 기록 · 한 수업 자세히).
+                                    is Route.Detail -> if (shell.ownHead) key(route.lesson.id) {
+                                        RecordDetailScreen(route.lesson, state, controller, user, goBack,
+                                            if (attendanceEnabled) ({ student -> controller.studentAttendance(student, MemberTab.Records) }) else null)
+                                    } else LessonDetail(route.lesson, state, controller, api.origin)
+                                    is Route.Prejoin -> PrejoinScreen(route.lesson, user, state, controller)
+                                    is Route.Waiting -> WaitingScreen(route.lesson, user, state, controller)
+                                    is Route.Ended -> EndedScreen(route.lesson, user, state, controller)
+                                    is Route.Meeting, is Route.Observe -> Unit
+                                }
+                                if (state.busy) LinearProgressIndicator(Modifier.fillMaxWidth().align(Alignment.TopCenter))
                             }
-                            if (state.busy) LinearProgressIndicator(Modifier.fillMaxWidth().align(Alignment.TopCenter))
                         }
                     }
+                    if (!user.isTeacher) StudentDrawer(menuOpen && route == Route.Home, user, route, notesEnabled, mobile, viewport, state.busy, state.error, actions) { menuOpen = false }
                 }
             }
         }
     }
 }
 
-/** Canonical book/wordmark, without a native-only icon tile or extra tagline. */
-@Composable
-fun BrandMark(compact: Boolean = false) {
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        BrandSymbol(Modifier.size(28.dp))
-        if (!compact) Text(DesignContent.BrandName, fontSize = 22.sp, lineHeight = 33.sp, letterSpacing = (-.03).em, fontWeight = DesignWeight.Bold, color = Ink)
-    }
-}
-
-@Composable
-private fun AppHeader(state: AppUiState, mobile: Boolean, compact: Boolean, width: androidx.compose.ui.unit.Dp,
-    home: () -> Unit, form: () -> Unit, logout: () -> Unit, detail: () -> Unit, students: (() -> Unit)?, notes: (() -> Unit)?,
-    prejoinEnabled: Boolean,
-) {
-    val route = state.route
-    val rootRoute = route == Route.Home || route == Route.Create || (route == Route.Students && students != null) || (route is Route.Notes && notes != null)
-    val height = if (if (rootRoute) compact else mobile) LayoutToken.RootHeaderCompactHeight else LayoutToken.RootHeaderHeight
-    Surface(color = Palette.White) {
-        Column(Modifier.statusBarsPadding()) {
-            if (rootRoute) {
-                val gutter = when { compact -> 20.dp; width <= LayoutToken.DashboardFeatureWide -> 24.dp; width <= LayoutToken.DashboardIntermediate -> 28.dp; else -> 36.dp }
-                Row(Modifier.fillMaxWidth().height(height).padding(horizontal = gutter), verticalAlignment = Alignment.CenterVertically) {
-                    Row(Modifier.clickable(onClick = home).heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        BrandSymbol(Modifier.size(28.dp))
-                        Text(DesignContent.BrandName, fontSize = if (mobile) 21.sp else 22.sp, lineHeight = 33.sp, letterSpacing = (-.03).em, fontWeight = DesignWeight.Bold)
-                        if (width > LayoutToken.DashboardFeatureWide) {
-                            VerticalDivider(Modifier.padding(start = 3.dp).height(20.dp), color = Palette.Line)
-                            Text(DesignContent.BrandProduct, Modifier.padding(start = 3.dp), color = Muted, fontSize = Type.Support, lineHeight = 22.5.sp)
-                        }
-                    }
-                    if (!mobile) {
-                        val gap = when { width <= LayoutToken.DashboardFeatureWide -> 24.dp; width <= LayoutToken.DashboardIntermediate -> 32.dp; else -> 48.dp }
-                        Spacer(Modifier.width(gap))
-                        RootNavigation(route, false, home, form, students, notes, state.user!!.isTeacher)
-                    }
-                    Spacer(Modifier.weight(1f))
-                    AccountMenu(state, width <= LayoutToken.HeaderProfileCompact, logout)
-                }
-            } else {
-                val backToDetail = route is Route.Prejoin || route is Route.Edit
-                val canBack = backToDetail || route is Route.Detail || route is Route.Notes
-                val title = when (route) {
-                    is Route.Notes -> DesignContent.NotesTitle
-                    Route.Students -> DesignContent.AttendanceStudents
-                    is Route.Attendance -> DesignContent.AttendanceTitle
-                    is Route.Detail -> "수업 상세"
-                    is Route.Prejoin -> if (prejoinEnabled) DesignContent.PrejoinTitle else "입장 준비"
-                    is Route.Edit -> "수업 일정 수정"
-                    is Route.Waiting -> "입장 대기"
-                    is Route.Created -> "예약 완료"
-                    // A student who only left sees the lesson continuing; match the end card badge (web: TopBar).
-                    is Route.Ended -> if (route.lesson.status == "ENDED") "수업 종료" else "수업에서 나감"
-                    else -> "안내"
-                }
-                Row(Modifier.fillMaxWidth().height(height).padding(horizontal = if (mobile) 8.dp else 24.dp), verticalAlignment = Alignment.CenterVertically) {
-                    if (canBack) IconButton(onClick = if (backToDetail) detail else home) { DesignIcon("back", Modifier.size(24.dp), Palette.TextSecondary, "이전 화면으로 돌아가기") }
-                    Text(title, Modifier.weight(1f).padding(horizontal = 8.dp), fontSize = if (mobile) 18.sp else Type.Heading, lineHeight = if (mobile) 27.sp else Leading.Heading, fontWeight = DesignWeight.SemiBold)
-                    if (!canBack) IconButton(onClick = home) { DesignIcon("close", Modifier.size(23.dp), Palette.TextSecondary, "닫고 내 수업으로 이동") }
-                }
-            }
-            HorizontalDivider(color = Palette.Line, thickness = 1.dp)
-        }
-    }
-}
-
-@Composable
-private fun RootNavigation(route: Route, mobile: Boolean, home: () -> Unit, form: () -> Unit, students: (() -> Unit)?, notes: (() -> Unit)?, teacher: Boolean) {
-    val tabs: @Composable RowScope.() -> Unit = {
-        val destinations = buildList<Pair<Triple<String, String, () -> Unit>, (Route) -> Boolean>> {
-            add(Triple(DesignContent.RootHomeTab, "calendar", home) to { it == Route.Home })
-            if (teacher) add(Triple(DesignContent.RootBookingTab, "plus", form) to { it == Route.Create })
-            if (students != null) add(Triple(DesignContent.AttendanceStudents, "users", students) to { it == Route.Students })
-            if (notes != null) add(Triple(DesignContent.NotesTitle, "file", notes) to { it is Route.Notes })
-        }
-        destinations.forEach { (tab, matches) ->
-            val (label, icon, action) = tab
-            val selected = matches(route)
-            val color = if (selected) Brand else Muted
-            if (mobile) Column(Modifier.weight(1f).fillMaxHeight().clickable(onClick = action).padding(vertical = 4.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-                DesignIcon(icon, Modifier.size(22.dp), color)
-                Spacer(Modifier.height(3.dp))
-                Text(label, fontSize = Type.Caption, lineHeight = 19.5.sp, color = color, fontWeight = if (selected) DesignWeight.SemiBold else DesignWeight.Medium)
-            } else {
-                TextButton(action, shape = RoundedCornerShape(7.dp), colors = ButtonDefaults.textButtonColors(contentColor = if (selected) Palette.BrandDark else Muted),
-                    modifier = Modifier.heightIn(min = 44.dp).background(if (selected) Palette.Selection else Palette.White, RoundedCornerShape(7.dp)), contentPadding = PaddingValues(horizontal = 16.dp)) {
-                    Text(label, fontSize = Type.Label, lineHeight = 24.sp, fontWeight = DesignWeight.SemiBold)
-                }
-            }
-        }
-    }
-    if (mobile) Surface(color = Palette.White) {
-        Column { HorizontalDivider(color = Palette.Line); Row(Modifier.fillMaxWidth().navigationBarsPadding().height(LayoutToken.RootBottomNavigationHeight).padding(horizontal = 12.dp), content = tabs) }
-    } else Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically, content = tabs)
-}
-
-@Composable
-private fun AccountMenu(state: AppUiState, mobile: Boolean, logout: () -> Unit) {
-    var expanded by remember { mutableStateOf(false) }
-    Box {
-        Row(Modifier.heightIn(min = 48.dp).semantics { contentDescription = "계정 메뉴" }.clickable { expanded = !expanded }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
-            DesignAvatar(state.user!!.name, state.user.id, size = 30.dp)
-            if (!mobile) {
-                Text("${state.user.name} ${if (state.user.isTeacher) "선생님" else if (state.user.isObserver) observerRoleLabel(state.user) else "학생"}", fontSize = Type.Support, lineHeight = 22.5.sp, color = Palette.TextSecondary)
-                DesignIcon("chevron", Modifier.size(16.dp).rotate(90f), Muted)
-            }
-        }
-        DropdownMenu(expanded, { expanded = false }, modifier = Modifier.width(264.dp), shape = RoundedCornerShape(12.dp), containerColor = Palette.White, border = BorderStroke(1.dp, Palette.Line), tonalElevation = 0.dp) {
-            Text(state.user!!.username, Modifier.padding(horizontal = 12.dp, vertical = 8.dp), fontSize = Type.Caption, lineHeight = 19.5.sp, color = Muted)
-            DropdownMenuItem(text = { Text("로그아웃") }, onClick = { expanded = false; logout() }, enabled = !state.busy)
-        }
-    }
-}
-
+/** Sign-in: the brand panel beside the form on tablets, above the form sheet on phones (web: Login.tsx, .login-page). */
 @Composable
 private fun LoginScreen(busy: Boolean, error: String?, login: (String, String) -> Unit) {
     var username by rememberSaveable { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
-    fun submit() { if (!busy && username.isNotBlank() && password.isNotEmpty()) login(username, password) }
-    BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding().imePadding()) {
-        val phone = maxWidth <= LayoutToken.LoginPhoneBreakpoint
-        val reservedHeader = if (maxWidth <= LayoutToken.RootNavigationMobile) LayoutToken.RootHeaderCompactHeight else LayoutToken.RootHeaderHeight
-        Box(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).heightIn(min = (maxHeight - reservedHeader).coerceAtLeast(0.dp)).padding(horizontal = if (phone) 18.dp else 24.dp, vertical = if (phone) 28.dp else 40.dp), contentAlignment = Alignment.Center) {
-            Surface(Modifier.widthIn(max = LayoutToken.LoginCardMaxWidth).fillMaxWidth(), shape = RoundedCornerShape(Component.StatusCardRadius), color = Palette.White, border = BorderStroke(1.dp, Palette.Line)) {
-                Column(Modifier.padding(horizontal = if (phone) Component.LoginPhoneCardPadding else Component.LoginCardPadding, vertical = if (phone) 28.dp else Component.LoginCardPadding)) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        BrandSymbol(Modifier.size(Component.LoginBrandSize), Ink)
-                        Text(DesignContent.LoginBrand, fontSize = Type.Body, lineHeight = 25.5.sp, fontWeight = DesignWeight.SemiBold)
-                    }
-                    Spacer(Modifier.height(32.dp))
-                    Text(DesignContent.LoginTitle, fontSize = Type.LoginHeading, lineHeight = Leading.LoginHeading, letterSpacing = (-.02).em, fontWeight = DesignWeight.Bold)
-                    Spacer(Modifier.height(10.dp))
-                    Text(DesignContent.LoginDescription, style = MaterialTheme.typography.bodyLarge, color = Muted)
-                    Spacer(Modifier.height(28.dp))
-                    DesignTextField(username, { username = it }, Modifier.fillMaxWidth(), label = "아이디", enabled = !busy, keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next))
-                    Spacer(Modifier.height(20.dp))
-                    DesignTextField(password, { password = it }, Modifier.fillMaxWidth(), label = "비밀번호", enabled = !busy, visualTransformation = PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done), keyboardActions = KeyboardActions(onDone = { submit() }))
-                    Spacer(Modifier.height(20.dp))
-                    if (error != null) { ErrorCard(error); Spacer(Modifier.height(12.dp)) }
-                    DesignButton(if (busy) "로그인 중…" else "로그인", { submit() }, Modifier.fillMaxWidth(), enabled = !busy && username.isNotBlank() && password.isNotEmpty())
-                    Spacer(Modifier.height(10.dp))
-                    Text(DesignContent.LoginHelp, color = Muted, fontSize = 12.sp, lineHeight = 18.sp)
-                }
-            }
+    val canSubmit = !busy && username.isNotBlank() && password.isNotEmpty()
+    fun submit() { if (canSubmit) login(username, password) }
+    val gradient = Brush.linearGradient(listOf(Palette.BrandGradientStart, Palette.BrandGradientEnd))
+    BoxWithConstraints(Modifier.fillMaxSize().background(Palette.Surface)) {
+        val wide = maxWidth > LayoutToken.LoginWide
+        val brand: @Composable ColumnScope.() -> Unit = {
+            BrandMarkTile(if (wide) 76.dp else 60.dp, inverse = true, radius = if (wide) 22.dp else 18.dp)
+            Text(DesignContent.LoginBrand, style = designText(if (wide) 48.sp else 36.sp, DesignWeight.Bold, (if (wide) 48.sp else 36.sp) * 1.15f, -.01f), color = Palette.White)
+            Text(DesignContent.LoginTagline, style = designText(if (wide) 24.sp else 19.sp, DesignWeight.Medium, (if (wide) 24.sp else 19.sp) * 1.4f), color = Palette.HeroSubtle)
         }
+        val form: @Composable ColumnScope.() -> Unit = {
+            Text(DesignContent.LoginTitle, style = designText(if (wide) 34.sp else Type.LoginHeading, DesignWeight.Bold, (if (wide) 34.sp else Type.LoginHeading) * 1.3f), color = Ink)
+            Spacer(Modifier.height(8.dp))
+            Text(DesignContent.LoginDescription, style = designText(17.sp, DesignWeight.Medium), color = Palette.MutedAlt)
+            Spacer(Modifier.height(28.dp))
+            LoginField("아이디", username, { username = it }, wide, !busy, keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next))
+            Spacer(Modifier.height(18.dp))
+            LoginField("비밀번호", password, { password = it }, wide, !busy, visualTransformation = PasswordVisualTransformation(),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done), keyboardActions = KeyboardActions(onDone = { submit() }))
+            Spacer(Modifier.height(if (error != null) 12.dp else 26.dp))
+            if (error != null) { ErrorCard(error); Spacer(Modifier.height(12.dp)) }
+            PillButton(if (busy) "로그인 중…" else "로그인", ::submit, Modifier.fillMaxWidth(),
+                PillStyle(if (wide) 62.dp else 60.dp, Corner.R18, if (wide) 21.sp else 20.sp, 16.dp), enabled = canSubmit)
+            Spacer(Modifier.height(14.dp))
+            Text(DesignContent.LoginHelp, Modifier.fillMaxWidth(), style = designText(14.5.sp), color = Palette.MutedAlt, textAlign = TextAlign.Center)
+        }
+        if (wide) Row(Modifier.fillMaxSize()) {
+            Column(Modifier.width(LayoutToken.LoginBrandWidth).fillMaxHeight().background(gradient).statusBarsPadding().padding(horizontal = 64.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically), content = brand)
+            BoxWithConstraints(Modifier.weight(1f).fillMaxHeight().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Vertical + WindowInsetsSides.End)),
+                contentAlignment = Alignment.TopCenter) {
+                // Web keeps 90px beside the form; a narrow tablet column gives the fields that room instead.
+                val side = ((maxWidth - 400.dp) / 2).coerceIn(24.dp, 90.dp)
+                Column(Modifier.widthIn(max = 674.dp).fillMaxWidth().verticalScroll(rememberScrollState()).heightIn(min = maxHeight).padding(horizontal = side, vertical = 40.dp),
+                    verticalArrangement = Arrangement.Center, content = form)
+            }
+        } else Column(Modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy((-24).dp)) {
+            Column(Modifier.fillMaxWidth().background(gradient).statusBarsPadding().padding(start = 24.dp, end = 24.dp, top = 28.dp, bottom = 52.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp), content = brand)
+            // The form sheet overlaps the brand block by 24dp.
+            Column(Modifier.fillMaxWidth().background(Palette.Surface, RoundedCornerShape(topStart = Corner.R28, topEnd = Corner.R28)).navigationBarsPadding()
+                .padding(start = 20.dp, end = 20.dp, top = 28.dp, bottom = 28.dp), content = form)
+        }
+    }
+}
+
+/** Web .login-card input: the label above a tall, softly filled field. */
+@Composable
+private fun LoginField(label: String, value: String, onValueChange: (String) -> Unit, wide: Boolean, enabled: Boolean,
+    visualTransformation: VisualTransformation = VisualTransformation.None, keyboardOptions: KeyboardOptions = KeyboardOptions.Default, keyboardActions: KeyboardActions = KeyboardActions.Default) {
+    var focused by remember { mutableStateOf(false) }
+    val shape = RoundedCornerShape(Corner.R14)
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(label, style = designText(16.sp, DesignWeight.Bold), color = Palette.MutedAlt)
+        BasicTextField(value, onValueChange, Modifier.fillMaxWidth().height(if (wide) 60.dp else 56.dp).alpha(if (enabled) 1f else .45f).onFocusChanged { focused = it.isFocused }
+            .semantics { contentDescription = label }.background(if (focused) Palette.Surface else Canvas, shape).border(1.5.dp, if (focused) Brand else Palette.Line, shape),
+            enabled = enabled, singleLine = true, textStyle = designText(if (wide) 20.sp else 19.sp, DesignWeight.Medium).copy(color = Ink), cursorBrush = SolidColor(Brand),
+            visualTransformation = visualTransformation, keyboardOptions = keyboardOptions, keyboardActions = keyboardActions,
+            decorationBox = { input -> Box(Modifier.fillMaxSize().padding(horizontal = 18.dp), contentAlignment = Alignment.CenterStart) { input() } })
     }
 }
 

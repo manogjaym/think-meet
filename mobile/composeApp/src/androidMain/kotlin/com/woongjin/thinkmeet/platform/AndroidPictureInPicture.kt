@@ -73,6 +73,10 @@ internal class AndroidPictureInPictureController(
     // A mirroring student's PiP returns to the app when the lesson ends; an ordinary call PiP closes with the call.
     // Sticky until restored, because the ended snapshot clears the actions before the session closes this controller.
     private var mirroringPresentation = false
+    private var mirroringRequested = false
+    private var pendingEnter = false
+    private var pendingEnterReportFailure = false
+    private val isMirroringPresentation: Boolean get() = mirroringRequested || mirroringPresentation
     private var restoreRequestedAt = 0L
     private val actionEvents = MutableSharedFlow<PipAction>(extraBufferCapacity = 4, onBufferOverflow = BufferOverflow.DROP_OLDEST)
     override val actions: Flow<PipAction> = actionEvents.asSharedFlow()
@@ -101,9 +105,20 @@ internal class AndroidPictureInPictureController(
         }
     }
 
+    override fun setMirroring(active: Boolean) {
+        mirroringRequested = active
+        if (active) mirroringPresentation = true
+        else {
+            pendingEnter = false
+            if (activity?.isInPictureInPictureMode != true && PipAction.StopMirroring !in pipActions) {
+                mirroringPresentation = false
+            }
+        }
+    }
+
     override fun setActions(actions: List<PipAction>) {
         if (PipAction.StopMirroring in actions) mirroringPresentation = true
-        else if (activity?.isInPictureInPictureMode != true) mirroringPresentation = false
+        else if (!mirroringRequested && activity?.isInPictureInPictureMode != true && !mutable.value.transitioning) mirroringPresentation = false
         if (closed || pipActions == actions) return
         pipActions = actions
         applyParameters()
@@ -127,7 +142,9 @@ internal class AndroidPictureInPictureController(
     }
 
     override fun restore() {
+        mirroringRequested = false
         mirroringPresentation = false
+        pendingEnter = false
         restoreRequestedAt = SystemClock.uptimeMillis()
         val host = activity ?: return
         if (closed || host.isFinishing || host.isDestroyed || !host.isInPictureInPictureMode) return
@@ -136,9 +153,7 @@ internal class AndroidPictureInPictureController(
     }
 
     /** MainActivity is singleTask, so the launcher intent expands the same call instead of starting another. */
-    private fun expand(host: MainActivity) {
-        runCatching { host.startActivity(Intent.makeMainActivity(ComponentName(host, MainActivity::class.java))) }
-    }
+    private fun expand(host: MainActivity) { host.expandToFullScreen() }
 
     private fun syncActionBar() {
         val host = activity
@@ -230,6 +245,11 @@ internal class AndroidPictureInPictureController(
         }
         applyParameters()
         syncActionBar()
+        if (pendingEnter && !closed && activity?.isInPictureInPictureMode != true) {
+            val report = pendingEnterReportFailure
+            pendingEnter = false
+            enterNow(reportFailure = report)
+        }
     }
 
     internal fun onStart() { stopped = false }
@@ -248,20 +268,26 @@ internal class AndroidPictureInPictureController(
 
     internal fun onModeChanged(active: Boolean) {
         if (closed) return
-        if (active) enteredSinceResume = true
+        if (active) {
+            enteredSinceResume = true
+            pendingEnter = false
+        }
         mutable.update { it.copy(active = active, transitioning = false, error = if (active) null else it.error) }
+        applyParameters()
         syncActionBar()
         // A normal full-screen restoration reaches onResume; a dismissed window reaches onStop.
         // Do not infer dismissal from this callback alone: both transitions deliver active=false.
-        if (!active && stopped && !resumed && enteredSinceResume && !deviceLocked() && isParticipating()) dismissOwnParticipation()
+        // During student mirroring, hiding or closing the PiP window must keep the student in the lesson.
+        if (!active && stopped && !resumed && enteredSinceResume && !isMirroringPresentation && !deviceLocked() && isParticipating()) dismissOwnParticipation()
     }
 
     internal fun onStop() {
         stopped = true
         if (closed || transientInteraction || activity?.isChangingConfigurations == true) return
         // Screen lock/system occlusion can hide a still-existing PiP. Preserve that call.
+        // During student mirroring, keep the student in the lesson even if the OS hides or closes PiP.
         // A user-dismissed PiP either leaves PiP mode or finishes its Activity; order varies by OS.
-        if (!resumed && enteredSinceResume && !deviceLocked() && isParticipating() &&
+        if (!resumed && enteredSinceResume && !isMirroringPresentation && !deviceLocked() && isParticipating() &&
             (activity?.isInPictureInPictureMode != true || activity?.isFinishing == true)) dismissOwnParticipation()
     }
 
@@ -327,7 +353,7 @@ internal class AndroidPictureInPictureController(
                 setAutoEnterEnabled(automatic)
                 setSeamlessResizeEnabled(true)
             }
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) setTitle("웅진 씽크빅 클래스")
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) setTitle("웅진 Think Meet")
         }.build()
     }
 
@@ -347,7 +373,7 @@ internal class AndroidPictureInPictureController(
 
     private fun applyParameters() {
         val host = activity ?: return
-        if (!hardwareSupported || host.isDestroyed) return
+        if (!hardwareSupported || host.isDestroyed || mutable.value.transitioning) return
         val automatic = canEnter()
         val selected = target
         val source = sourceBounds()
@@ -373,14 +399,28 @@ internal class AndroidPictureInPictureController(
             else -> null
         }
         if (failure != null) {
+            pendingEnter = false
             if (reportFailure) mutable.update { it.copy(error = failure, transitioning = false) }
             return
         }
-        if (host!!.isInPictureInPictureMode) return
+        if (host!!.isInPictureInPictureMode) {
+            pendingEnter = false
+            return
+        }
+        if (!resumed) {
+            // Defer until the Activity finishes resuming (e.g., immediately after MediaProjection consent closes).
+            pendingEnter = true
+            pendingEnterReportFailure = reportFailure
+            return
+        }
+        val automatic = canEnter()
+        val source = sourceBounds()
+        val key = ParametersKey(automatic, target, source?.let(::Rect), pipActions)
         mutable.update { it.copy(transitioning = true, closedByUser = false, error = null) }
         try {
-            val source = sourceBounds()
-            if (!host.enterPictureInPictureMode(parameters(automatic = canEnter(), source = source))) {
+            if (host.enterPictureInPictureMode(parameters(automatic = automatic, source = source))) {
+                lastParameters = key
+            } else {
                 mutable.update { it.copy(transitioning = false, error = "작은 화면을 열지 못했어요. 기기의 화면 속 화면 설정을 확인해 주세요.") }
             }
         } catch (_: RuntimeException) {
@@ -390,20 +430,21 @@ internal class AndroidPictureInPictureController(
 
     override fun close() {
         if (closed) return
-        val entering = mutable.value.transitioning && !mutable.value.closedByUser
+        val dismissedByUser = mutable.value.closedByUser
+        val entering = mutable.value.transitioning && !dismissedByUser
+        pendingEnter = false
         enabled = false
         target = null
+        mutable.update { it.copy(active = false, transitioning = false) }
         applyParameters()
         closed = true
         removeActionBar()
-        mutable.update { it.copy(active = false, transitioning = false) }
         if (receiverRegistered) { runCatching { activity?.unregisterReceiver(actionReceiver) }; receiverRegistered = false }
         val host = activity
         host?.detachPictureInPictureController(this)
-        // A lesson that ends during (or right as) mirroring brings the student back to the app's ended screen instead
-        // of removing the task with the PiP window, whichever of the mirroring cleanup and this close runs first.
-        val returnToApp = mirroringPresentation || SystemClock.uptimeMillis() - restoreRequestedAt < RestoreGraceMillis
-        if (host != null && returnToApp) { if (host.isInPictureInPictureMode && !host.isFinishing && !host.isDestroyed) expand(host) }
+        // When the lesson ends (or exits) without the user dismissing PiP, return to the app instead of removing the task.
+        val returnToApp = !dismissedByUser || isMirroringPresentation || SystemClock.uptimeMillis() - restoreRequestedAt < RestoreGraceMillis
+        if (returnToApp) host?.expandFromPictureInPicture(entering)
         else host?.dismissTerminalPictureInPicture(entering)
     }
 

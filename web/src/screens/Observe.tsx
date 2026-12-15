@@ -12,7 +12,7 @@ import { getCapabilityState } from "../lib/features"
 import type { Route } from "../routes"
 import { Status } from "../app/Status"
 import { Avatar, Icon } from "../components/ui"
-import { BrandSymbol } from "../components/BrandSymbol"
+import { BrandLogo, BrandSymbol } from "../components/BrandSymbol"
 import { ParticipantGallery } from "../components/meeting/ParticipantGallery"
 import { PrivateLessonStatus } from "../components/meeting/PrivateLesson"
 import { SharedStage } from "../components/meeting/SharedStage"
@@ -41,7 +41,7 @@ export function ObserverApp({ user, route, navigate, onLogout }: { user: User; r
   if (watching) return <ObserverMeeting key={route.lessonId} lessonId={route.lessonId!} user={user} onEnded={ended} />
   return <div className="app app-home observer-app">
     <header className="topbar topbar-home observer-topbar">
-      <span className="brand"><span className="brand-mark"><BrandSymbol /></span><strong>{designContent.brandName}</strong><span className="brand-product">{designContent.brandProduct}</span></span>
+      <span className="brand"><BrandLogo size={36} /><span className="brand-product">{designContent.brandProduct}</span></span>
       <div className="observer-account">
         <Avatar name={user.name} color={colorFor(user.id)} small />
         <span><strong>{user.name}</strong><small>{roleLabel(user)}</small></span>

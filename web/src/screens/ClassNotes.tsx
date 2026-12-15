@@ -9,14 +9,16 @@ import { useFeature } from "../lib/useFeature"
 import { FEATURE_IDS } from "../generated/feature-policy"
 import "../class-notes.css"
 import { recordingDuration, recordingSource } from "../components/LessonRecordings"
+import { homeworkFeature } from "../lib/homework"
+import { HomeworkArchive, TeacherHomework, useHomeworkSubmission } from "./Homework"
 
 export type NotesTab = "worksheets" | "records"
-const message = (error: unknown) => error instanceof Error ? error.message : "요청을 처리하지 못했어요. 다시 시도해 주세요."
+export const message = (error: unknown) => error instanceof Error ? error.message : "요청을 처리하지 못했어요. 다시 시도해 주세요."
 export type NoteDraft = { file: Blob; requestId: string }
 const draftOf = (file: Blob): NoteDraft => ({ file, requestId: crypto.randomUUID() })
 const lessonLabel = (lesson: ClassNoteLesson) => `${lesson.title} · ${lesson.teacherName} 선생님`
 
-function useObjectUrl(blob: Blob | undefined) {
+export function useObjectUrl(blob: Blob | undefined) {
   const [value, setValue] = useState<{ blob: Blob; url: string }>()
   useEffect(() => {
     if (!blob) return
@@ -45,7 +47,7 @@ export function NotePreview({ draft, label }: { draft: NoteDraft; label: string 
   return url && <img className="note-image" src={url} alt={label} />
 }
 
-function StoredNoteImage({ id, label }: { id: string; label: string }) {
+export function StoredNoteImage({ id, label }: { id: string; label: string }) {
   const [result, setResult] = useState<{ id: string; blob?: Blob; error?: string }>()
   const [retry, setRetry] = useState(0)
   const current = result?.id === id ? result : undefined
@@ -137,26 +139,37 @@ function useWorksheetSubmission(enabled: boolean, refreshKey: string, onSubmitte
   return { lesson, loading, targetError, dialog, retry: () => setRefresh(value => value + 1), start: () => { setConfirmed(lesson); setOpen(true) } }
 }
 
+/** Home card for students: submit homework for the latest lesson and open the archive and lesson records. */
 export function ClassNotesHome({ refreshKey, onOpen }: { refreshKey: string; onOpen: (tab: NotesTab) => void }) {
-  const submission = useWorksheetSubmission(true, refreshKey, () => onOpen("worksheets"))
-  const { lesson, loading, targetError } = submission
-  return <section className="note-card note-home" aria-label={copy.notesTitle}>
-    <h2><Icon name="file" size={20} /> {copy.notesTitle}</h2>
-    <div className="note-home-group">
-      <h3>{copy.notesSubmit}</h3>
-      <p>{loading ? "제출할 수업을 확인하고 있어요." : lesson ? lessonLabel(lesson) : targetError || copy.notesTargetEmpty}</p>
-      <div className="note-actions">
-        <button className="primary" disabled={!lesson || loading} onClick={submission.start}>{copy.notesUpload}</button>
-        <button className="secondary" onClick={() => onOpen("worksheets")}>{copy.notesArchive}</button>
-        {targetError && <button className="secondary" onClick={submission.retry}>다시 시도</button>}
-      </div>
+  // classroom.homework replaces the single-photo upload with a homework of several photos and a chosen subject.
+  const homeworkEnabled = useFeature(homeworkFeature)
+  const legacy = useWorksheetSubmission(!homeworkEnabled, refreshKey, () => onOpen("worksheets"))
+  const homework = useHomeworkSubmission(() => onOpen("worksheets"), homeworkEnabled)
+  const submission = homeworkEnabled ? homework : legacy
+  const lesson = homeworkEnabled ? homework.target?.teacherName ? { teacherName: homework.target.teacherName } : null : legacy.lesson
+  const { loading, targetError } = submission
+  const emptyTarget = homeworkEnabled ? copy.homeworkNoTarget : copy.notesTargetEmpty
+  return <section className="home-card homework-card" aria-label={copy.homeworkTitle}>
+    <h2 className="home-card-title"><span className="home-card-icon"><Icon name="camera" size={26} /></span>{copy.homeworkTitle}</h2>
+    <p className="homework-lead">{copy.homeworkBody}</p>
+    <div className="homework-row">
+      <span className="homework-row-icon"><Icon name="book" size={22} /></span>
+      <div><b>{copy.notesSubmit}</b><span>{loading ? "제출할 수업을 확인하고 있어요." : lesson ? copy.homeworkTargetTeacher.replace("{name}", lesson.teacherName) : targetError || emptyTarget}</span></div>
+      {targetError
+        ? <button className="pill-button is-outline" onClick={submission.retry}>다시 시도</button>
+        : <button className="pill-button" disabled={!lesson || loading} onClick={submission.start}><Icon name="camera" size={20} />{homeworkEnabled ? copy.homeworkPickPhotos : copy.notesUpload}</button>}
     </div>
-    <div className="note-home-group"><h3>{copy.notesRecords}</h3><button className="secondary" onClick={() => onOpen("records")}>{copy.notesRecordArchive}</button></div>
+    <div className="homework-row">
+      <span className="homework-row-icon is-records"><Icon name="folder" size={22} /></span>
+      <div><b>{copy.notesRecords}</b><span>{copy.notesRecordsHint}</span></div>
+      <button className="pill-button is-outline" onClick={() => onOpen("records")}>{copy.notesRecordArchive}</button>
+    </div>
+    <button className="homework-archive" onClick={() => onOpen("worksheets")}><Icon name="checkSquare" size={18} />{copy.homeworkArchive} ›</button>
     {submission.dialog}
   </section>
 }
 
-function useNotesList<T>(load: (signal: AbortSignal) => Promise<T>, key: string) {
+export function useNotesList<T>(load: (signal: AbortSignal) => Promise<T>, key: string) {
   const [data, setData] = useState<{ key: string; value?: T; error?: string }>()
   const [retry, setRetry] = useState(0)
   const loader = useRef(load)
@@ -171,12 +184,12 @@ function useNotesList<T>(load: (signal: AbortSignal) => Promise<T>, key: string)
   return { ...(data?.key === key ? data : undefined), reload: () => setRetry(value => value + 1) }
 }
 
-function ListStatus({ error, retry }: { error?: string; retry: () => void }) {
+export function ListStatus({ error, retry }: { error?: string; retry: () => void }) {
   return error ? <div className="note-empty" role="alert"><p>{error}</p><button className="secondary" onClick={retry}>다시 시도</button></div>
     : <p className="note-empty" role="status">기록을 불러오는 중이에요.</p>
 }
 
-function Empty({ icon, children }: { icon: "file" | "camera"; children: ReactNode }) {
+export function Empty({ icon, children }: { icon: "file" | "camera"; children: ReactNode }) {
   return <div className="note-empty"><span className="note-empty-icon"><Icon name={icon} size={26} /></span><p>{children}</p></div>
 }
 
@@ -227,16 +240,23 @@ const keepTitle = (lessons: ClassNoteLesson[], title: string, subject: string) =
 
 export function ClassNotes({ role, tab, onTab }: { role: Role; tab: NotesTab; onTab: (tab: NotesTab) => void }) {
   const [submitted, setSubmitted] = useState(0)
-  const submission = useWorksheetSubmission(role === "student", "notes", () => { onTab("worksheets"); setSubmitted(value => value + 1) })
+  const homeworkEnabled = useFeature(homeworkFeature)
+  const done = () => { onTab("worksheets"); setSubmitted(value => value + 1) }
+  const legacy = useWorksheetSubmission(role === "student" && !homeworkEnabled, "notes", done)
+  const homework = useHomeworkSubmission(done, homeworkEnabled && role === "student")
+  const submission = homeworkEnabled ? homework : legacy
+  // With classroom.homework the teacher reaches 회원 숙제 and 수업 기록 from separate menus, so the tab switch is the student's.
   return <main className="page notes-page" aria-label={copy.notesTitle}>
-    <div className="notes-toolbar">
+    {!(homeworkEnabled && role === "teacher") && <div className="notes-toolbar">
       <div className="notes-segment" role="group" aria-label={copy.notesTitle}>
-        <button aria-pressed={tab === "worksheets"} onClick={() => onTab("worksheets")}>{copy.notesWorksheet}</button>
+        <button aria-pressed={tab === "worksheets"} onClick={() => onTab("worksheets")}>{homeworkEnabled ? copy.homeworkTitle : copy.notesWorksheet}</button>
         <button aria-pressed={tab === "records"} onClick={() => onTab("records")}>{copy.notesRecords}</button>
       </div>
-      {role === "student" && tab === "worksheets" && <button className="primary notes-submit" onClick={submission.start}><Icon name="camera" size={20} />{copy.notesUploadPhoto}</button>}
-    </div>
-    {tab === "worksheets" ? <WorksheetArchive key={submitted} role={role} /> : <CaptureArchive role={role} />}
+      {role === "student" && tab === "worksheets" && <button className="primary notes-submit" onClick={submission.start}><Icon name="camera" size={20} />{homeworkEnabled ? copy.homeworkUploadPhoto : copy.notesUploadPhoto}</button>}
+    </div>}
+    {tab !== "worksheets" ? <CaptureArchive role={role} />
+      : !homeworkEnabled ? <WorksheetArchive key={submitted} role={role} />
+      : role === "teacher" ? <TeacherHomework /> : <HomeworkArchive refresh={submitted} onSubmit={submission.start} />}
     {submission.dialog}
   </main>
 }
@@ -379,18 +399,20 @@ function CaptureArchive({ role }: { role: Role }) {
   const subjects = useSubjectFilter(lessons, key => { if (!keepTitle(lessons, title, key)) setTitle("") })
   const visible = entries?.filter(entry => subjects.matches(entry.lesson) && (!title || entry.lesson.title === title)) ?? []
   // Newest first, so a lesson that only has a recording sorts like one with saved screens.
-  const groups = groupBy([...visible].sort((a, b) => Date.parse(b.time) - Date.parse(a.time)), entry => entry.lesson.id)
+  // Students see one card per day of lessons: a lesson that changed subject is several lessons of one sitting.
+  const groups = groupBy([...visible].sort((a, b) => Date.parse(b.time) - Date.parse(a.time)), entry => role === "student" ? noteDay(entry.lesson.startsAt) : entry.lesson.id)
   const sources = role === "teacher" ? ["self"] as const : ["self", "teacher"] as const
   const error = list.error ?? recordings.error
   return <>
     {subjects.chips}
-    <LessonChips lessons={lessons.filter(subjects.matches)} title={title} onChange={setTitle} />
+    {role !== "student" && <LessonChips lessons={lessons.filter(subjects.matches)} title={title} onChange={setTitle} />}
     {!entries ? <ListStatus error={error} retry={() => { list.reload(); recordings.reload() }} /> : !groups.length ? <Empty icon="camera">{copy.notesCapturesEmpty}</Empty> : <div className="note-grid">
       {groups.map(([key, rows]) => {
         const captures = rows.flatMap(row => row.capture ? [row.capture] : [])
         const lessonVideos = rows.flatMap(row => row.recording ? [row.recording] : [])
         return <article key={key} className="note-card note-capture-card">
-          <h3>{noteDateLabel(rows[0].lesson.startsAt)} · {rows[0].lesson.title}</h3>
+          <h3>{noteDateLabel(rows[0].lesson.startsAt)} · {role === "student" ? copy.notesLessonOneToOne : rows[0].lesson.title}</h3>
+          {role === "student" && <p className="note-subject-tags">{[...new Set(rows.flatMap(row => row.lesson.subject ? [row.lesson.subject.name] : []))].map(name => <span key={name}>{name}</span>)}</p>}
           {sources.map(source => {
             const images = captures.filter(row => row.source === source)
             return <button key={source} className={`note-row ${source === "teacher" ? "accent" : ""}`} disabled={!images.length} onClick={() => { setIndex(0); setGroup(images) }}>

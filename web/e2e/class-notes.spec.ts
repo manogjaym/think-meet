@@ -38,7 +38,7 @@ async function upload(request: APIRequestContext, path: string, file: typeof wor
 
 async function enter(page: Page, id: string, teacher = false) {
   await page.goto(`/lessons/${id}/prejoin`)
-  await page.getByRole("button", { name: teacher ? "화상미팅 입장" : "지금 참여하기", exact: true }).click()
+  await page.getByRole("button", { name: teacher ? "수업방 입장" : "입장하기", exact: true }).click()
   await expect(page.locator(".call-connected")).toHaveText("연결됨")
   if (teacher) {
     await page.getByRole("button", { name: "수업방 모드", exact: true }).click()

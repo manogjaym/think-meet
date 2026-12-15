@@ -31,21 +31,25 @@ export function SubjectSwitch({ lesson, open, onClose, recording, sharing, onSwi
   const [target, setTarget] = useState<TeacherSubject | null>(null)
   const [busy, setBusy] = useState(false)
 
+  const studentId = lesson.students.length === 1 ? lesson.students[0].id : undefined
+
   useEffect(() => {
     if (!open) return
     const request = new AbortController()
     setFailed(false)
-    void call("listTeacherSubjects", { signal: request.signal }).then(setSubjects, () => { if (!request.signal.aborted) setFailed(true) })
+    void call("listTeacherSubjects", studentId ? { query: { studentId }, signal: request.signal } : { signal: request.signal }).then(setSubjects, () => { if (!request.signal.aborted) setFailed(true) })
     // Only for each subject's latest completed lesson on the cards; the picker works without it.
     void call("listLessons", { signal: request.signal }).then(setLessons, () => undefined)
     return () => request.abort()
-  }, [open, retry])
+  }, [open, retry, studentId])
 
-  const confirm = async () => {
-    if (!target || busy) return
+  // A lesson made without a subject takes its first one in place: nothing ends, so there is nothing to confirm.
+  const first = !lesson.subject
+  const confirm = async (chosen = target) => {
+    if (!chosen || busy) return
     setBusy(true)
     try {
-      const next = await call("switchLessonSubject", { params: { id: lesson.id }, body: { subjectId: target.id } })
+      const next = await call("switchLessonSubject", { params: { id: lesson.id }, body: { subjectId: chosen.id } })
       setTarget(null)
       onSwitched(next)
     } catch (error) {
@@ -57,10 +61,12 @@ export function SubjectSwitch({ lesson, open, onClose, recording, sharing, onSwi
   return <>
     {open && !target && <LessonSubjectDialog subjects={subjects} selectedId={lesson.subject?.id ?? null} failed={failed} required
       lessons={lessons} teacherId={lesson.teacher.id} onRetry={() => setRetry(value => value + 1)} onClose={onClose}
+      heading={first ? designContent.roomFirstSubjectTitle : undefined} description={first ? designContent.roomFirstSubjectCopy : undefined}
       onSelect={id => {
         const subject = subjects?.find(item => item.id === id)
         if (!subject || subject.id === lesson.subject?.id) return
-        setTarget(subject)
+        if (first) void confirm(subject)
+        else setTarget(subject)
       }} />}
     <AnimatedPresence show={!!target}>
       {target && <Confirm icon="calendar" confirmClassName="primary"

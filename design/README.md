@@ -10,7 +10,7 @@
 |---|---|
 | `tokens.json` | 색상·글자·행간·굵기·간격·모서리·컴포넌트 크기·반응형 분기 |
 | `web-aliases.json` | 웹 CSS 이름과 공통 토큰 연결 |
-| `assets/vectors.json` | 책 로고와 46개 아이콘 도형 |
+| `assets/vectors.json` | ThinkMeet 카메라 마크와 52개 아이콘 도형 |
 | `fonts/manifest.json` | Pretendard 버전·굵기·웹/앱 파일명·SHA-256 |
 | `fonts/*.{woff2,otf}`·`fonts/LICENSE.txt` | 배포할 글꼴과 라이선스 |
 | `system.json` | 공통 문구, 화면 구현 파일·영역 순서·레이아웃 토큰, 네이티브 조정 범위 |
@@ -31,7 +31,7 @@
 
 ### 로고·아이콘
 
-`assets/vectors.json`에서 React 도형과 Compose `ImageVector`를 같은 좌표로 생성합니다. 책 로고나 아이콘을 비슷한 Material 아이콘 등으로 대체하지 않습니다.
+`assets/vectors.json`에서 React 도형과 Compose `ImageVector`를 같은 좌표로 생성합니다. 카메라 마크나 아이콘을 비슷한 Material 아이콘 등으로 대체하지 않습니다. 마크는 보라색 둥근 타일 위에 흰 카메라와 노란 점으로 그리며, 웹은 `BrandMark`, 앱은 같은 역할의 공통 컴포넌트를 씁니다.
 
 변환기는 path·circle·ellipse·rounded rect를 지원합니다. 새 도형이 필요하면 원본과 변환기를 함께 수정합니다.
 

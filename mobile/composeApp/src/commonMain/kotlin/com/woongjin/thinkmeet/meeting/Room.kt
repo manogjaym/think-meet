@@ -35,6 +35,7 @@ import kotlinx.coroutines.delay
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toLocalDateTime
 import kotlin.time.Clock
+import kotlin.time.Duration
 import kotlin.time.Instant
 
 /**
@@ -51,37 +52,45 @@ private fun clock(iso: String): String = runCatching {
     "${time.hour.toString().padStart(2, '0')}:${time.minute.toString().padStart(2, '0')}"
 }.getOrDefault("")
 
-/** Lesson time as mm:ss, following the server clock. */
+/** Lesson time as mm:ss (or h:mm:ss once over an hour), following the server clock. */
 @Composable
 private fun roomElapsed(startedAt: String?, serverTime: String?): String {
     val receivedAt = remember(serverTime) { Clock.System.now() }
-    val serverAt = remember(serverTime) { serverTime?.let { runCatching { Instant.parse(it) }.getOrNull() } ?: receivedAt }
+    val serverAt = remember(serverTime) { serverTime?.let { runCatching { Instant.parse(it) }.getOrNull() } }
     val started = remember(startedAt) { startedAt?.let { runCatching { Instant.parse(it) }.getOrNull() } }
-    var now by remember { mutableStateOf(Clock.System.now()) }
-    LaunchedEffect(startedAt) { while (true) { delay(1000); now = Clock.System.now() } }
-    val seconds = started?.let { ((serverAt - it) + (now - receivedAt)).inWholeSeconds.coerceAtLeast(0) } ?: 0L
-    return "${(seconds / 60).toString().padStart(2, '0')}:${(seconds % 60).toString().padStart(2, '0')}"
+    var now by remember(serverTime) { mutableStateOf(receivedAt) }
+    LaunchedEffect(startedAt, serverTime) {
+        now = receivedAt
+        while (true) { delay(1000); now = Clock.System.now() }
+    }
+    val seconds = if (started != null && serverAt != null) {
+        ((serverAt - started) + (now - receivedAt).coerceAtLeast(Duration.ZERO)).inWholeSeconds.coerceAtLeast(0)
+    } else 0L
+    val hours = seconds / 3600
+    val mins = ((seconds % 3600) / 60).toString().padStart(2, '0')
+    val secs = (seconds % 60).toString().padStart(2, '0')
+    return if (hours > 0) "$hours:$mins:$secs" else "$mins:$secs"
 }
 
 /**
- * Room header. Teacher (light): student, subject, timer, then chat, subject and end.
- * Student (dark): leave, lesson name, device state and timer; the teacher controls the student's devices.
+ * Room header (light theme for both teacher and student).
+ * Teacher: student, subject, timer, then chat, subject and end.
+ * Student: leave, lesson name, mic/camera toggles and timer.
  */
 @Composable
 internal fun RoomTopBar(
     lesson: Lesson, host: Boolean, subject: String?, startedAt: String?, serverTime: String?, showTimer: Boolean, recording: Boolean,
     connected: Boolean, reconnecting: Boolean, unread: Int, chatOpen: Boolean, microphone: Boolean, camera: Boolean, compact: Boolean,
-    /** Without meeting.participant-controls the student keeps their own switches. */
+    /** Student's own microphone and camera toggles. */
     onMicrophone: (() -> Unit)?, onCamera: (() -> Unit)?,
     onChat: () -> Unit, onSubject: (() -> Unit)?, subjectEnabled: Boolean, onEnd: () -> Unit, onLeave: () -> Unit,
 ) {
-    val ink = if (host) Palette.Ink else Palette.White
-    val bar = Modifier.fillMaxWidth().then(if (host) Modifier.background(Palette.White) else Modifier)
-    Column(bar) {
-        Row(Modifier.fillMaxWidth().height(if (!compact) Space.S64 else if (host) 60.dp else Space.S52).padding(horizontal = if (compact) Space.S16 else Space.S24),
+    val ink = Palette.Ink
+    Column(Modifier.fillMaxWidth().background(Palette.White)) {
+        Row(Modifier.fillMaxWidth().height(if (!compact) Space.S64 else 60.dp).padding(horizontal = if (compact) Space.S16 else Space.S24),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(if (compact) Space.S8 else Space.S12)) {
-            if (!host) Surface(onClick = onLeave, modifier = Modifier.size(Space.S40), shape = CircleShape, color = Palette.White.copy(alpha = .16f)) {
-                Box(contentAlignment = Alignment.Center) { DesignIcon("home", Modifier.size(Space.S20), Palette.White, DesignContent.RoomLeaveAction) }
+            if (!host) Surface(onClick = onLeave, modifier = Modifier.size(Space.S40), shape = CircleShape, color = Palette.Canvas) {
+                Box(contentAlignment = Alignment.Center) { DesignIcon("home", Modifier.size(Space.S20), Palette.Ink, DesignContent.RoomLeaveAction) }
             }
             val title = if (host) lesson.students.joinToString(", ") { it.name }.ifBlank { lesson.title }
                 else "${subject ?: DesignContent.RoomOneToOne} · ${DesignContent.RoomTeacherName.replace("{teacher}", lesson.teacher.name)}"
@@ -90,10 +99,11 @@ internal fun RoomTopBar(
                     fontSize = if (compact) Type.Body else Type.Heading, lineHeight = (if (compact) Type.Body else Type.Heading) * 1.4f, fontWeight = DesignWeight.Bold)
             }
             val timer: @Composable () -> Unit = {
-                if (showTimer) Row(Modifier.background(Palette.Danger.copy(alpha = if (host) .12f else .18f), Pill).padding(horizontal = if (compact && host) Space.S8 else Space.S12, vertical = Space.S2),
+                if (showTimer) Row(Modifier.background(Palette.Danger.copy(alpha = .12f), Pill).padding(horizontal = if (compact) Space.S8 else Space.S12, vertical = Space.S2),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.S6)) {
                     if (!host) Box(Modifier.size(Space.S8).background(Palette.Danger, CircleShape))
-                    LessonText(roomElapsed(startedAt, serverTime), color = if (host) Palette.Danger else Palette.RoomTimerText, fontSize = Type.Caption, fontWeight = DesignWeight.Bold)
+                    androidx.compose.material3.Text(roomElapsed(startedAt, serverTime), color = Palette.Danger,
+                        fontSize = Type.Caption, lineHeight = Type.Caption * 1.5f, fontWeight = DesignWeight.Bold, maxLines = 1, softWrap = false)
                 }
             }
             val rec: @Composable () -> Unit = {
@@ -132,11 +142,16 @@ internal fun RoomTopBar(
                     if (unread > 0) LessonText(if (unread > 99) "99+" else "$unread", Modifier.align(Alignment.TopEnd).background(Palette.Danger, Pill).padding(horizontal = Space.S5),
                         color = Palette.White, fontSize = Type.Caption, fontWeight = DesignWeight.Bold)
                 }
-                if (onSubject != null) Surface(onClick = onSubject, enabled = subjectEnabled, modifier = Modifier.height(if (compact) Space.S40 else Space.S44), shape = Pill,
+                if (onSubject != null) Surface(onClick = onSubject, enabled = subjectEnabled,
+                    modifier = Modifier.height(if (compact) Space.S40 else Space.S44).widthIn(max = if (compact) 128.dp else 200.dp)
+                        .semantics { contentDescription = if (subject != null) "${DesignContent.MeetingMaterialsSubject}: $subject" else DesignContent.MeetingMaterialsSubject },
+                    shape = Pill,
                     color = Palette.White.copy(alpha = if (subjectEnabled) 1f else .5f), border = BorderStroke(1.6.dp, Palette.Primary)) {
                     Row(Modifier.padding(horizontal = if (compact) Space.S12 else Space.S20), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.S6)) {
                         if (!compact) DesignIcon("book", Modifier.size(Space.S18), Palette.Primary)
-                        LessonText(DesignContent.MeetingMaterialsSubject, color = Palette.Primary, fontSize = if (compact) Type.Caption else Type.Support, fontWeight = DesignWeight.Bold)
+                        androidx.compose.material3.Text(subject ?: DesignContent.MeetingMaterialsSubject, color = Palette.Primary,
+                            fontSize = if (compact) Type.Caption else Type.Support, lineHeight = (if (compact) Type.Caption else Type.Support) * 1.5f,
+                            fontWeight = DesignWeight.Bold, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                     }
                 }
                 Surface(onClick = onEnd, modifier = Modifier.height(if (compact) Space.S40 else Space.S44), shape = Pill, color = Palette.Danger) {
@@ -150,16 +165,19 @@ internal fun RoomTopBar(
                 rec(); timer()
             }
         }
-        if (host) Box(Modifier.fillMaxWidth().height(Space.S1).background(Palette.Line))
+        Box(Modifier.fillMaxWidth().height(Space.S1).background(Palette.Line))
     }
 }
 
 @Composable
 private fun RoomDevice(icon: String, label: String, on: Boolean, onClick: (() -> Unit)?) {
-    val tint = if (on) Palette.White.copy(alpha = .8f) else Palette.RoomTimerText
-    if (onClick != null) Surface(onClick = onClick, modifier = Modifier.size(Space.S40), shape = CircleShape, color = Color.Transparent) {
+    val background = if (on) Palette.Canvas else Palette.MicMuted
+    val tint = if (on) Palette.Ink else Palette.MeetingMutedInk
+    if (onClick != null) Surface(onClick = onClick, modifier = Modifier.size(Space.S40).semantics { selected = !on }, shape = CircleShape, color = background) {
         Box(contentAlignment = Alignment.Center) { DesignIcon(icon, Modifier.size(Space.S20), tint, label) }
-    } else Box(Modifier.size(Space.S32), contentAlignment = Alignment.Center) { DesignIcon(icon, Modifier.size(Space.S20), tint, label) }
+    } else Surface(modifier = Modifier.size(Space.S40), shape = CircleShape, color = background) {
+        Box(contentAlignment = Alignment.Center) { DesignIcon(icon, Modifier.size(Space.S20), tint, label) }
+    }
 }
 
 /** Faces side by side (stacked at phone width): greeting before the lesson starts and whenever nothing is shared. */
@@ -174,11 +192,11 @@ internal fun RoomFaces(
     val present = others.filter { person -> snapshot?.participants?.any { it.user.id == person.id && it.online } == true && state.participants.any { it.identity == person.id } }
     Column(modifier, verticalArrangement = Arrangement.spacedBy(Space.S12)) {
         val tiles: @Composable (Modifier) -> Unit = { cell ->
-            if (present.isEmpty()) Column(cell.background(if (host) Palette.RoomStageEmpty else Palette.White.copy(alpha = .06f), RoundedCornerShape(Corner.R20)).padding(Space.S16)
+            if (present.isEmpty()) Column(cell.background(Palette.RoomStageEmpty, RoundedCornerShape(Corner.R20)).padding(Space.S16)
                 .semantics { liveRegion = LiveRegionMode.Polite }, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(Space.S16, Alignment.CenterVertically)) {
                 CircularProgressIndicator(Modifier.size(Space.S56), color = Palette.Primary, trackColor = Palette.AvatarSoft, strokeWidth = Space.S6)
                 LessonText(if (!host) DesignContent.RoomStudentWaitingTeacher else if (others.size == 1) DesignContent.RoomWaitingStudent.replace("{name}", others[0].name) else DesignContent.RoomWaitingStudentAny,
-                    color = if (host) Palette.RoomWaitingText else Palette.RoomSoftText, fontSize = if (compact) Type.Body else Type.Heading, fontWeight = DesignWeight.Bold, textAlign = TextAlign.Center)
+                    color = Palette.RoomWaitingText, fontSize = if (compact) Type.Body else Type.Heading, fontWeight = DesignWeight.Bold, textAlign = TextAlign.Center)
             } else present.take(2).forEach { person -> ParticipantTile(person, person.id == lesson.teacher.id, false, media, state, cell) }
             ParticipantTile(user, host, false, media, state, cell)
         }

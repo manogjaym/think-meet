@@ -31,15 +31,17 @@ export function SubjectSwitch({ lesson, open, onClose, recording, sharing, onSwi
   const [target, setTarget] = useState<TeacherSubject | null>(null)
   const [busy, setBusy] = useState(false)
 
+  const studentId = lesson.students.length === 1 ? lesson.students[0].id : undefined
+
   useEffect(() => {
     if (!open) return
     const request = new AbortController()
     setFailed(false)
-    void call("listTeacherSubjects", { signal: request.signal }).then(setSubjects, () => { if (!request.signal.aborted) setFailed(true) })
+    void call("listTeacherSubjects", studentId ? { query: { studentId }, signal: request.signal } : { signal: request.signal }).then(setSubjects, () => { if (!request.signal.aborted) setFailed(true) })
     // Only for each subject's latest completed lesson on the cards; the picker works without it.
     void call("listLessons", { signal: request.signal }).then(setLessons, () => undefined)
     return () => request.abort()
-  }, [open, retry])
+  }, [open, retry, studentId])
 
   // A lesson made without a subject takes its first one in place: nothing ends, so there is nothing to confirm.
   const first = !lesson.subject

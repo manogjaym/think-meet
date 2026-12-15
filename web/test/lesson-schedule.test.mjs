@@ -20,7 +20,7 @@ test("a plan is one date, or the chosen weekdays from the start date through its
   assert.equal(endTimeOf("23:30"), "00:10")
   assert.deepEqual(scheduleInput(weekly, "student", true), { studentId: "student", startsAt: "2030-01-09T07:00:00.000Z", skipConflicts: true, repeat: { weekdays: [2, 5], until: "2030-01-22" } })
   assert.equal(scheduleInput(plan(), "student", false).repeat, null)
-  assert.deepEqual(defaultPlan("2030-01-06"), { date: "2030-01-07", time: "16:00", repeat: false, weekdays: [1], weeks: 4 })
+  assert.deepEqual(defaultPlan(instantOf("2030-01-07", "14:25")), { date: "2030-01-07", time: "14:25", repeat: false, weekdays: [1], weeks: 4 })
 })
 
 test("only scheduled and live lessons that share time are conflicts", () => {
@@ -34,19 +34,18 @@ test("only scheduled and live lessons that share time are conflicts", () => {
   assert.deepEqual(planConflicts(weekly, [lesson("a", "2030-01-15", "16:20"), lesson("b", "2030-01-16", "16:00")]).map(item => [item.slot.date, item.lesson.id]), [["2030-01-15", "a"]])
 })
 
-test("free times are near the chosen time, free on every date, and not in the past", () => {
+test("free times are near the chosen time and free on every date", () => {
   const busy = [lesson("a", "2030-01-09", "16:00"), lesson("b", "2030-01-09", "17:00"), lesson("c", "2030-01-16", "15:30")]
   // Ties in distance go to the earlier time.
   assert.deepEqual(freeTimes(["2030-01-09"], "16:00", busy, { now }), ["14:00", "14:30", "15:00", "18:00"])
   // 15:00 would run into the 15:30 lesson on the second date.
   assert.deepEqual(freeTimes(["2030-01-09", "2030-01-16"], "16:00", busy, { now }), ["13:30", "14:00", "14:30", "18:00"])
-  assert.deepEqual(freeTimes(["2030-01-09"], "16:00", [], { now: instantOf("2030-01-09", "20:40"), count: 10 }), ["21:00", "21:30"])
   assert.deepEqual(freeTimes([], "16:00", [], { now }), [])
 })
 
-test("a plan that cannot be saved says why", () => {
+test("a plan that cannot be saved says why, while earlier times are allowed", () => {
   assert.equal(planProblem(plan(), now), undefined)
-  assert.equal(planProblem(plan(), instantOf("2030-01-09", "16:01")), "past")
+  assert.equal(planProblem(plan(), instantOf("2030-01-09", "16:01")), undefined)
   assert.equal(planProblem(plan({ repeat: true, weekdays: [] }), now), "weekdays")
   assert.equal(planProblem(plan({ repeat: true, until: "2030-01-08" }), now), "until")
   assert.equal(planProblem(plan({ repeat: true, weekdays: [1], until: "2030-01-10" }), now), "empty")

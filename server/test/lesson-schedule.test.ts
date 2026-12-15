@@ -88,7 +88,8 @@ test('creating a schedule refuses overlaps unless they are skipped, and links re
   assert.equal(single.lessons[0].seriesId, undefined)
   assert.equal(await code(() => service([existing(at(9))]).lessons.createSchedule(teacher, { studentId, startsAt: at(9), skipConflicts: true })), 'VALIDATION')
   assert.equal(await code(() => service().lessons.createSchedule({ ...teacher, role: 'student' }, { studentId, startsAt: at(9) })), 'FORBIDDEN')
-  assert.equal(await code(() => service().lessons.createSchedule(teacher, { studentId, startsAt: '2020-01-06T07:00:00.000Z' })), 'VALIDATION')
+  const past = await service().lessons.createSchedule(teacher, { studentId, startsAt: '2020-01-06T07:00:00.000Z' })
+  assert.equal(past.lessons.length, 1)
   assert.equal(await code(() => service().lessons.createSchedule(teacher, { studentId, startsAt: at(9), repeat: { weekdays: [], until: '2030-01-22' } })), '수업 요일을 한 개 이상 선택해 주세요.')
 })
 

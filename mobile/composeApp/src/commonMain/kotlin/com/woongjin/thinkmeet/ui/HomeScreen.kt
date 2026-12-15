@@ -9,9 +9,11 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -46,6 +48,7 @@ import com.woongjin.thinkmeet.data.Lesson
 import com.woongjin.thinkmeet.data.User
 import com.woongjin.thinkmeet.design.*
 import com.woongjin.thinkmeet.design.generated.DesignContent
+import com.woongjin.thinkmeet.platform.prejoinInForeground
 import com.woongjin.thinkmeet.design.generated.DesignTokens.Colors as Palette
 import com.woongjin.thinkmeet.design.generated.DesignTokens.Layout as LayoutToken
 import com.woongjin.thinkmeet.design.generated.DesignTokens.Radius as Corner
@@ -79,6 +82,12 @@ private fun clockLabel(value: String): String = localDateTime(value)?.let { cloc
 fun HomeScreen(state: AppUiState, controller: AppState, viewport: Dp, onWorksheetCamera: (ClassNoteLesson) -> Unit, onHomeworkCamera: (TeacherSubject?) -> Unit = {}) {
     val user = state.user ?: return
     val now by produceState(Clock.System.now()) { while (true) { delay(30_000); value = Clock.System.now() } }
+    val foreground = prejoinInForeground()
+    var wasForeground by remember { mutableStateOf(foreground) }
+    LaunchedEffect(foreground) {
+        if (foreground && !wasForeground) runCatching { controller.refresh() }
+        wasForeground = foreground
+    }
     var refreshing by remember { mutableStateOf(false) }
     LaunchedEffect(state.busy) { if (!state.busy) refreshing = false }
     PullToRefreshBox(isRefreshing = refreshing && state.busy, onRefresh = { if (!state.busy) { refreshing = true; controller.reload() } }, modifier = Modifier.fillMaxSize()) {
@@ -163,7 +172,14 @@ private fun LessonHero(focus: StudentFocus?, now: Instant, phone: Boolean, subje
         }
         else -> Modifier.background(Palette.Surface, shape).border(1.5.dp, Palette.Line, shape)
     }
-    val title = if (focus == null) DesignContent.HeroSchedule else if (active || kind == FocusKind.Done) DesignContent.HeroToday else DesignContent.HeroNext
+    val today = koreaDate(now)
+    val lessonDay = focus?.lesson?.koreaDay()
+    val title = when {
+        focus == null -> DesignContent.HeroSchedule
+        kind == FocusKind.Live && lessonDay != null && lessonDay != today -> dateLabel(lessonDay)
+        active || kind == FocusKind.Done -> DesignContent.HeroToday
+        else -> DesignContent.HeroNext
+    }
     Column(modifier.heightIn(min = if (phone) 226.dp else 330.dp).clip(shape).then(surface)
         .padding(start = if (phone) 20.dp else 36.dp, end = if (phone) 20.dp else 36.dp, top = if (phone) 18.dp else 30.dp, bottom = if (phone) 16.dp else 30.dp)) {
         if (focus != null) HeroLesson(focus, title, now, phone, subjectsEnabled, enabled, onJoin, onRecords)
@@ -269,6 +285,7 @@ private fun TeacherHome(state: AppUiState, controller: AppState, user: User, now
     var view by rememberSaveable { mutableStateOf(ScheduleView.Today) }
     // Months away from the current month in the monthly view.
     var monthOffset by rememberSaveable { mutableIntStateOf(0) }
+    var dayDialog by remember { mutableStateOf<LocalDate?>(null) }
     val lessons = state.lessons
     val today = koreaDate(now)
     val todays = remember(lessons, today) { lessonsOn(lessons, today) }
@@ -287,7 +304,7 @@ private fun TeacherHome(state: AppUiState, controller: AppState, user: User, now
         ScheduleView.Week -> "${week.first().month.number}월 ${week.first().day}일 – ${week.last().day}일"
         ScheduleView.Month -> "${grid.year}년 ${grid.month}월"
     }
-    val openLesson = { lesson: Lesson -> when (lesson.status) { "SCHEDULED" -> controller.edit(lesson); "LIVE" -> controller.prejoin(lesson); else -> controller.open(lesson) } }
+    val openLesson = { lesson: Lesson -> when (lesson.status) { "LIVE" -> controller.prejoin(lesson); else -> controller.open(lesson) } }
     Column(Modifier.fillMaxWidth().padding(start = if (phone) 16.dp else 28.dp, end = if (phone) 16.dp else 28.dp, top = if (phone) 14.dp else 20.dp, bottom = if (phone) 24.dp else 40.dp)) {
         val greeting: @Composable (Modifier) -> Unit = { modifier ->
             Column(modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -324,9 +341,26 @@ private fun TeacherHome(state: AppUiState, controller: AppState, user: User, now
                 view == ScheduleView.Today -> if (todays.isEmpty()) ScheduleEmpty(DesignContent.ScheduleTodayNoneTitle, DesignContent.ScheduleTodayNoneBody, phone, fill)
                     else TodayList(todays, phone, !state.busy, controller::open, controller::edit, controller::prejoin)
                 view == ScheduleView.Week -> WeekBoard(week, lessons, today, viewport, fill, openLesson)
-                else -> MonthBoard(grid, lessons, today, viewport)
+                else -> MonthBoard(grid, lessons, today, viewport, openLesson) { dayDialog = it }
             }
         }
+    }
+    dayDialog?.let { date ->
+        val dayItems = lessonsOn(lessons, date)
+        AlertDialog(
+            onDismissRequest = { dayDialog = null },
+            containerColor = Palette.Surface,
+            title = { Text(dateLabel(date), style = designText(19.sp, DesignWeight.Bold), color = Ink) },
+            text = {
+                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    TodayList(dayItems, phone = true, enabled = !state.busy,
+                        onOpen = { dayDialog = null; controller.open(it) },
+                        onEdit = { dayDialog = null; controller.edit(it) },
+                        onJoin = { dayDialog = null; controller.prejoin(it) })
+                }
+            },
+            confirmButton = { TextButton({ dayDialog = null }) { LessonText("닫기", color = Brand, fontWeight = DesignWeight.SemiBold) } },
+        )
     }
 }
 
@@ -482,7 +516,7 @@ private fun WeekBoard(week: List<LocalDate>, lessons: List<Lesson>, today: Local
 }
 
 @Composable
-private fun MonthBoard(grid: MonthGrid, lessons: List<Lesson>, today: LocalDate, viewport: Dp) {
+private fun MonthBoard(grid: MonthGrid, lessons: List<Lesson>, today: LocalDate, viewport: Dp, onLesson: (Lesson) -> Unit, onMore: (LocalDate) -> Unit) {
     val phone = viewport <= LayoutToken.RootNavigationMobile
     val gap = if (phone) 3.dp else 6.dp
     val cellMin = if (phone) 64.dp else if (viewport <= LayoutToken.HomeWide) 84.dp else 104.dp
@@ -494,7 +528,7 @@ private fun MonthBoard(grid: MonthGrid, lessons: List<Lesson>, today: LocalDate,
             Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(gap)) {
                 week.forEachIndexed { column, date ->
                     val cell = Modifier.weight(1f).fillMaxHeight().heightIn(min = cellMin)
-                    if (date == null) Spacer(cell) else MonthCell(date, column, lessonsOn(lessons, date), today, phone, cell)
+                    if (date == null) Spacer(cell) else MonthCell(date, column, lessonsOn(lessons, date), today, phone, cell, onLesson, { onMore(date) })
                 }
             }
         }
@@ -502,7 +536,7 @@ private fun MonthBoard(grid: MonthGrid, lessons: List<Lesson>, today: LocalDate,
 }
 
 @Composable
-private fun MonthCell(date: LocalDate, column: Int, items: List<Lesson>, today: LocalDate, phone: Boolean, cell: Modifier) {
+private fun MonthCell(date: LocalDate, column: Int, items: List<Lesson>, today: LocalDate, phone: Boolean, cell: Modifier, onLesson: (Lesson) -> Unit, onMore: () -> Unit) {
     val shape = RoundedCornerShape(Corner.R12)
     val isToday = date == today
     Column(cell.alpha(if (date < today) .55f else 1f).background(if (isToday) Palette.Selection else Canvas, shape)
@@ -514,10 +548,12 @@ private fun MonthCell(date: LocalDate, column: Int, items: List<Lesson>, today: 
             Text(buildAnnotatedString {
                 withStyle(SpanStyle(color = Brand, fontSize = if (phone) 10.sp else 11.sp)) { append(clock24(item.startsAt)) }
                 append(" ${lessonPeople(item)}")
-            }, Modifier.fillMaxWidth().lessonMark(5.dp, if (phone) 2.dp else 3.dp).padding(start = if (phone) 5.dp else 8.dp, end = if (phone) 3.dp else 5.dp, top = if (phone) 1.dp else 2.dp, bottom = if (phone) 1.dp else 2.dp),
+            }, Modifier.fillMaxWidth().lessonMark(5.dp, if (phone) 2.dp else 3.dp).clickable(role = Role.Button) { onLesson(item) }
+                .padding(start = if (phone) 5.dp else 8.dp, end = if (phone) 3.dp else 5.dp, top = if (phone) 1.dp else 2.dp, bottom = if (phone) 1.dp else 2.dp),
                 style = designText(if (phone) 10.sp else 12.sp, DesignWeight.Bold), color = Ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        if (items.size > 3) Text(DesignContent.MonthMore.fill("count" to items.size - 3), Modifier.padding(start = if (phone) 0.dp else 4.dp),
+        if (items.size > 3) Text(DesignContent.MonthMore.fill("count" to items.size - 3),
+            Modifier.clip(RoundedCornerShape(4.dp)).clickable(role = Role.Button, onClick = onMore).padding(start = if (phone) 0.dp else 4.dp, top = 1.dp, bottom = 1.dp),
             style = designText(if (phone) 10.sp else 12.sp, DesignWeight.Bold), color = Palette.MutedAlt, maxLines = 1, softWrap = false)
     }
 }

@@ -17,6 +17,38 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 
+import kotlin.math.abs
+import kotlin.math.roundToInt
+
+/**
+ * Caps screen capture to [maxLongEdge] while preserving the display aspect ratio within 0.005 (needed by
+ * remote assistance geometry matching) and aligning both sides to even pixels for hardware video encoders.
+ * Always returns `(longEdge, shortEdge)`; LiveKit's screencast track swaps them automatically in portrait.
+ */
+internal fun mirroringCaptureSize(displayWidth: Int, displayHeight: Int, maxLongEdge: Int = 1280): Pair<Int, Int> {
+    val long = maxOf(displayWidth, displayHeight).coerceAtLeast(2)
+    val short = minOf(displayWidth, displayHeight).coerceAtLeast(2)
+    if (long <= maxLongEdge) return ((long / 2) * 2).coerceAtLeast(2) to ((short / 2) * 2).coerceAtLeast(2)
+    val targetRatio = long.toDouble() / short.toDouble()
+    val ceiling = ((maxLongEdge / 2) * 2).coerceAtLeast(2)
+    var bestLong = ceiling
+    var bestShort = (((ceiling / targetRatio) / 2.0).roundToInt() * 2).coerceAtLeast(2)
+    var bestError = abs(bestLong.toDouble() / bestShort - targetRatio)
+    // Try nearby even lengths so odd display aspect ratios also stay well below the 0.005 matching tolerance.
+    var candidateLong = ceiling
+    while (candidateLong >= (ceiling - 32).coerceAtLeast(2) && bestError > 0.001) {
+        val candidateShort = (((candidateLong / targetRatio) / 2.0).roundToInt() * 2).coerceAtLeast(2)
+        val error = abs(candidateLong.toDouble() / candidateShort - targetRatio)
+        if (error < bestError) {
+            bestLong = candidateLong
+            bestShort = candidateShort
+            bestError = error
+        }
+        candidateLong -= 2
+    }
+    return bestLong to bestShort
+}
+
 /** Binds one regular OS capture to an acknowledged server share. Approved assistance has its own owner. */
 internal class ScreenShareSession(
     private val media: MediaController,

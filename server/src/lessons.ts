@@ -14,7 +14,7 @@ import { lessonDto, materialDto, meetingSnapshot, subjectSelect } from './lesson
 import { admissionMetadata, LiveKitAdapter } from './lesson/livekit'
 import { LessonReconciler } from './lesson/reconciler'
 import { lessonOccurrences, lessonRepeatInput } from './lesson-series'
-import { assertFuture, conflictOf, lessonRescheduleInput, lessonScheduleInput, scheduleSlots, seoulDate, splitConflicts, type BusyLesson } from './lesson-schedule'
+import { conflictOf, lessonRescheduleInput, lessonScheduleInput, scheduleSlots, seoulDate, splitConflicts, type BusyLesson } from './lesson-schedule'
 import { readShare } from './lesson/share'
 import { assertPrivateCommand, privateExcluded, syncPrivateMedia, viewSnapshot } from './lesson/private-lesson'
 const ids = z.array(z.string().uuid()).min(1).max(100)
@@ -27,7 +27,6 @@ export const lessonInput = z.object({
 }).superRefine((data, ctx) => {
   if (data.accessMode === 'INVITE_ONLY' && !data.studentIds.length) ctx.addIssue({ code: 'custom', path: ['studentIds'], message: '참여할 학생을 한 명 이상 선택해 주세요.' })
   if (data.endsAt !== null && Date.parse(data.endsAt) <= Date.parse(data.startsAt)) ctx.addIssue({ code: 'custom', message: '종료 시간은 시작 시간보다 늦어야 합니다.' })
-  if (Date.parse(data.startsAt) < Date.now() - 60000) ctx.addIssue({ code: 'custom', message: '현재 시간 이후로 예약해 주세요.' })
 })
 
 function newLessonData(teacherId: string, data: z.infer<typeof lessonInput>, startsAt: Date, endsAt: Date | null) {
@@ -133,9 +132,29 @@ export class Lessons implements OnModuleInit, OnModuleDestroy {
     const rows = await this.db.teacherStudent.findMany({ where: { teacherId: user.id }, include: { student: true }, orderBy: { student: { name: 'asc' } } })
     return rows.map(row => publicUser(row.student))
   }
-  async subjects(user: PublicUser) {
+  async subjects(user: PublicUser, studentId?: string) {
     this.teacher(user)
+    if (studentId !== undefined && studentId !== '') {
+      const parsedStudentId = z.string().uuid('학생 정보를 확인해 주세요.').parse(studentId)
+      await this.validateRoster(user.id, [parsedStudentId])
+      const enrolled = await this.db.studentSubject.findMany({
+        where: { studentId: parsedStudentId, subject: { teacherId: user.id } },
+        select: { subject: { select: subjectSelect } },
+        orderBy: { subject: { name: 'asc' } },
+      })
+      if (enrolled.length > 0) return enrolled.map(row => row.subject)
+    }
     return this.db.teacherSubject.findMany({ where: { teacherId: user.id }, select: subjectSelect, orderBy: { name: 'asc' } })
+  }
+  private async validateStudentSubject(teacherId: string, studentIds: string[], subjectId: string) {
+    if (studentIds.length !== 1) return
+    const enrolled = await this.db.studentSubject.findMany({
+      where: { studentId: studentIds[0], subject: { teacherId } },
+      select: { subjectId: true },
+    })
+    if (enrolled.length > 0 && !enrolled.some(row => row.subjectId === subjectId)) {
+      throw new ApiError('FORBIDDEN', '이 학생이 수강 중인 과목에서 선택해 주세요.', 403)
+    }
   }
   /** `requireSubject` applies to classroom.subject-storage clients; older clients may still omit or clear the subject. */
   private async validateSubject(teacherId: string, subjectId: string | null | undefined, requireSubject: boolean, savedSubjectId?: string | null) {
@@ -263,7 +282,6 @@ export class Lessons implements OnModuleInit, OnModuleDestroy {
     this.teacher(user)
     const data = lessonScheduleInput.parse(input)
     const slots = scheduleSlots(data)
-    assertFuture(slots[0].startsAt)
     await this.validateRoster(user.id, [data.studentId])
     const student = await this.db.user.findUnique({ where: { id: data.studentId }, select: { name: true } })
     if (!student) throw new ApiError('FORBIDDEN', '담당 학생만 초대할 수 있습니다.', 403)
@@ -303,7 +321,6 @@ export class Lessons implements OnModuleInit, OnModuleDestroy {
     const data = lessonScheduleInput.parse(input)
     if (!data.repeat) throw new ApiError('VALIDATION', '수업 요일과 반복 기간을 정해 주세요.')
     const slots = scheduleSlots(data)
-    assertFuture(slots[0].startsAt)
     return this.locked(`schedule:${user.id}`, async () => {
       const series = await this.remainingOfSeries(user, seriesId)
       if (series.studentId !== data.studentId) throw new ApiError('VALIDATION', '이 스케줄의 회원을 확인해 주세요.')
@@ -353,7 +370,6 @@ export class Lessons implements OnModuleInit, OnModuleDestroy {
       const startsAt = new Date(data.startsAt)
       const delta = startsAt.getTime() - lesson.startsAt.getTime()
       if (!delta) throw new ApiError('VALIDATION', '바꿀 날짜나 시간을 골라 주세요.')
-      assertFuture(startsAt)
       let targets = [lesson as { id: string; startsAt: Date; endsAt: Date | null }]
       if (data.scope === 'FOLLOWING') {
         if (!lesson.seriesId) throw new ApiError('VALIDATION', '반복으로 만든 수업만 이후 수업을 함께 바꿀 수 있어요.')
@@ -600,6 +616,7 @@ export class Lessons implements OnModuleInit, OnModuleDestroy {
       if (lesson.status !== 'LIVE' || lesson.nextLessonId) throw new ApiError('CONFLICT', '진행 중인 수업에서만 과목을 바꿀 수 있어요.', 409)
       if (lesson.subjectId === subjectId) throw new ApiError('VALIDATION', '지금 진행 중인 과목이에요.')
       await this.validateSubject(lesson.teacherId, subjectId, true)
+      await this.validateStudentSubject(lesson.teacherId, lesson.members.filter(member => member.userId !== lesson.teacherId).map(member => member.userId), subjectId)
       // classroom.schedule lessons start without a subject: the first choice names this lesson instead of
       // ending it, so there is no subject-less record. Images saved before the choice follow the lesson.
       if (!lesson.subjectId) {

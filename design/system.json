@@ -330,7 +330,6 @@
     "remoteAssistGeometryWaiting": "화면 방향을 맞추고 있어요. 잠시 기다려 주세요.",
     "remoteAssistSharingSelf": "내 화면을 선생님께 보여주고 있어요",
     "remoteAssistUseApproval": "화면 보기 요청의 승인 버튼으로 공유를 시작해 주세요.",
-    "remoteAssistActiveAnnotate": "포인터로 위치를 알리거나 펜으로 학생 화면에 판서해 주세요",
     "remoteAssistAnnotationUnavailable": "이 학생 기기(iPhone·iPad 또는 이전 버전 앱)에는 판서할 수 없어요. 학생 화면을 눌러 위치를 알려주세요",
     "remoteAssistPointerTool": "포인터",
     "remoteControlRequest": "학생 기기 조작 요청",
@@ -341,7 +340,6 @@
     "remoteControlBack": "뒤로",
     "remoteControlHome": "홈",
     "remoteControlRecents": "최근 앱",
-    "remoteControlActive": "학생 화면을 누르거나 끌어서 학생 기기를 조작해 주세요",
     "remoteControlConsentTitle": "선생님이 화면 조작을 요청했어요",
     "remoteControlConsent": "허용하면 선생님이 이 기기의 화면을 직접 누르고 끌 수 있어요. 설정·앱 설치·결제 화면과 알림창은 조작할 수 없어요. 언제든 '조작 멈추기'로 끝낼 수 있어요.",
     "remoteControlSetup": "처음 한 번은 접근성 설정의 설치된 앱에서 '씽크빅 클래스 원격 조작'을 켜 주세요. 켜고 돌아오면 허용할 수 있어요.",
@@ -903,18 +901,18 @@
       },
       "roomLayout": {
         "applies": "수업 모드를 쓰는 수업(instruction 있음)입니다. 그 밖의 방은 legacy 영역(어두운 머리글·모드 버튼·하단 통화 바)을 그대로 씁니다.",
-        "teacher": "밝은 화면(color.canvas). 상단 바: 학생 이름 · 과목 칩(없으면 color.subjectPendingSurface의 '과목 선택 전') · 수업 시간 / 채팅 · 과목 선택 · 수업 종료. 수업 시작 전에는 학생·내 영상을 크게 나란히 두고 아래 줄에 출석 칩·안내·'수업 시작'(학생이 없으면 '과목 바꾸기')을 둡니다. 시작 후 layout.meetingOverlayBreakpoint 초과에서는 왼쪽 무대(빈 화면 안내 또는 공유 화면, color.roomStageEmpty)와 오른쪽 열(학생·내 영상과 제어, 교재|숙제|파일 탭의 수업 자료 패널, 미러링 버튼)을 씁니다. 그 이하에서는 화면 아래 '수업 자료'·미러링 버튼 줄과 겹침 패널을 씁니다. 휴대폰 폭 앱은 이름을 칩 윗줄에 둡니다.",
-        "student": "어두운 화면(color.roomCanvas). 상단 바: 홈(수업 나가기) · '과목 · ○○○ 선생님' / 마이크·카메라 상태 · 수업 시간. 공유가 없으면 선생님·내 영상을 크게 나란히(layout.meetingCompactBreakpoint 이하는 위아래) 두고 아래에 안내 문구를, 공유가 있으면 공유 화면을 크게 둡니다. 하단 통화 바와 채팅 버튼은 없고 채팅 알림으로 패널을 엽니다.",
+        "teacher": "밝은 화면(color.canvas). 상단 바: 학생 이름 · 과목 칩(없으면 color.subjectPendingSurface의 '과목 선택 전') · 수업 시간 / 채팅 · 과목 선택 버튼(과목이 선택되면 과목명 표시) · 수업 종료. 수업 시작 전에는 학생·내 영상을 크게 나란히 두고 아래 줄에 출석 칩·안내·'수업 시작'(학생이 없으면 '과목 바꾸기')을 둡니다. 시작 후 layout.meetingOverlayBreakpoint 초과에서는 왼쪽 무대(빈 화면 안내 또는 공유 화면, color.roomStageEmpty)와 오른쪽 열(학생·내 영상과 제어, 교재|숙제|파일 탭의 수업 자료 패널, 미러링 버튼)을 씁니다. 그 이하에서는 화면 아래 '수업 자료'·미러링 버튼 줄과 겹침 패널을 씁니다. 휴대폰 폭 앱은 이름을 칩 윗줄에 둡니다.",
+        "student": "선생님과 같은 밝은 화면(color.canvas). 상단 바(color.white): 홈(수업 나가기) · '과목 · ○○○ 선생님' / 마이크·카메라 전환 버튼 · 수업 시간. 공유가 없으면 선생님·내 영상을 크게 나란히(layout.meetingCompactBreakpoint 이하는 위아래) 두고 아래에 안내 문구를, 공유가 있으면 공유 화면을 크게 둡니다. 하단 통화 바와 채팅 버튼은 없고 채팅 알림으로 패널을 엽니다.",
         "removed": [
           "lesson-mode-buttons",
           "private-lesson-button",
           "people-more-settings-invite-panels",
           "hand-raise",
           "speaker-layout-toggle",
-          "student-device-and-chat-buttons",
+          "student-chat-button",
           "bottom-call-controls"
         ],
-        "native": "시스템 PiP·미러링 승인·OS 캡처 동의·시스템 바 색은 플랫폼 구현을 따릅니다. 선생님 밝은 화면에서는 시스템 바 아이콘을 어둡게 합니다."
+        "native": "시스템 PiP·미러링 승인·OS 캡처 동의·시스템 바 색은 플랫폼 구현을 따릅니다. 밝은 수업 화면에서는 시스템 바 아이콘을 어둡게 합니다."
       }
     },
     "rootNavigation": {

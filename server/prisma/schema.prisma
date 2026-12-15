@@ -17,6 +17,7 @@ model User {
   studentLinks TeacherStudent[] @relation("student")
   attendanceOverrides StudentAttendanceOverride[]
   subjects TeacherSubject[]
+  studentSubjects StudentSubject[]
   // History references are RESTRICT: there is no user deletion, and records must not be orphaned.
   taughtLessons Lesson[] @relation("LessonTeacher")
   lessonMemberships LessonMember[]
@@ -94,7 +95,18 @@ model TeacherSubject {
   lessons Lesson[]
   materials Material[]
   noteImages ClassNoteImage[]
+  students StudentSubject[]
   @@unique([teacherId, name])
+}
+
+model StudentSubject {
+  studentId String @db.Uuid
+  subjectId String @db.Uuid
+  createdAt DateTime @default(now())
+  student User @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  subject TeacherSubject @relation(fields: [subjectId], references: [id], onDelete: Cascade)
+  @@id([studentId, subjectId])
+  @@index([subjectId])
 }
 
 enum LessonInstructionPhase {

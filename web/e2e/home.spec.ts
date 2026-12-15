@@ -62,7 +62,7 @@ test("student: the lesson card follows today's lesson from due, to live, to fini
   await expect(hero).toContainText("윤지아 선생님")
   await expect(hero).not.toContainText(due.title)
 
-  await mock.update([next, { ...due, status: "LIVE" }])
+  await mock.update([next, { ...due, status: "LIVE", participants: [{ userId: teacher.id, joinedAt: new Date().toISOString() }] }])
   await expect(hero).toContainText(copy.heroLive)
   await hero.getByRole("button", { name: copy.heroEnter }).click()
   await expect(page).toHaveURL(/\/lessons\/today\/prejoin$/)

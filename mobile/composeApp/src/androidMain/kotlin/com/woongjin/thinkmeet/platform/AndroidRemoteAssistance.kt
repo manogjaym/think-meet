@@ -41,6 +41,7 @@ import androidx.lifecycle.setViewTreeLifecycleOwner
 import androidx.lifecycle.setViewTreeViewModelStoreOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import com.woongjin.thinkmeet.MainActivity
+import com.woongjin.thinkmeet.meeting.mirroringCaptureSize
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
@@ -246,7 +247,10 @@ internal class AndroidRemoteAssistanceController(
             if (!ownsCapture || closed || attempt != attemptGeneration) return@Runnable
             resizePending = false
             val physical = displayGeometry(version.coerceAtLeast(1))
-            if (physical.width != width || physical.height != height)
+            val (capLong, capShort) = mirroringCaptureSize(physical.width, physical.height)
+            val (expectedW, expectedH) = if (physical.width >= physical.height) capLong to capShort else capShort to capLong
+            val matchesFullDisplay = (physical.width == width && physical.height == height) || (expectedW == width && expectedH == height)
+            if (!matchesFullDisplay)
                 failCapture("원격 화면 안내는 전체 화면 공유에서만 사용할 수 있어요.")
             else prepareGeometry(force = true)
         }

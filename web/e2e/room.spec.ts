@@ -39,9 +39,11 @@ test("a 1:1 lesson runs from device check to the end summary without call contro
     // The lesson has no subject yet: the picker opens by itself and names this same lesson.
     await expect(teacher.getByRole("heading", { name: copy.roomFirstSubjectTitle })).toBeVisible()
     await expect(teacher.locator(".room-subject")).toHaveText(copy.roomSubjectNone)
+    await expect(teacher.locator(".room-subject-button")).toHaveText(copy.meetingMaterialsSubject)
     const subject = (await teacher.locator(".lesson-subject-card strong").first().textContent())!.trim()
     await teacher.locator(".lesson-subject-card").first().click()
     await expect(teacher.locator(".room-subject")).toHaveText(subject)
+    await expect(teacher.locator(".room-subject-button")).toHaveText(subject)
     await expect(teacher).toHaveURL(new RegExp(`${room}/meeting$`))
 
     // Greeting: faces, attendance chip and one start button; no call bar and no mode buttons for either side.
@@ -54,7 +56,7 @@ test("a 1:1 lesson runs from device check to the end summary without call contro
       await expect(page.getByRole("button", { name: copy.meetingLessonClassroom, exact: true })).toHaveCount(0)
     }
     await expect(student.getByRole("button", { name: copy.roomStart, exact: true })).toHaveCount(0)
-    await expect(student.locator(".room-top button")).toHaveCount(1)
+    await expect(student.locator(".room-top button")).toHaveCount(3)
 
     // Start: the stage with its guide, the materials tabs and the mirroring button.
     await teacher.getByRole("button", { name: copy.roomStart, exact: true }).click()

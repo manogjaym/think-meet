@@ -229,15 +229,16 @@ private fun ColumnScope.SummaryActions(stretch: Boolean, modifier: Modifier = Mo
 
 private fun utcDate(millis: Long): LocalDate = Instant.fromEpochMilliseconds(millis).toLocalDateTime(TimeZone.UTC).date
 
-/** The device date picker; days before [min] cannot be chosen, and an earlier [initial] opens on [min]. */
+/** The device date picker; when [min] is set, days before it cannot be chosen. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun DatePickDialog(initial: LocalDate, min: LocalDate, onPick: (LocalDate) -> Unit, onDismiss: () -> Unit) {
-    val picker = rememberDatePickerState(initialSelectedDateMillis = maxOf(initial, min).atStartOfDayIn(TimeZone.UTC).toEpochMilliseconds(),
+private fun DatePickDialog(initial: LocalDate, min: LocalDate?, onPick: (LocalDate) -> Unit, onDismiss: () -> Unit) {
+    val start = if (min != null) maxOf(initial, min) else initial
+    val picker = rememberDatePickerState(initialSelectedDateMillis = start.atStartOfDayIn(TimeZone.UTC).toEpochMilliseconds(),
         selectableDates = remember(min) {
             object : SelectableDates {
-                override fun isSelectableDate(utcTimeMillis: Long): Boolean = utcDate(utcTimeMillis) >= min
-                override fun isSelectableYear(year: Int): Boolean = year >= min.year
+                override fun isSelectableDate(utcTimeMillis: Long): Boolean = min == null || utcDate(utcTimeMillis) >= min
+                override fun isSelectableYear(year: Int): Boolean = min == null || year >= min.year
             }
         })
     DatePickerDialog(onDismissRequest = onDismiss,
@@ -372,7 +373,7 @@ fun ScheduleFormScreen(student: User, state: AppUiState, controller: AppState, v
     val now = rememberNow()
     val today = koreaDate(now)
     var plan by remember {
-        mutableStateOf(series?.let { SchedulePlan(LocalDate.parse(it.from), it.time, repeat = true, weekdays = it.weekdays.toSet(), until = LocalDate.parse(it.until)) } ?: defaultPlan(koreaDate()))
+        mutableStateOf(series?.let { SchedulePlan(LocalDate.parse(it.from), it.time, repeat = true, weekdays = it.weekdays.toSet(), until = LocalDate.parse(it.until)) } ?: defaultPlan(now))
     }
     var removing by remember { mutableStateOf(false) }
     // The schedule's own upcoming lessons are not conflicts: they are the ones being moved.
@@ -505,7 +506,7 @@ fun ScheduleFormScreen(student: User, state: AppUiState, controller: AppState, v
     if (removing && series != null) CancelLessonDialog(onConfirm = { removing = false; controller.cancelSchedule() }, onDismiss = { removing = false },
         title = DesignContent.ScheduleDeleteTitle, body = DesignContent.ScheduleDeleteCopy.fill("count" to series.count), confirmText = DesignContent.ScheduleDelete, dismissText = "취소")
     when (picker) {
-        PlanPicker.Date -> DatePickDialog(plan.date, today, ::chooseDate) { picker = null }
+        PlanPicker.Date -> DatePickDialog(plan.date, min = null, ::chooseDate) { picker = null }
         PlanPicker.Time -> TimePickDialog(plan.time, { update(plan.copy(time = it)) }) { picker = null }
         PlanPicker.Until -> DatePickDialog(until, plan.date, { update(plan.copy(until = it)) }) { picker = null }
         null -> Unit
@@ -603,12 +604,11 @@ private fun PlanCalendar(plan: SchedulePlan, dates: List<LocalDate>, conflicts: 
                         val conflict = date in conflicts
                         val lesson = date in lessonDays
                         val start = date == plan.date
-                        val enabled = date >= today
                         val description = dateLabel(date) + if (conflict) " ${DesignContent.ScheduleLegendConflict}" else if (lesson) " ${DesignContent.ScheduleLegendLesson}" else ""
-                        Column(Modifier.weight(1f).height(38.dp).alpha(if (enabled) 1f else .35f).clip(dayShape)
+                        Column(Modifier.weight(1f).height(38.dp).clip(dayShape)
                             .background(when { conflict -> Palette.Pending; lesson -> Brand; plan.repeat && date >= plan.date && date <= until -> lerp(Palette.White, Brand, .06f); else -> Color.Transparent })
                             .then(if (start) Modifier.border(2.dp, Ink, dayShape) else Modifier)
-                            .selectable(selected = start, enabled = enabled, role = Role.Button, onClick = { onPick(date) })
+                            .selectable(selected = start, role = Role.Button, onClick = { onPick(date) })
                             .clearAndSetSemantics { contentDescription = description },
                             horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
                             val color = if (conflict || lesson) Palette.White else if (column > 4) Palette.Danger else Palette.TextSecondary
@@ -682,17 +682,15 @@ fun LessonChangeScreen(lesson: Lesson, state: AppUiState, controller: AppState, 
             conflictOf(LessonSlot(koreaDate(from), from, from + span), lessons, ignore)?.let { from to it }
         }
     }
-    val past = start < now
     val changed = delta != Duration.ZERO
     val free = remember(date, time, lessons, ignore, now) { freeTimes(listOf(date), time, lessons, ignoreIds = ignore, now = now) }
     fun range(from: String) = if (length == null) from else "$from ~ ${endTimeOf(from)}"
-    val blocked = !changed || conflict != null || past
+    val blocked = !changed || conflict != null
     val saving = state.busy
     val label = when {
         saving -> DesignContent.ChangeSubmitting
         !changed -> DesignContent.ChangeSubmitIdle
         conflict != null -> DesignContent.ChangeSubmitConflict
-        past -> DesignContent.ScheduleProblemPast
         else -> DesignContent.ChangeSubmit
     }
     fun chooseDate(next: LocalDate) {
@@ -708,7 +706,7 @@ fun LessonChangeScreen(lesson: Lesson, state: AppUiState, controller: AppState, 
             FieldLabel(DesignContent.ChangeDate, DesignContent.ChangeSameDate.takeIf { sameDate })
             PickerField(dateLabel(date), "calendar", DesignContent.ChangeDate, { picker = PlanPicker.Date }, Modifier.fillMaxWidth())
             FieldLabel(DesignContent.ChangeTime, length?.let { DesignContent.ScheduleMinutes.fill("minutes" to (it.inWholeSeconds / 60.0).roundToInt()) })
-            PickerField(range(time), "clock", DesignContent.ChangeTime, { picker = PlanPicker.Time }, Modifier.fillMaxWidth(), invalid = conflict != null || (changed && past))
+            PickerField(range(time), "clock", DesignContent.ChangeTime, { picker = PlanPicker.Time }, Modifier.fillMaxWidth(), invalid = conflict != null)
             conflict?.let { (from, hit) ->
                 ConflictLine(DesignContent.ChangeConflict.fill("date" to dateLabel(koreaDate(from)), "time" to time, "name" to lessonPeople(hit)))
             }
@@ -744,7 +742,7 @@ fun LessonChangeScreen(lesson: Lesson, state: AppUiState, controller: AppState, 
         }
     })
     when (picker) {
-        PlanPicker.Date -> DatePickDialog(date, today, ::chooseDate) { picker = null }
+        PlanPicker.Date -> DatePickDialog(date, min = null, ::chooseDate) { picker = null }
         PlanPicker.Time -> TimePickDialog(time, ::chooseTime) { picker = null }
         else -> Unit
     }

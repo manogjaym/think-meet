@@ -118,7 +118,7 @@ export type ApiOperations = {
   listStudents: { method: "GET"; path: "/students"; params: undefined; query: undefined; body: undefined; response: Array<User> };
   listStudentAttendance: { method: "GET"; path: "/students/{studentId}/attendance"; params: { studentId: string }; query: { month: string }; body: undefined; response: StudentAttendanceMonth };
   saveStudentAttendance: { method: "PUT"; path: "/students/{studentId}/attendance/{lessonId}"; params: { studentId: string; lessonId: string }; query: undefined; body: StudentAttendanceInput; response: StudentAttendanceMonth };
-  listTeacherSubjects: { method: "GET"; path: "/subjects"; params: undefined; query: undefined; body: undefined; response: Array<TeacherSubject> };
+  listTeacherSubjects: { method: "GET"; path: "/subjects"; params: undefined; query: { studentId?: string }; body: undefined; response: Array<TeacherSubject> };
   listLessons: { method: "GET"; path: "/lessons"; params: undefined; query: undefined; body: undefined; response: Array<Lesson> };
   createLesson: { method: "POST"; path: "/lessons"; params: undefined; query: undefined; body: LessonInput; response: Lesson };
   createLessonSeries: { method: "POST"; path: "/lesson-series"; params: undefined; query: undefined; body: LessonSeriesInput; response: LessonSeries };

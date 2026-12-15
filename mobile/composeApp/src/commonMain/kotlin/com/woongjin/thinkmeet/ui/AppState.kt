@@ -494,18 +494,26 @@ class AppState(val api: ThinkMeetApi, private val scope: CoroutineScope) {
         val before = state.value
         val user = before.user ?: return
         val meeting = before.route as? Route.Meeting ?: return
-        val endedRoute = Route.Ended(meeting.lesson)
+        val exitedLesson = if (ended && meeting.lesson.status != "CANCELLED") {
+            meeting.lesson.copy(status = "ENDED", participants = emptyList())
+        } else meeting.lesson
+        val endedRoute = Route.Ended(exitedLesson)
         val version = sessionVersion
-        mutable.update { it.copy(route = endedRoute, recordLesson = false, recordPrompt = false) }
+        mutable.update { old ->
+            val updatedLessons = if (ended) old.lessons.map { if (it.id == exitedLesson.id) exitedLesson else it } else old.lessons
+            old.copy(route = endedRoute, lessons = updatedLessons, recordLesson = false, recordPrompt = false)
+        }
         postMeetingJob?.cancel()
         postMeetingJob = scope.launch {
             try {
                 val lesson = api.lesson(meeting.lesson.id)
                 currentCoroutineContext().ensureActive()
                 mutable.update { old ->
-                    // The summary belongs to this visit to Ended, even if the user rejoins the same lesson.
-                    if (version == sessionVersion && old.user?.id == user.id && old.route === endedRoute && !closed) {
-                        old.copy(route = Route.Ended(lesson))
+                    if (version == sessionVersion && old.user?.id == user.id && !closed) {
+                        val updatedLessons = old.lessons.map { if (it.id == lesson.id) lesson else it }
+                        // The summary belongs to this visit to Ended, even if the user rejoins the same lesson.
+                        val updatedRoute = if (old.route === endedRoute) Route.Ended(lesson) else old.route
+                        old.copy(route = updatedRoute, lessons = updatedLessons)
                     } else old
                 }
             } catch (e: CancellationException) { throw e }

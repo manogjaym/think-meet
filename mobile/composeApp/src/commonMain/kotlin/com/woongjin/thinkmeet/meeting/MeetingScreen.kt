@@ -311,10 +311,11 @@ fun MeetingScreen(
     var subjectsFailed by remember { mutableStateOf(false) }
     var subjectRetry by remember { mutableIntStateOf(0) }
     var subjectLessons by remember { mutableStateOf<List<Lesson>>(emptyList()) }
-    LaunchedEffect(subjectPicker, subjectRetry) {
+    val subjectStudentId = currentLesson.students.singleOrNull()?.id
+    LaunchedEffect(subjectPicker, subjectRetry, subjectStudentId) {
         if (!subjectPicker) return@LaunchedEffect
         subjectsFailed = false
-        try { subjects = api.subjects() }
+        try { subjects = api.subjects(subjectStudentId) }
         catch (error: CancellationException) { throw error }
         catch (_: Exception) { subjectsFailed = true }
         // Only for each subject's latest completed lesson on the cards.
@@ -473,9 +474,9 @@ fun MeetingScreen(
     }
 
     MeetingStageTheme {
-    val canvas = if (!roomLayout) Palette.MeetingCanvas else if (owner) Palette.Canvas else Palette.RoomCanvas
-    // The entering overlay is dark; after it the teacher's room is light.
-    val lightBars = roomLayout && owner && everConnected
+    val canvas = if (!roomLayout) Palette.MeetingCanvas else Palette.Canvas
+    // The entering overlay is dark; after it the lesson room is light for both teacher and student.
+    val lightBars = roomLayout && everConnected
     DisposableEffect(lightBars) { roomLightBars.value = lightBars; onDispose { roomLightBars.value = false } }
     BoxWithConstraints(Modifier.fillMaxSize().background(canvas)) {
         var retainedSize by remember { mutableStateOf<DpSize?>(null) }
@@ -497,14 +498,14 @@ fun MeetingScreen(
             val sideWidth = if (overlayPanel) LayoutToken.MeetingPanelWidth else if (maxWidth <= LayoutToken.MeetingMediumBreakpoint) LayoutToken.MeetingPanelNarrowWidth else LayoutToken.MeetingPanelWidth
             val bodyPadding = if (compact) Space.S10 else if (maxWidth <= LayoutToken.MeetingMediumBreakpoint) Space.S16 else Space.S20
             CompositionLocalProvider(LocalMeetingCompact provides compact, LocalMeetingViewportWidth provides maxWidth, LocalMeetingShort provides (maxHeight <= LayoutToken.MeetingShortHeight && !compact),
-                LocalParticipantControls provides participantControls, LocalRoomLayout provides roomLayout, LocalLightStage provides (roomLayout && owner)) {
+                LocalParticipantControls provides participantControls, LocalRoomLayout provides roomLayout, LocalLightStage provides roomLayout) {
             Column(Modifier.fillMaxSize()) {
                 if (roomLayout) RoomTopBar(currentLesson, owner, currentLesson.subject?.name.takeIf { capabilities.supports(ContractProtocol.FeatureIds.ClassroomSubjects) },
-                    snapshot?.instruction?.startedAt ?: currentLesson.startedAt, snapshot?.serverTime, showTimer = started, recording = recordingState.active,
+                    (if (snapshot != null) snapshot.instruction else currentLesson.instruction)?.startedAt ?: currentLesson.startedAt, snapshot?.serverTime, showTimer = started && snapshot != null, recording = recordingState.active,
                     connected = mediaState.connected && socketConnected, reconnecting = mediaState.reconnecting, unread = unread, chatOpen = panel == Panel.Chat,
                     microphone = mediaState.microphone, camera = mediaState.camera, compact = compact,
-                    onMicrophone = if (participantControls == null) ({ execute { media.setMicrophone(!mediaState.microphone) } }) else null,
-                    onCamera = if (participantControls == null) ({ execute { media.setCamera(!mediaState.camera) } }) else null,
+                    onMicrophone = { execute { media.setMicrophone(!mediaState.microphone) } },
+                    onCamera = { execute { media.setCamera(!mediaState.camera) } },
                     onChat = { panel = if (panel == Panel.Chat) null else Panel.Chat }, onSubject = if (subjectSwitch) ({ subjectPicker = true }) else null,
                     subjectEnabled = socketConnected && !busy && !subjectBusy && currentLesson.status == "LIVE", onEnd = { confirmLeave = true }, onLeave = { confirmLeave = true })
                 else MeetingHeader(currentLesson, mediaState, socketConnected, snapshot?.serverTime, grid, compact, windowWidth,
@@ -563,7 +564,7 @@ fun MeetingScreen(
                                     onStart = { if (subjectSwitch && currentLesson.subject == null) subjectPicker = true else startLesson() },
                                     onSubject = if (subjectSwitch) ({ subjectPicker = true }) else null) }
                                 else com.woongjin.thinkmeet.ui.LessonText(if (hadShare) DesignContent.RoomStudentBye else DesignContent.RoomStudentGreet, Modifier.fillMaxWidth().padding(vertical = Space.S4),
-                                    color = Palette.RoomSoftText, fontSize = Type.Support, fontWeight = DesignWeight.SemiBold, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                                    color = Palette.Muted, fontSize = Type.Support, fontWeight = DesignWeight.SemiBold, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                             }
                             else ParticipantGallery(current, currentLesson, user, media, visibleMedia, grid, Modifier.fillMaxSize())
                             if (miniVisible && miniTarget != null && !pipState.active && !pipState.transitioning && fatalError == null && !exited && !busy) {

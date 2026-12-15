@@ -357,6 +357,18 @@ export const OPENAPI_DOCUMENT = {
         "tags": [
           "lessons"
         ],
+        "parameters": [
+          {
+            "name": "studentId",
+            "in": "query",
+            "required": false,
+            "description": "When provided, returns only this student's enrolled subjects with the teacher (falls back to all teacher subjects if none are assigned).",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "Signed-in teacher's subjects",

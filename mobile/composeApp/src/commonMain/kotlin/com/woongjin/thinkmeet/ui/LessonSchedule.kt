@@ -13,6 +13,7 @@ import kotlinx.datetime.isoDayNumber
 import kotlinx.datetime.number
 import kotlinx.datetime.plus
 import kotlinx.datetime.toInstant
+import kotlinx.datetime.toLocalDateTime
 import kotlin.math.abs
 import kotlin.time.Clock
 import kotlin.time.Duration.Companion.minutes
@@ -78,35 +79,40 @@ internal fun planConflicts(plan: SchedulePlan, lessons: List<Lesson>, ignoreIds:
     return planDates(plan).mapNotNull { date -> slotOf(date, plan.time).let { slot -> busy.at(slot)?.let { PlanConflict(slot, it) } } }
 }
 
+/** Current time in Korea, as HH:mm (24-hour). */
+internal fun koreaTime(now: Instant = Clock.System.now()): String = now.toLocalDateTime(Seoul).let {
+    "${it.hour.toString().padStart(2, '0')}:${it.minute.toString().padStart(2, '0')}"
+}
+
 /**
  * Up to [count] start times at which every date is free, nearest to [around] first (ties go to the earlier time)
- * and shown in time order. Times already past are left out.
+ * and shown in time order.
  */
 internal fun freeTimes(dates: List<LocalDate>, around: String, lessons: List<Lesson>, ignoreIds: Collection<String> = emptyList(),
     count: Int = 4, now: Instant = Clock.System.now()): List<String> {
     val target = minutesOf(around)
     val busy = busyTimes(lessons, ignoreIds)
     return SuggestionTimes
-        .filter { time -> time != around && dates.isNotEmpty() && dates.all { date -> slotOf(date, time).let { it.start > now && busy.at(it) == null } } }
+        .filter { time -> time != around && dates.isNotEmpty() && dates.all { date -> busy.at(slotOf(date, time)) == null } }
         .sortedWith(compareBy({ abs(minutesOf(it) - target) }, { minutesOf(it) }))
         .take(count)
         .sorted()
 }
 
 internal fun planProblem(plan: SchedulePlan, now: Instant = Clock.System.now()): PlanProblem? {
-    if (!plan.repeat) return PlanProblem.Past.takeIf { instantOf(plan.date, plan.time) < now }
+    if (!plan.repeat) return null
     if (plan.weekdays.isEmpty()) return PlanProblem.Weekdays
     if (planUntil(plan) < plan.date) return PlanProblem.Until
     val dates = planDates(plan)
     if (dates.isEmpty()) return PlanProblem.Empty
     if (dates.size > MaxSeriesLessons) return PlanProblem.Limit
-    return PlanProblem.Past.takeIf { instantOf(dates.first(), plan.time) < now }
+    return null
 }
 
-/** A plan for a new schedule: tomorrow at 16:00, repeating on that weekday for four weeks once repeat is turned on. */
-internal fun defaultPlan(today: LocalDate): SchedulePlan {
-    val date = today.plus(1, DateTimeUnit.DAY)
-    return SchedulePlan(date, "16:00", weekdays = setOf(date.dayOfWeek.isoDayNumber))
+/** A plan for a new schedule: today at the current Korea time, repeating on that weekday for four weeks once repeat is turned on. */
+internal fun defaultPlan(now: Instant = Clock.System.now()): SchedulePlan {
+    val date = koreaDate(now)
+    return SchedulePlan(date, koreaTime(now), weekdays = setOf(date.dayOfWeek.isoDayNumber))
 }
 
 /** Request body of createLessonSchedule. */

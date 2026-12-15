@@ -34,7 +34,7 @@ class LessonScheduleTest {
         assertEquals(LessonScheduleInput("student", "2030-01-09T07:00:00Z", LessonScheduleRepeat(listOf(2, 5), "2030-01-22"), skipConflicts = true),
             scheduleInput(weekly, "student", true))
         assertNull(scheduleInput(plan, "student", false).repeat)
-        assertEquals(SchedulePlan(day("2030-01-07"), "16:00", repeat = false, weekdays = setOf(1), weeks = 4), defaultPlan(day("2030-01-06")))
+        assertEquals(SchedulePlan(day("2030-01-07"), "14:25", repeat = false, weekdays = setOf(1), weeks = 4), defaultPlan(instantOf(day("2030-01-07"), "14:25")))
     }
 
     @Test fun onlyScheduledAndLiveLessonsThatShareTimeAreConflicts() {
@@ -48,19 +48,18 @@ class LessonScheduleTest {
             planConflicts(weekly, listOf(lesson("a", "2030-01-15", "16:20"), lesson("b", "2030-01-16", "16:00"))).map { it.slot.date.toString() to it.lesson.id })
     }
 
-    @Test fun freeTimesAreNearTheChosenTimeFreeOnEveryDateAndNotInThePast() {
+    @Test fun freeTimesAreNearTheChosenTimeAndFreeOnEveryDate() {
         val busy = listOf(lesson("a", "2030-01-09", "16:00"), lesson("b", "2030-01-09", "17:00"), lesson("c", "2030-01-16", "15:30"))
         // Ties in distance go to the earlier time.
         assertEquals(listOf("14:00", "14:30", "15:00", "18:00"), freeTimes(listOf(day("2030-01-09")), "16:00", busy, now = now))
         // 15:00 would run into the 15:30 lesson on the second date.
         assertEquals(listOf("13:30", "14:00", "14:30", "18:00"), freeTimes(listOf(day("2030-01-09"), day("2030-01-16")), "16:00", busy, now = now))
-        assertEquals(listOf("21:00", "21:30"), freeTimes(listOf(day("2030-01-09")), "16:00", emptyList(), count = 10, now = instantOf(day("2030-01-09"), "20:40")))
         assertEquals(emptyList(), freeTimes(emptyList(), "16:00", emptyList(), now = now))
     }
 
-    @Test fun aPlanThatCannotBeSavedSaysWhy() {
+    @Test fun aPlanThatCannotBeSavedSaysWhyWhileEarlierTimesAreAllowed() {
         assertNull(planProblem(plan, now))
-        assertEquals(PlanProblem.Past, planProblem(plan, instantOf(day("2030-01-09"), "16:01")))
+        assertNull(planProblem(plan, instantOf(day("2030-01-09"), "16:01")))
         assertEquals(PlanProblem.Weekdays, planProblem(plan.copy(repeat = true, weekdays = emptySet()), now))
         assertEquals(PlanProblem.Until, planProblem(plan.copy(repeat = true, until = day("2030-01-08")), now))
         assertEquals(PlanProblem.Empty, planProblem(plan.copy(repeat = true, weekdays = setOf(1), until = day("2030-01-10")), now))

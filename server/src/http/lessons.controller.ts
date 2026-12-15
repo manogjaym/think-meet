@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, Get, HttpCode, Param, Patch, Post, Put, Req } from '@nestjs/common'
+import { Body, Controller, Delete, Get, HttpCode, Param, Patch, Post, Put, Query, Req } from '@nestjs/common'
 import { ApiTags } from '@nestjs/swagger'
 import type { Request } from 'express'
 import { FeaturePolicy } from '../features'
@@ -11,7 +11,7 @@ import { CurrentUser } from './auth-guard'
 @Controller('api/v1')
 export class LessonsController {
   constructor(readonly lessons: Lessons, readonly features: FeaturePolicy) {}
-  @Get('subjects') subjects(@CurrentUser() user: PublicUser) { return this.lessons.subjects(user) }
+  @Get('subjects') subjects(@CurrentUser() user: PublicUser, @Query('studentId') studentId?: string) { return this.lessons.subjects(user, studentId) }
   @Get('lessons') list(@CurrentUser() user: PublicUser) { return this.lessons.list(user) }
   private requiresSubject(req: Request) { return this.features.capabilities(req.headers).features['classroom.subject-storage'] === true }
   @Post('lessons') create(@CurrentUser() user: PublicUser, @Req() req: Request, @Body() body: LessonInput) {

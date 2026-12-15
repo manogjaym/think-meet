@@ -3,10 +3,13 @@ export type ScheduleLesson = {
   id: string
   startsAt: string
   endsAt: string | null
+  startedAt?: string | null
   status: "SCHEDULED" | "LIVE" | "ENDED" | "CANCELLED"
   dateISO: string
   startTime: string
   endTime: string
+  teacher?: { id: string }
+  participants?: Array<{ userId: string }>
 }
 
 const DAY = 86_400_000
@@ -52,15 +55,32 @@ export type StudentFocus<T> =
   | { kind: "live" | "today" | "next" | "done"; lesson: T; following?: T }
   | { kind: "empty" }
 
-/** The one lesson a student's home shows: the live one, then today's next, then today's finished one, then the next upcoming. */
+const DEFAULT_LESSON_MS = 40 * 60_000
+const teacherInLesson = (lesson: ScheduleLesson) =>
+  Boolean(lesson.teacher && lesson.participants?.some(participant => participant.userId === lesson.teacher!.id))
+const byStartedDesc = (a: ScheduleLesson, b: ScheduleLesson) =>
+  (Date.parse(b.startedAt ?? "") || 0) - (Date.parse(a.startedAt ?? "") || 0) || byStart(a, b)
+const expectedEndMs = (lesson: ScheduleLesson) =>
+  lesson.endsAt ? Date.parse(lesson.endsAt) : Date.parse(lesson.startsAt) + DEFAULT_LESSON_MS
+
+/**
+ * The one lesson a student's home shows:
+ * 1) A LIVE lesson where the teacher is currently in the room, regardless of schedule.
+ * 2) The nearest upcoming scheduled lesson (preferring today's not-yet-elapsed lesson, then today's finished, then future).
+ */
 export function studentFocus<T extends ScheduleLesson>(lessons: T[], now: Date | number = Date.now()): StudentFocus<T> {
-  const today = koreaDate(now)
+  const nowMs = new Date(now).getTime()
+  const today = koreaDate(nowMs)
+  const live = lessons.filter(lesson => lesson.status === "LIVE" && teacherInLesson(lesson)).sort(byStartedDesc)[0]
+  if (live) return { kind: "live", lesson: live }
   // A scheduled lesson whose day has passed was missed; it is not the next lesson.
   const upcoming = lessons.filter(lesson => lesson.status === "SCHEDULED" && lesson.dateISO >= today).sort(byStart)
-  const live = lessons.filter(lesson => lesson.status === "LIVE").sort(byStart)[0]
-  if (live) return { kind: "live", lesson: live }
+  const todayScheduled = upcoming.filter(lesson => lesson.dateISO === today)
+  if (todayScheduled.length) {
+    const nearestToday = todayScheduled.find(lesson => expectedEndMs(lesson) > nowMs) ?? todayScheduled[0]
+    return { kind: "today", lesson: nearestToday }
+  }
   const next = upcoming[0]
-  if (next?.dateISO === today) return { kind: "today", lesson: next }
   const done = lessons.filter(lesson => lesson.status === "ENDED" && lesson.dateISO === today).sort(byStart).at(-1)
   if (done) return { kind: "done", lesson: done, following: next }
   return next ? { kind: "next", lesson: next } : { kind: "empty" }

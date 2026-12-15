@@ -14,8 +14,9 @@ const clock = (iso: string) =>
   new Intl.DateTimeFormat("ko-KR", { hour: "numeric", minute: "2-digit", hour12: false, timeZone: "Asia/Seoul" }).format(new Date(iso))
 
 /**
- * Mockup lesson room header. The teacher's bar is light: student, subject, timer, then chat, subject and end.
- * The student's bar is slim and dark: leave, lesson name, device state and timer; the teacher controls the devices.
+ * Mockup lesson room header (light theme for both teacher and student).
+ * Teacher: student, subject, timer, then chat, subject and end.
+ * Student: leave, lesson name, mic/camera toggles and timer.
  */
 export function RoomTopBar({ lesson, host, subject, elapsed, recording, connection, connected, unread, chatOpen, mic, cam, deviceToggle, onChat, onSubject, subjectDisabled, onEnd, onLeave }: {
   lesson: ApiLesson
@@ -53,8 +54,8 @@ export function RoomTopBar({ lesson, host, subject, elapsed, recording, connecti
         <Icon name="chat" size={22} />
         {unread > 0 && <span className="control-chat-unread" aria-hidden="true">{unread > 99 ? "99+" : unread}</span>}
       </button>
-      {onSubject && <button className="room-subject-button" aria-haspopup="dialog" disabled={subjectDisabled} onClick={onSubject}>
-        <Icon name="book" size={18} />{copy.meetingMaterialsSubject}
+      {onSubject && <button className="room-subject-button" aria-haspopup="dialog" aria-label={subject ? `${copy.meetingMaterialsSubject} (${subject})` : copy.meetingMaterialsSubject} disabled={subjectDisabled} onClick={onSubject}>
+        <Icon name="book" size={18} /><span>{subject ?? copy.meetingMaterialsSubject}</span>
       </button>}
       <button className="room-end" onClick={onEnd}>{copy.roomEnd}</button>
     </header>

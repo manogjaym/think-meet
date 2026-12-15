@@ -160,7 +160,11 @@ class ThinkMeetApi(internal val client: HttpClient, origin: String) {
     suspend fun saveStudentAttendance(studentId: String, lessonId: String, input: StudentAttendanceInput): StudentAttendanceMonth = json(
         "saveStudentAttendance", mapOf("studentId" to studentId, "lessonId" to lessonId), ThinkMeetJson.encodeToString(input),
     )
-    suspend fun subjects(): List<TeacherSubject> = json("listTeacherSubjects")
+    suspend fun subjects(studentId: String? = null): List<TeacherSubject> {
+        val path = apiPath("listTeacherSubjects")
+        val target = if (studentId.isNullOrBlank()) path else "$path?studentId=${studentId.encodeURLQueryComponent()}"
+        return ThinkMeetJson.decodeFromString(response(target).bodyAsText())
+    }
     suspend fun lesson(id: String): Lesson = json("getLesson", mapOf("id" to id))
     suspend fun resolve(code: String): Lesson = json("resolveLesson", mapOf("code" to code.trim()))
     suspend fun byCode(code: String): Lesson = resolve(code)

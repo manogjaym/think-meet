@@ -1,7 +1,7 @@
 // classroom.schedule: lesson times, overlaps and free times of a member schedule, in Korea time.
 // The screens use this for guidance; the server (server/src/lesson-schedule.ts) decides with the same rules.
 import { MAX_SERIES_LESSONS, repeatDates, weekdayOf } from "./lessonRepeat.ts"
-import { addDays } from "./schedule.ts"
+import { addDays, koreaDate } from "./schedule.ts"
 
 export const LESSON_MINUTES = 40
 const LESSON_MS = LESSON_MINUTES * 60_000
@@ -55,38 +55,46 @@ export function planConflicts<T extends BusyLesson>(plan: SchedulePlan, lessons:
   return planSlots(plan).flatMap(slot => { const lesson = conflictOf(slot, lessons, ignoreIds); return lesson ? [{ slot, lesson }] : [] })
 }
 
+/** Current time in Korea, as HH:mm (24-hour). */
+export function koreaTime(now: Date | number = Date.now()) {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Seoul", hour: "2-digit", minute: "2-digit", hourCycle: "h23",
+  }).formatToParts(new Date(now))
+  const hour = parts.find(item => item.type === "hour")?.value ?? "00"
+  const minute = parts.find(item => item.type === "minute")?.value ?? "00"
+  return `${hour}:${minute}`
+}
+
 /**
  * Up to `count` start times at which every date is free, nearest to `around` first and shown in time order.
- * Times already past (for today) are left out.
  */
 export function freeTimes(dates: string[], around: string, lessons: BusyLesson[], options: { ignoreIds?: readonly string[]; count?: number; now?: number } = {}) {
-  const { ignoreIds = [], count = 4, now = Date.now() } = options
+  const { ignoreIds = [], count = 4 } = options
   const minutes = (time: string) => Number(time.slice(0, 2)) * 60 + Number(time.slice(3))
   return SUGGESTION_TIMES
-    .filter(time => time !== around && dates.length > 0 && dates.every(date => { const slot = slotOf(date, time); return slot.start > now && !conflictOf(slot, lessons, ignoreIds) }))
+    .filter(time => time !== around && dates.length > 0 && dates.every(date => { const slot = slotOf(date, time); return !conflictOf(slot, lessons, ignoreIds) }))
     .sort((a, b) => Math.abs(minutes(a) - minutes(around)) - Math.abs(minutes(b) - minutes(around)) || minutes(a) - minutes(b))
     .slice(0, count)
     .sort()
 }
 
 export type PlanProblem = "past" | "weekdays" | "until" | "empty" | "limit"
-/** Why the plan cannot be saved as it is, before looking at overlaps. */
-export function planProblem(plan: SchedulePlan, now = Date.now()): PlanProblem | undefined {
+/** Why the plan cannot be saved as it is, before looking at overlaps. Earlier times are allowed. */
+export function planProblem(plan: SchedulePlan, _now = Date.now()): PlanProblem | undefined {
   if (plan.repeat) {
     if (!plan.weekdays.length) return "weekdays"
     if (planUntil(plan) < plan.date) return "until"
     const dates = planDates(plan)
     if (!dates.length) return "empty"
     if (dates.length > MAX_SERIES_LESSONS) return "limit"
-    return instantOf(dates[0], plan.time) < now ? "past" : undefined
   }
-  return instantOf(plan.date, plan.time) < now ? "past" : undefined
+  return undefined
 }
 
-/** A plan for a new schedule: tomorrow at 16:00, repeating on that weekday for four weeks once repeat is turned on. */
-export function defaultPlan(today: string): SchedulePlan {
-  const date = addDays(today, 1)
-  return { date, time: "16:00", repeat: false, weekdays: [weekdayOf(date) ?? 1], weeks: 4 }
+/** A plan for a new schedule: today at the current Korea time, repeating on that weekday for four weeks once repeat is turned on. */
+export function defaultPlan(now: Date | number = Date.now()): SchedulePlan {
+  const date = koreaDate(now)
+  return { date, time: koreaTime(now), repeat: false, weekdays: [weekdayOf(date) ?? 1], weeks: 4 }
 }
 
 /** Request body of createLessonSchedule. */

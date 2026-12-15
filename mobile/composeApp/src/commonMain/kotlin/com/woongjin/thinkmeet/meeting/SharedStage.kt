@@ -479,10 +479,11 @@ internal fun SharedStage(
                 }
                 }
             }
-            if (assistance != null) Surface(Modifier.align(Alignment.TopStart).padding(Space.S12), color = Palette.MeetingTile, shape = RoundedCornerShape(Corner.R8)) {
-                Text(if (guideReady && tool == "control" && control == "active") DesignContent.RemoteControlActive
-                    else if (guideReady) remoteGuideText(remoteDraw, remoteAnnotationEnabled && assistance.annotation == false) else if (owner) DesignContent.RemoteAssistGeometryWaiting else DesignContent.RemoteAssistActiveStudent,
-                    Modifier.padding(Space.S10), style = MaterialTheme.typography.bodySmall, color = Palette.MeetingText)
+            val assistHint = if (assistance == null) null
+                else if (guideReady) { if (tool == "control" && control == "active") null else remoteGuideText(remoteDraw, remoteAnnotationEnabled && assistance.annotation == false) }
+                else if (owner) DesignContent.RemoteAssistGeometryWaiting else DesignContent.RemoteAssistActiveStudent
+            if (assistHint != null) Surface(Modifier.align(Alignment.TopStart).padding(Space.S12), color = Palette.MeetingTile, shape = RoundedCornerShape(Corner.R8)) {
+                Text(assistHint, Modifier.padding(Space.S10), style = MaterialTheme.typography.bodySmall, color = Palette.MeetingText)
             }
         }
     }
@@ -577,13 +578,14 @@ private fun RemoteControlBar(control: String, selected: Boolean, enabled: Boolea
 
 @Composable
 private fun SelfMirroringNotice(modifier: Modifier, pointer: Boolean) {
-    Box(modifier.clip(RoundedCornerShape(Corner.R10)).background(Palette.MeetingSharedBackground).padding(Space.S24), contentAlignment = Alignment.Center) {
+    val light = LocalLightStage.current
+    Box(modifier.clip(RoundedCornerShape(if (light) Corner.R20 else Corner.R10)).background(if (light) Palette.RoomStageEmpty else Palette.MeetingSharedBackground).padding(Space.S24), contentAlignment = Alignment.Center) {
         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(Space.S8)) {
-            DesignIcon("screen", Modifier.size(Space.S40), Palette.MeetingShareText)
-            Text(DesignContent.RemoteAssistSharingSelf, textAlign = androidx.compose.ui.text.style.TextAlign.Center, color = Palette.MeetingText, fontWeight = DesignWeight.SemiBold,
+            DesignIcon("screen", Modifier.size(Space.S40), if (light) Palette.Primary else Palette.MeetingShareText)
+            Text(DesignContent.RemoteAssistSharingSelf, textAlign = androidx.compose.ui.text.style.TextAlign.Center, color = if (light) Palette.Ink else Palette.MeetingText, fontWeight = DesignWeight.SemiBold,
                 style = MaterialTheme.typography.titleMedium.copy(fontSize = Type.Heading, lineHeight = Type.Heading * 1.45f))
             Text(if (pointer) DesignContent.RemoteAssistActiveStudent else DesignContent.RemoteAssistActiveStudentIos, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                color = Palette.MeetingMuted, style = MaterialTheme.typography.bodySmall.copy(fontSize = Type.Caption, lineHeight = Type.Caption * 1.5f))
+                color = if (light) Palette.Muted else Palette.MeetingMuted, style = MaterialTheme.typography.bodySmall.copy(fontSize = Type.Caption, lineHeight = Type.Caption * 1.5f))
         }
     }
 }
@@ -630,15 +632,17 @@ internal fun SharedParticipants(snapshot: MeetingSnapshot, user: User, media: Me
         val compact = LocalMeetingCompact.current
         fun extra(id: String) = if (controls?.visibleFor(id, id == user.id, compact) == true) participantControlsHeight(compact) + (if (compact) Space.S4 else Space.S8) else 0.dp
         val stripExtra = visible.maxOfOrNull { extra(it.user.id) } ?: 0.dp
+        val light = LocalLightStage.current
+        val dimColor = if (light) Palette.Muted else Palette.MeetingDim
         Column(if ((docked && !rail) || horizontal) Modifier.fillMaxWidth() else Modifier.fillMaxSize()) {
-            if (!horizontal && !docked) Row(Modifier.padding(bottom = Space.S12), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.S6)) { DesignIcon("users", Modifier.size(Space.S14), Palette.MeetingDim); Text(if (owner) "참여자 ${people.size}명" else "선생님", style = MaterialTheme.typography.bodySmall.copy(fontSize = Type.Caption, lineHeight = Type.Caption * 1.5f), color = Palette.MeetingDim) }
+            if (!horizontal && !docked) Row(Modifier.padding(bottom = Space.S12), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.S6)) { DesignIcon("users", Modifier.size(Space.S14), dimColor); Text(if (owner) "참여자 ${people.size}명" else "선생님", style = MaterialTheme.typography.bodySmall.copy(fontSize = Type.Caption, lineHeight = Type.Caption * 1.5f), color = dimColor) }
             // A horizontal strip shows the empty state as one slim line instead of reserving a tile row.
-            if (people.isEmpty() && horizontal && !docked) Row(Modifier.fillMaxWidth().heightIn(min = Space.S40).background(Palette.MeetingTile, RoundedCornerShape(Corner.R8)),
+            if (people.isEmpty() && horizontal && !docked) Row(Modifier.fillMaxWidth().heightIn(min = Space.S40).background(if (light) Palette.RoomStageEmpty else Palette.MeetingTile, RoundedCornerShape(Corner.R8)),
                 horizontalArrangement = Arrangement.spacedBy(Space.S6, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically) {
-                DesignIcon("users", Modifier.size(Space.S16), Palette.MeetingDim)
-                Text("입장 대기 중", color = Palette.MeetingDim, style = MaterialTheme.typography.bodySmall.copy(fontSize = Type.Caption, lineHeight = Type.Caption * 1.5f))
+                DesignIcon("users", Modifier.size(Space.S16), dimColor)
+                Text("입장 대기 중", color = dimColor, style = MaterialTheme.typography.bodySmall.copy(fontSize = Type.Caption, lineHeight = Type.Caption * 1.5f))
             }
-            else if (people.isEmpty()) Box(Modifier.fillMaxWidth().height(Space.S96), contentAlignment = Alignment.Center) { Text("입장 대기 중", color = Palette.MeetingDim, style = MaterialTheme.typography.bodySmall.copy(fontSize = Type.Caption, lineHeight = Type.Caption * 1.5f)) }
+            else if (people.isEmpty()) Box(Modifier.fillMaxWidth().height(Space.S96), contentAlignment = Alignment.Center) { Text("입장 대기 중", color = dimColor, style = MaterialTheme.typography.bodySmall.copy(fontSize = Type.Caption, lineHeight = Type.Caption * 1.5f)) }
             else if (strip) Row(Modifier.fillMaxWidth().height(stripHeight), horizontalArrangement = Arrangement.spacedBy(Space.S8, Alignment.CenterHorizontally)) {
                 visible.forEach { entry -> ParticipantTile(entry.user, entry.user.id == snapshot.lesson.teacher.id, entry.raised, media, state, Modifier.width(stripTileWidth).fillMaxHeight(), small = true, controlsBeside = true) }
             }
@@ -706,14 +710,14 @@ internal fun hitsStroke(point: Point, points: List<Point>, width: Float, height:
     return false
 }
 
-/** The teacher's mirroring hint: drawing is offered only when the student's app can show it (never iOS). */
-internal fun remoteGuideText(remoteDraw: Boolean, annotationUnavailable: Boolean) = when {
-    remoteDraw -> DesignContent.RemoteAssistActiveAnnotate
+/** The teacher's mirroring hint: hidden when annotation is available; shown only for pointer-only/iOS sessions. */
+internal fun remoteGuideText(remoteDraw: Boolean, annotationUnavailable: Boolean): String? = when {
+    remoteDraw -> null
     annotationUnavailable -> DesignContent.RemoteAssistAnnotationUnavailable
     else -> DesignContent.RemoteAssistActive
 }
 
-/** Teacher's light lesson room (web room.css): light surround, white pill toolbars with ink icons. Students keep the dark stage. */
+/** Light lesson room (web room.css): light surround, white pill toolbars with ink icons for both teacher and student. */
 internal val LocalLightStage = staticCompositionLocalOf { false }
 @Composable private fun stageBarColor() = if (LocalLightStage.current) Palette.White else Palette.MeetingTile
 @Composable private fun stageBarBorder() = if (LocalLightStage.current) BorderStroke(1.5.dp, Palette.Line) else null

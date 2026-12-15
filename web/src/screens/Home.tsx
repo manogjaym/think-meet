@@ -76,10 +76,11 @@ function LessonHero({ focus, now, onJoin, onRecords }: { focus: ReturnType<typeo
     : ""
   const time = kind === "done" && lesson.endTime ? `${clockLabel(lesson.startTime)} – ${clockLabel(lesson.endTime).replace(/^(오전|오후) /, "")}` : clockLabel(lesson.startTime)
   const following = focus.kind === "done" ? focus.following : undefined
+  const lead = kind === "live" && lesson.dateISO !== today ? dateLabel(lesson.dateISO) : active || kind === "done" ? copy.heroToday : copy.heroNext
   return (
-    <section className={`lesson-hero ${active ? "is-on" : "is-off"}${kind === "done" ? " is-done" : ""}`} aria-label={active || kind === "done" ? copy.heroToday : copy.heroNext} aria-live="polite">
+    <section className={`lesson-hero ${active ? "is-on" : "is-off"}${kind === "done" ? " is-done" : ""}`} aria-label={lead} aria-live="polite">
       <div className="hero-chips">
-        <Chip tone={active ? "onBrand" : "brand"}>{active || kind === "done" ? copy.heroToday : copy.heroNext}</Chip>
+        <Chip tone={active ? "onBrand" : "brand"}>{lead}</Chip>
         {oneToOne(lesson) && <Chip tone={active ? "onBrand" : "brand"}>{copy.heroOneToOne}</Chip>}
         {kind === "done" ? <Chip tone="success"><Icon name="check" size={14} />{copy.heroDone}</Chip>
           : badge && <span className="hero-chip-end"><Chip tone={active ? "accent" : "neutral"}>{badge}</Chip></span>}
@@ -100,8 +101,10 @@ const viewOptions = [{ value: "today", label: copy.viewToday }, { value: "week",
 function TeacherHome({ lessons, user, members, onMembers, setScreen, onOpen, onEdit, onJoin, view, onViewChange }: Parameters<typeof Home>[0]) {
   const now = useNow()
   const [localView, setLocalView] = useState<HomeView>({ tab: "today", month: 0 })
+  const [dayModal, setDayModal] = useState<string | null>(null)
   const current = view ?? localView
   const update = (changes: Partial<HomeView>) => { const next = { ...current, ...changes }; setLocalView(next); onViewChange?.(next) }
+  const openBoardLesson = (lesson: Lesson) => { if (lesson.status === "LIVE") onJoin(lesson); else onOpen(lesson) }
   const today = koreaDate(now)
   const todays = lessonsOn(lessons, today)
   const done = todays.filter(lesson => lesson.status === "ENDED").length
@@ -152,7 +155,7 @@ function TeacherHome({ lessons, user, members, onMembers, setScreen, onOpen, onE
               return (
                 <div className={`week-day${date === today ? " is-today" : ""}`} key={date}>
                   <b>{weekdayLabel(date)} {Number(date.slice(8))}</b>
-                  {items.map(lesson => <button className="week-lesson" key={lesson.id} onClick={() => lesson.status === "LIVE" ? onJoin(lesson) : lesson.status === "SCHEDULED" && lesson.teacher.id === user.id ? onEdit(lesson) : onOpen(lesson)}><strong>{lesson.startTime}</strong><span>{lesson.people}</span></button>)}
+                  {items.map(lesson => <button type="button" className="week-lesson" key={lesson.id} onClick={() => openBoardLesson(lesson)}><strong>{lesson.startTime}</strong><span>{lesson.people}</span></button>)}
                   {!items.length && <small>{copy.weekNoLesson}</small>}
                 </div>
               )
@@ -169,8 +172,8 @@ function TeacherHome({ lessons, user, members, onMembers, setScreen, onOpen, onE
                   return (
                     <div className={`month-cell${date === today ? " is-today" : ""}${date < today ? " is-past" : ""}${column > 4 ? " is-weekend" : ""}`} role="gridcell" key={date}>
                       <b>{Number(date.slice(8))}</b>
-                      {items.slice(0, 3).map(lesson => <span className="month-lesson" key={lesson.id}><em>{lesson.startTime}</em> {lesson.people}</span>)}
-                      {items.length > 3 && <small>{fill(copy.monthMore, { count: items.length - 3 })}</small>}
+                      {items.slice(0, 3).map(lesson => <button type="button" className="month-lesson" key={lesson.id} onClick={() => openBoardLesson(lesson)}><em>{lesson.startTime}</em> {lesson.people}</button>)}
+                      {items.length > 3 && <button type="button" className="month-more" onClick={() => setDayModal(date)}>{fill(copy.monthMore, { count: items.length - 3 })}</button>}
                     </div>
                   )
                 })}
@@ -179,6 +182,20 @@ function TeacherHome({ lessons, user, members, onMembers, setScreen, onOpen, onE
           </div>
         )}
       </section>
+      {dayModal && (
+        <div className="dialog-backdrop" role="presentation" onClick={() => setDayModal(null)}>
+          <div className="dialog month-day-dialog" role="dialog" aria-modal="true" aria-label={dateLabel(dayModal)} onClick={event => event.stopPropagation()}>
+            <div className="month-day-dialog-head">
+              <h3>{dateLabel(dayModal)}</h3>
+              <button type="button" className="icon-button" aria-label="닫기" onClick={() => setDayModal(null)}><Icon name="close" size={20} /></button>
+            </div>
+            <TodayList lessons={lessonsOn(lessons, dayModal)} userId={user.id}
+              onOpen={lesson => { setDayModal(null); onOpen(lesson) }}
+              onEdit={lesson => { setDayModal(null); onEdit(lesson) }}
+              onJoin={lesson => { setDayModal(null); onJoin(lesson) }} />
+          </div>
+        </div>
+      )}
     </main>
   )
 }

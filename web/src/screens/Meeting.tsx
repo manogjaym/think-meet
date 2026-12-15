@@ -378,15 +378,16 @@ export function Meeting(props: {
   const visibleParticipants = privateView.active ? participants.filter(person => !privateView.hidden(person.identity)) : participants
   const ordered = featured && visibleParticipants.includes(featured) ? [featured, ...visibleParticipants.filter(person => person !== featured)] : visibleParticipants
   const roster = [activeLesson.teacher, ...activeLesson.students]
-  const timerStart = instruction ? instruction.startedAt : activeLesson.startedAt
-  const startedAt = timerStart ? Date.parse(timerStart) : now + live.serverOffset
-  const elapsed = formatDuration((now + live.serverOffset - startedAt) / 1000)
+  const timerStart = instruction?.startedAt ?? activeLesson.startedAt
+  const startedAt = timerStart ? Date.parse(timerStart) : NaN
+  const serverNow = live.serverClock ? live.serverClock.serverAt + Math.max(0, now - live.serverClock.receivedAt) : NaN
+  const elapsed = Number.isFinite(startedAt) && Number.isFinite(serverNow) ? formatDuration((serverNow - startedAt) / 1000) : "00:00"
   const connectionText = live.connection === ConnectionState.Connected ? live.appConnected ? designContent.meetingConnected : "수업 상태 재연결 중" : live.connection === ConnectionState.Reconnecting || live.connection === ConnectionState.SignalReconnecting ? "재연결 중" : live.connection === ConnectionState.Disconnected ? "연결 끊김" : "연결 중"
   const captureControl = notesEnabled && <button className="share-save" disabled={!captureReady || captureBusy} onClick={() => void previewCapture()}>{designContent.notesCapture}</button>
   return <main className={`meeting ${roomLayout ? `room ${isHost ? "room-teacher" : "room-student"}` : ""} ${panel || teacherRail ? "has-panel" : ""} ${teacherRail ? "has-teacher-rail" : ""}`} data-testid="meeting">
-    {roomLayout ? <RoomTopBar lesson={activeLesson} host={isHost} subject={subjectName} elapsed={started ? elapsed : undefined} recording={recording.active}
+    {roomLayout ? <RoomTopBar lesson={activeLesson} host={isHost} subject={subjectName} elapsed={started && snapshot ? elapsed : undefined} recording={recording.active}
       connection={connectionText} connected={live.connection === ConnectionState.Connected && live.appConnected} unread={unreadCount} chatOpen={panel === "chat"} mic={mic} cam={cam}
-      deviceToggle={participantControlsSupported ? undefined : { setMic: value => void live.setMic(value), setCam: value => void live.setCam(value) }}
+      deviceToggle={{ setMic: value => void live.setMic(value), setCam: value => void live.setCam(value) }}
       onChat={() => changePanel(panel === "chat" ? null : "chat")} onSubject={subjectSwitchSupported && props.onFollow ? () => setSubjectPicker(true) : undefined}
       subjectDisabled={!live.appConnected || activeLesson.status !== "LIVE"} onEnd={() => setEnd(true)} onLeave={() => setEnd(true)} />
     : <header className="meeting-head"><div className="meeting-title-group"><span className="meeting-brand" aria-label={designContent.brandName}><BrandSymbol /></span><div><h1>{activeLesson.title}</h1><span className="meeting-subtitle">{meetingSubtitle}</span></div></div><div className="meeting-head-actions"><span className="call-connected" data-state={live.connection}><i />{connectionText}</span>{recording.active && <span className="recording-indicator" aria-label={designContent.recordingActive}><i /><span>{designContent.recordingActive}</span></span>}{phase !== "preparing" && <span className="meeting-timer"><Icon name="clock" size={16} />{elapsed}</span>}{!teacherRail && !share && !waiting && <button className="layout-toggle" onClick={() => { captureLayout(); setLayout(layout === "grid" ? "speaker" : "grid") }} aria-label={layout === "grid" ? "발표자 보기로 전환" : "바둑판 보기로 전환"}><Icon name={layout === "grid" ? "screen" : "users"} size={18} /><span>{layout === "grid" ? "발표자 보기" : "바둑판 보기"}</span></button>}</div></header>}

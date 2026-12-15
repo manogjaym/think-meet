@@ -9,6 +9,7 @@ import kotlinx.datetime.plus
 import kotlinx.datetime.toLocalDateTime
 import kotlin.math.ceil
 import kotlin.time.Clock
+import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Instant
 
 // Schedule helpers for the home screens (web: lib/schedule.ts). Pure functions in Korea time so they can be unit tested.
@@ -57,17 +58,30 @@ internal fun lessonsOn(lessons: List<Lesson>, date: LocalDate): List<Lesson> =
 internal enum class FocusKind { Live, Today, Next, Done }
 internal data class StudentFocus(val kind: FocusKind, val lesson: Lesson, val following: Lesson? = null)
 
+private fun Lesson.teacherOnline(): Boolean = participants.any { it.userId == teacher.id }
+private fun Lesson.started(): Instant? = startedAt?.let { runCatching { Instant.parse(it) }.getOrNull() }
+private fun Lesson.expectedEnd(): Instant? =
+    endsAt?.let { runCatching { Instant.parse(it) }.getOrNull() } ?: start()?.let { it + LessonMinutes.minutes }
+
 /**
- * The one lesson a student's home shows: the live one, then today's next, then today's finished one,
- * then the next upcoming. Null when there is nothing to show.
+ * The one lesson a student's home shows:
+ * 1) A LIVE lesson where the teacher is currently in the room, regardless of schedule.
+ * 2) The nearest upcoming scheduled lesson (preferring today's not-yet-elapsed lesson, then today's finished, then future).
+ * Null when there is nothing to show.
  */
 internal fun studentFocus(lessons: List<Lesson>, now: Instant = Clock.System.now()): StudentFocus? {
     val today = koreaDate(now)
+    lessons.filter { it.status == "LIVE" && it.teacherOnline() }
+        .sortedWith(compareByDescending<Lesson> { it.started() ?: Instant.DISTANT_PAST }.thenBy { it.start() ?: Instant.DISTANT_FUTURE })
+        .firstOrNull()?.let { return StudentFocus(FocusKind.Live, it) }
     // A scheduled lesson whose day has passed was missed; it is not the next lesson.
     val upcoming = lessons.filter { lesson -> lesson.status == "SCHEDULED" && lesson.koreaDay()?.let { it >= today } == true }.sortedBy { it.start() }
-    lessons.filter { it.status == "LIVE" }.minByOrNull { it.start() ?: Instant.DISTANT_FUTURE }?.let { return StudentFocus(FocusKind.Live, it) }
+    val todayScheduled = upcoming.filter { it.koreaDay() == today }
+    if (todayScheduled.isNotEmpty()) {
+        val nearestToday = todayScheduled.firstOrNull { lesson -> lesson.expectedEnd()?.let { it > now } == true } ?: todayScheduled.first()
+        return StudentFocus(FocusKind.Today, nearestToday)
+    }
     val next = upcoming.firstOrNull()
-    if (next != null && next.koreaDay() == today) return StudentFocus(FocusKind.Today, next)
     val done = lessons.filter { it.status == "ENDED" && it.koreaDay() == today }.sortedBy { it.start() }.lastOrNull()
     if (done != null) return StudentFocus(FocusKind.Done, done, next)
     return next?.let { StudentFocus(FocusKind.Next, it) }

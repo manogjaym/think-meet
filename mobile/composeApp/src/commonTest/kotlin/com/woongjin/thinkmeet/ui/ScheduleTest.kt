@@ -1,6 +1,7 @@
 package com.woongjin.thinkmeet.ui
 
 import com.woongjin.thinkmeet.data.Lesson
+import com.woongjin.thinkmeet.data.LessonParticipant
 import com.woongjin.thinkmeet.data.User
 import kotlinx.datetime.LocalDate
 import kotlin.test.Test
@@ -12,8 +13,11 @@ import kotlin.time.Instant
 /** Mirrors web/test/schedule.test.mjs so both home screens pick the same dates and lesson. */
 class ScheduleTest {
     private val teacher = User("teacher", "teacher1", "윤지아", "teacher")
-    private fun lesson(id: String, startsAt: String, status: String = "SCHEDULED") =
-        Lesson(id = id, title = id, teacher = teacher, startsAt = startsAt, status = status, code = id)
+    private fun lesson(id: String, startsAt: String, status: String = "SCHEDULED", teacherOnline: Boolean = false, startedAt: String? = null) =
+        Lesson(
+            id = id, title = id, teacher = teacher, startsAt = startsAt, startedAt = startedAt, status = status, code = id,
+            participants = if (teacherOnline) listOf(LessonParticipant(teacher.id, startedAt ?: startsAt)) else emptyList(),
+        )
 
     @Test fun datesFollowKoreaTime() {
         assertEquals(LocalDate(2026, 12, 11), koreaDate(Instant.parse("2026-12-10T15:30:00Z")))
@@ -31,19 +35,24 @@ class ScheduleTest {
         assertEquals(2027 to 1, january.year to january.month)
     }
 
-    @Test fun studentHomeLessonIsLiveThenTodaysNextThenTodaysFinishedThenTheNextDay() {
+    @Test fun studentHomeLessonIsTeacherJoinedLiveFirstThenNearestUpcoming() {
         val now = Instant.parse("2026-12-11T03:00:00Z")
         val missed = lesson("missed", "2026-12-01T07:00:00Z")
+        val staleLive = lesson("stale-live", "2026-12-08T01:00:00Z", "LIVE", teacherOnline = false)
         val tomorrow = lesson("tomorrow", "2026-12-12T07:00:00Z")
         val today = lesson("today", "2026-12-11T09:00:00Z")
         val done = lesson("done", "2026-12-11T01:00:00Z", "ENDED")
-        val live = lesson("live", "2026-12-11T02:30:00Z", "LIVE")
-        assertNull(studentFocus(listOf(missed), now))
-        assertEquals("tomorrow", studentFocus(listOf(missed, tomorrow), now)?.lesson?.id)
+        val live = lesson("live", "2026-12-11T02:30:00Z", "LIVE", teacherOnline = true, startedAt = "2026-12-11T02:30:00Z")
+        val earlyFutureLive = lesson("future-live", "2026-12-15T07:00:00Z", "LIVE", teacherOnline = true, startedAt = "2026-12-11T02:55:00Z")
+        val endedFuture = lesson("future-ended", "2026-12-15T07:00:00Z", "ENDED")
+        assertNull(studentFocus(listOf(missed, staleLive), now))
+        assertEquals("tomorrow", studentFocus(listOf(missed, staleLive, tomorrow), now)?.lesson?.id)
         val finished = studentFocus(listOf(tomorrow, done), now)
         assertEquals(FocusKind.Done to "tomorrow", finished?.kind to finished?.following?.id)
         assertEquals(FocusKind.Today, studentFocus(listOf(tomorrow, done, today), now)?.kind)
         assertEquals("live", studentFocus(listOf(tomorrow, done, today, live), now)?.lesson?.id)
+        assertEquals("future-live", studentFocus(listOf(tomorrow, today, earlyFutureLive, staleLive), now)?.lesson?.id)
+        assertEquals("today", studentFocus(listOf(tomorrow, today, endedFuture, staleLive), now)?.lesson?.id)
         assertEquals(listOf("done", "today"),
             lessonsOn(listOf(today, done, lesson("cancelled", "2026-12-11T05:00:00Z", "CANCELLED")), LocalDate(2026, 12, 11)).map { it.id })
     }

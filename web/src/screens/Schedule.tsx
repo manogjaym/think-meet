@@ -77,7 +77,7 @@ function PickerField({ type, value, onChange, label, text, icon, min, invalid }:
     <label className={`picker-field${invalid ? " is-invalid" : ""}`}>
       <Icon name={icon} size={20} />
       <span>{text}</span>
-      <input type={type} value={value} min={min} step={type === "time" ? 600 : undefined} aria-label={label} required
+      <input type={type} value={value} min={min} step={type === "time" ? 60 : undefined} aria-label={label} required
         onChange={event => { if (event.target.value) onChange(event.target.value) }}
         onClick={event => { try { event.currentTarget.showPicker() } catch { /* not supported: the field still takes typed input */ } }} />
     </label>
@@ -91,7 +91,7 @@ function FreeTimes({ label, times, onPick }: { label: string; times: string[]; o
 }
 
 /** Month calendar of the plan: lesson days, days that overlap another lesson, and the repeat range. */
-function PlanCalendar({ plan, dates, conflicts, month, onMonth, onPick, today }: { plan: SchedulePlan; dates: string[]; conflicts: Set<string>; month: number; onMonth: (offset: number) => void; onPick: (date: string) => void; today: string }) {
+function PlanCalendar({ plan, dates, conflicts, month, onMonth, onPick }: { plan: SchedulePlan; dates: string[]; conflicts: Set<string>; month: number; onMonth: (offset: number) => void; onPick: (date: string) => void }) {
   const grid = monthGrid(plan.date, month)
   const inMonth = dates.filter(date => Number(date.slice(0, 4)) === grid.year && Number(date.slice(5, 7)) === grid.month).length
   const until = plan.repeat ? planUntil(plan) : plan.date
@@ -110,7 +110,7 @@ function PlanCalendar({ plan, dates, conflicts, month, onMonth, onPick, today }:
             const lesson = dates.includes(date), conflict = conflicts.has(date)
             const state = conflict ? " is-conflict" : lesson ? " is-lesson" : plan.repeat && date >= plan.date && date <= until ? " is-range" : ""
             return (
-              <button type="button" key={date} disabled={date < today} className={`plan-day${state}${date === plan.date ? " is-start" : ""}${column > 4 ? " is-weekend" : ""}`}
+              <button type="button" key={date} className={`plan-day${state}${date === plan.date ? " is-start" : ""}${column > 4 ? " is-weekend" : ""}`}
                 aria-label={`${dateLabel(date)}${conflict ? ` ${copy.scheduleLegendConflict}` : lesson ? ` ${copy.scheduleLegendLesson}` : ""}`} aria-pressed={date === plan.date} onClick={() => onPick(date)}>
                 {Number(date.slice(8))}
                 {conflict ? <i>{copy.scheduleConflictMark}</i> : lesson && <i>{plan.time}</i>}
@@ -132,8 +132,7 @@ function PlanCalendar({ plan, dates, conflicts, month, onMonth, onPick, today }:
 /** `series` edits a member's existing weekly schedule (classroom.schedule-edit) instead of making a new one. */
 export type ScheduleSeries = { seriesId: string; plan: SchedulePlan; count: number }
 export function ScheduleForm({ student, lessons, onBack, onDone, series }: { student: User; lessons: Lesson[]; onBack: () => void; onDone: (notice: string) => void; series?: ScheduleSeries }) {
-  const today = koreaDate()
-  const [plan, setPlan] = useState<SchedulePlan>(() => series?.plan ?? defaultPlan(today))
+  const [plan, setPlan] = useState<SchedulePlan>(() => series?.plan ?? defaultPlan())
   const [removing, setRemoving] = useState(false)
   const [month, setMonth] = useState(0)
   const [skip, setSkip] = useState(false)
@@ -200,7 +199,7 @@ export function ScheduleForm({ student, lessons, onBack, onDone, series }: { stu
             <h2>{copy.scheduleSettings}</h2>
             <div className="schedule-fields">
               <div><span className="field-label">{copy.scheduleStartDate}</span>
-                <PickerField type="date" label={copy.scheduleStartDate} icon="calendar" value={plan.date} min={today} text={dateLabel(plan.date)} onChange={date => update({ date })} /></div>
+                <PickerField type="date" label={copy.scheduleStartDate} icon="calendar" value={plan.date} text={dateLabel(plan.date)} onChange={date => update({ date })} /></div>
               <div><span className="field-label">{copy.scheduleStartTime}<em>{fill(copy.scheduleMinutes, { minutes: LESSON_MINUTES })} · {fill(copy.scheduleEndsAt, { time: endTimeOf(plan.time) })}</em></span>
                 <PickerField type="time" label={copy.scheduleStartTime} icon="clock" value={plan.time} text={plan.time} invalid={conflicts.length > 0 || problem === "past"} onChange={time => update({ time })} /></div>
             </div>
@@ -266,7 +265,7 @@ export function ScheduleForm({ student, lessons, onBack, onDone, series }: { stu
               <p><span>{copy.scheduleSummaryRepeat}</span><b>{copy.scheduleSummaryOnce}</b></p>
             </>}
           </div>
-          <PlanCalendar plan={plan} dates={dates} conflicts={new Set(conflicts.map(item => item.slot.date))} month={month} onMonth={setMonth} onPick={date => update({ date })} today={today} />
+          <PlanCalendar plan={plan} dates={dates} conflicts={new Set(conflicts.map(item => item.slot.date))} month={month} onMonth={setMonth} onPick={date => update({ date })} />
           {error && <p className="service-error" role="alert">{error}</p>}
           {series && <button type="button" className="schedule-delete" disabled={saving} onClick={() => setRemoving(true)}>{copy.scheduleDelete}</button>}
           <button type="submit" className="submit-button" disabled={blocked || saving}>{submitLabel}</button>
@@ -277,7 +276,6 @@ export function ScheduleForm({ student, lessons, onBack, onDone, series }: { stu
 }
 
 export function LessonChange({ lesson, lessons, onBack, onDone }: { lesson: Lesson; lessons: Lesson[]; onBack: () => void; onDone: (notice: string) => void }) {
-  const today = koreaDate()
   const [date, setDate] = useState(lesson.dateISO)
   const [time, setTime] = useState(lesson.startTime)
   const [scope, setScope] = useState<"ONE" | "FOLLOWING">("ONE")
@@ -295,12 +293,11 @@ export function LessonChange({ lesson, lessons, onBack, onDone }: { lesson: Less
   const ignore = moving.map(item => item.id)
   const span = length ?? LESSON_MINUTES * 60_000
   const conflict = moving.map(item => { const from = Date.parse(item.startsAt) + delta; return { item, hit: conflictOf({ date: item.dateISO, start: from, end: from + span }, lessons, ignore) } }).find(entry => entry.hit)
-  const past = start < Date.now()
   const changed = delta !== 0
   const free = freeTimes([date], time, lessons, { ignoreIds: ignore })
   const range = (from: string) => length === null ? from : `${from} ~ ${endTimeOf(from)}`
-  const idle = !changed, blocked = idle || Boolean(conflict) || past
-  const label = saving ? copy.changeSubmitting : idle ? copy.changeSubmitIdle : conflict ? copy.changeSubmitConflict : past ? copy.scheduleProblemPast : copy.changeSubmit
+  const idle = !changed, blocked = idle || Boolean(conflict)
+  const label = saving ? copy.changeSubmitting : idle ? copy.changeSubmitIdle : conflict ? copy.changeSubmitConflict : copy.changeSubmit
   const choose = (next: { date?: string; time?: string }) => { if (next.date) { setDate(next.date); if (next.date !== lesson.dateISO) setScope("ONE") } if (next.time) setTime(next.time); setError("") }
   const save = async () => {
     if (blocked || saving) return
@@ -318,9 +315,9 @@ export function LessonChange({ lesson, lessons, onBack, onDone }: { lesson: Less
           <section className="plan-card" aria-label={copy.changeWhen}>
             <h2><span className="step-number">1</span>{copy.changeWhen}</h2>
             <span className="field-label">{copy.changeDate}{sameDate && <em>{copy.changeSameDate}</em>}</span>
-            <PickerField type="date" label={copy.changeDate} icon="calendar" value={date} min={today} text={dateLabel(date)} onChange={value => choose({ date: value })} />
+            <PickerField type="date" label={copy.changeDate} icon="calendar" value={date} text={dateLabel(date)} onChange={value => choose({ date: value })} />
             <span className="field-label">{copy.changeTime}{length !== null && <em>{fill(copy.scheduleMinutes, { minutes: Math.round(length / 60_000) })}</em>}</span>
-            <PickerField type="time" label={copy.changeTime} icon="clock" value={time} text={range(time)} invalid={Boolean(conflict) || (changed && past)} onChange={value => choose({ time: value })} />
+            <PickerField type="time" label={copy.changeTime} icon="clock" value={time} text={range(time)} invalid={Boolean(conflict)} onChange={value => choose({ time: value })} />
             {conflict && <p className="conflict-note" role="alert"><Icon name="alert" size={18} />{fill(copy.changeConflict, { date: dateLabel(koreaDate(Date.parse(conflict.item.startsAt) + delta)), time, name: conflict.hit!.people })}</p>}
             <FreeTimes label={copy.changeFreeTimes} times={free} onPick={value => choose({ time: value })} />
           </section>

@@ -120,15 +120,17 @@ internal fun PrivateLessonDialog(
 /** Stage for every student who is not in the private lesson (web: PrivateLessonWaiting). */
 @Composable
 internal fun PrivateLessonWaiting(modifier: Modifier = Modifier) {
-    Column(modifier.background(Palette.MeetingTile, RoundedCornerShape(Corner.R12)).border(Space.S1, Palette.MeetingBorder, RoundedCornerShape(Corner.R12))
+    val light = LocalLightStage.current
+    Column(modifier.background(if (light) Palette.RoomStageEmpty else Palette.MeetingTile, RoundedCornerShape(if (light) Corner.R20 else Corner.R12))
+        .then(if (light) Modifier else Modifier.border(Space.S1, Palette.MeetingBorder, RoundedCornerShape(Corner.R12)))
         .padding(Space.S24).semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(Space.S12, Alignment.CenterVertically)) {
-        Box(Modifier.size(88.dp).background(Palette.MeetingMediaActive, CircleShape), contentAlignment = Alignment.Center) {
-            DesignIcon("users", Modifier.size(34.dp), Palette.PrimaryOnDark)
+        Box(Modifier.size(88.dp).background(if (light) Palette.ControlActive else Palette.MeetingMediaActive, CircleShape), contentAlignment = Alignment.Center) {
+            DesignIcon("users", Modifier.size(34.dp), if (light) Palette.Primary else Palette.PrimaryOnDark)
         }
-        Text(DesignContent.MeetingPrivateWaitingTitle, Modifier.padding(top = Space.S8).semantics { heading() }, textAlign = TextAlign.Center, color = Palette.MeetingText,
+        Text(DesignContent.MeetingPrivateWaitingTitle, Modifier.padding(top = Space.S8).semantics { heading() }, textAlign = TextAlign.Center, color = if (light) Palette.Ink else Palette.MeetingText,
             style = MaterialTheme.typography.titleLarge.copy(fontSize = Type.Heading, lineHeight = Type.Heading * 1.4f), fontWeight = DesignWeight.Bold)
-        Text(DesignContent.MeetingPrivateWaitingCopy, Modifier.widthIn(max = 420.dp), textAlign = TextAlign.Center, color = Palette.MeetingMuted,
+        Text(DesignContent.MeetingPrivateWaitingCopy, Modifier.widthIn(max = 420.dp), textAlign = TextAlign.Center, color = if (light) Palette.Muted else Palette.MeetingMuted,
             style = MaterialTheme.typography.bodyLarge.copy(fontSize = Type.Body, lineHeight = Type.Body * 1.5f))
     }
 }
@@ -136,14 +138,15 @@ internal fun PrivateLessonWaiting(modifier: Modifier = Modifier) {
 /** One line under the lesson modes for the teacher and the private student (web: PrivateLessonStatus). */
 @Composable
 internal fun PrivateLessonStatus(text: String, modifier: Modifier = Modifier, onEnd: (() -> Unit)? = null, enabled: Boolean = true) {
-    Box(modifier, contentAlignment = Alignment.Center) { Row(Modifier.heightIn(min = Space.S36).background(Palette.MeetingShareBackground, RoundedCornerShape(Corner.R8))
+    val light = LocalLightStage.current
+    Box(modifier, contentAlignment = Alignment.Center) { Row(Modifier.heightIn(min = Space.S36).background(if (light) Palette.ControlActive else Palette.MeetingShareBackground, RoundedCornerShape(if (light) Corner.R20 else Corner.R8))
         .padding(horizontal = Space.S14, vertical = Space.S4).semantics(mergeDescendants = onEnd == null) { liveRegion = LiveRegionMode.Polite },
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.S8, Alignment.CenterHorizontally)) {
-        DesignIcon("users", Modifier.size(17.dp), Palette.MeetingShareText)
-        Text(text, Modifier.weight(1f, fill = false), color = Palette.MeetingShareText,
+        DesignIcon("users", Modifier.size(17.dp), if (light) Palette.PrimaryPressed else Palette.MeetingShareText)
+        Text(text, Modifier.weight(1f, fill = false), color = if (light) Palette.PrimaryPressed else Palette.MeetingShareText,
             style = MaterialTheme.typography.bodyMedium.copy(fontSize = Type.Support, lineHeight = Type.Support * 1.5f), fontWeight = DesignWeight.SemiBold)
-        if (onEnd != null) Surface(onClick = onEnd, enabled = enabled, shape = RoundedCornerShape(Corner.R6),
-            color = Palette.MeetingShareText.copy(alpha = if (enabled) 1f else .55f), contentColor = Palette.MeetingShareInk) {
+        if (onEnd != null) Surface(onClick = onEnd, enabled = enabled, shape = RoundedCornerShape(if (light) Corner.R20 else Corner.R6),
+            color = (if (light) Palette.White else Palette.MeetingShareText).copy(alpha = if (enabled) 1f else .55f), contentColor = if (light) Palette.PrimaryPressed else Palette.MeetingShareInk) {
             Box(Modifier.heightIn(min = Space.S28).padding(horizontal = Space.S10), contentAlignment = Alignment.Center) {
                 Text(DesignContent.MeetingPrivateEnd, style = MaterialTheme.typography.labelMedium.copy(fontSize = Type.Caption, lineHeight = Type.Caption * 1.5f),
                     fontWeight = DesignWeight.SemiBold, maxLines = 1)

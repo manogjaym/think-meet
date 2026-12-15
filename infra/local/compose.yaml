@@ -72,7 +72,7 @@ services:
       - caddy_data:/data
       - caddy_config:/config
     ports:
-      - "${HTTPS_PORT:-443}:443"
+      - "${HTTPS_PORT:-31000}:443"
     networks: [app]
     depends_on:
       api:

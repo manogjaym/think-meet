@@ -145,30 +145,43 @@ class RemoteAssistanceOverlayTest {
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             val row = device.wait(Until.findObject(By.text("터치 확인 0")), 15_000)
                 ?: error("Cannot open the separate-UID touch target fixture.")
+            val pad = device.findObject(By.desc("드래그 영역")) ?: error("Missing drag pad")
             val target = row.visibleBounds
+            val drag = pad.visibleBounds
             val x = target.centerX(); val y = target.centerY()
             setGeometry(controller)
-            // A teacher stroke crosses the same row, so the pointer and strokes overlap on the touched point.
+            // Pointer alone must leave the other UID's app interactive.
+            show(controller, pointer(x, y))
+            assertTrue("A real application-overlay mark must appear over another app", awaitRedAt(x, y, expected = true))
+            assertTrue(device.click(x, y))
+            assertTrue("FLAG_NOT_TOUCHABLE must leave the other UID's app interactive under pointer only", device.wait(Until.hasObject(By.text("터치 확인 1")), 10_000))
+            // Drawing a teacher stroke blocks taps and drags (scrolling) on the underlying app.
             val strokeY = y + target.height() / 4
             val stroke = RemoteStroke("pen", "#4386d8", listOf(
                 Point((target.left + 8).toDouble() / (device.displayWidth - 1), strokeY.toDouble() / (device.displayHeight - 1)),
                 Point((target.right - 8).toDouble() / (device.displayWidth - 1), strokeY.toDouble() / (device.displayHeight - 1))))
             instrumentation.runOnMainSync { controller.showAnnotations(listOf(stroke)) }
             show(controller, pointer(x, y))
-            assertTrue("A real application-overlay mark must appear over another app", awaitRedAt(x, y, expected = true))
-            assertTrue("The teacher's stroke must be drawn over another app", isBlueAt(target.left + target.width() / 4, strokeY))
+            assertTrue("The teacher's stroke must be drawn over another app", awaitBlueAt(target.left + target.width() / 4, strokeY, expected = true))
             screenshot("other-app-pointer-pip")
-            show(controller, pointer(x, y))
             assertTrue(device.click(x, y))
-            assertTrue("FLAG_NOT_TOUCHABLE must leave the other UID's app interactive", device.wait(Until.hasObject(By.text("터치 확인 1")), 10_000))
+            assertTrue(device.swipe(drag.left + drag.width() / 6, drag.centerY(), drag.right - drag.width() / 6, drag.centerY(), 20))
+            SystemClock.sleep(250)
+            assertTrue("Drawn strokes must block taps on the underlying app", device.hasObject(By.text("터치 확인 1")))
+            assertTrue("Drawn strokes must block drags/scrolling on the underlying app", device.hasObject(By.text("드래그 0")))
             SystemClock.sleep(1_600)
             assertFalse("The OS overlay expires without another pointer packet", isRedAt(x, y))
             assertTrue("Strokes stay after the pointer expires", isBlueAt(target.left + target.width() / 4, strokeY))
             assertTrue(device.click(x, strokeY))
-            assertTrue("The stroke window must leave the other UID's app interactive", device.wait(Until.hasObject(By.text("터치 확인 2")), 10_000))
+            assertTrue(device.swipe(drag.left + drag.width() / 6, drag.centerY(), drag.right - drag.width() / 6, drag.centerY(), 20))
+            SystemClock.sleep(250)
+            assertTrue("The stroke window must keep blocking taps after pointer expiry", device.hasObject(By.text("터치 확인 1")))
+            assertTrue("The stroke window must keep blocking drags after pointer expiry", device.hasObject(By.text("드래그 0")))
             screenshot("other-app-pointer-expired")
             instrumentation.runOnMainSync { controller.showAnnotations(emptyList()) }
             assertTrue("Clearing strokes removes them", (0 until 10).any { SystemClock.sleep(50); !isBlueAt(target.left + target.width() / 4, strokeY) })
+            assertTrue(device.click(x, y))
+            assertTrue("Clearing strokes restores touches on the other UID's app", device.wait(Until.hasObject(By.text("터치 확인 2")), 10_000))
         } catch (error: Throwable) {
             runCatching { screenshot("failure-other-app-pointer") }
             throw error
@@ -180,7 +193,7 @@ class RemoteAssistanceOverlayTest {
     }
 
     @Test
-    fun allowedStudentDrawsOverAnotherAppAndReleasingThePenPassesTouches() = withOverlayPermission {
+    fun allowedStudentDrawsOverAnotherAppAndCannotScrollWhileAllowedOrAnnotated() = withOverlayPermission {
         assumeTrue(context.packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE))
         val scenario = ActivityScenario.launch(MainActivity::class.java)
         val controller = AndroidRemoteAssistanceController(context, null)
@@ -196,34 +209,52 @@ class RemoteAssistanceOverlayTest {
             context.startActivity(Intent().setComponent(ComponentName(instrumentation.context.packageName, "com.woongjin.thinkmeet.RemoteAssistanceTouchActivity"))
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             val target = (device.wait(Until.findObject(By.text("터치 확인 0")), 15_000) ?: error("Cannot open the touch target fixture.")).visibleBounds
-            setGeometry(controller)
-            instrumentation.runOnMainSync { controller.setStudentAnnotation(true) }
+            val drag = (device.findObject(By.desc("드래그 영역")) ?: error("Missing drag pad")).visibleBounds
+            // Enabling student annotation before geometry settles (or across a resize) must still block touches once geometry arrives.
+            instrumentation.runOnMainSync {
+                controller.javaClass.getDeclaredField("ownsCapture").apply { isAccessible = true }.setBoolean(controller, true)
+                controller.setStudentAnnotation(true)
+            }
+            setGeometry(controller, settle = true)
             assertTrue("The toolbar must appear over another app", device.wait(Until.hasObject(By.desc("펜")), 10_000))
-            // The selected pen takes touches: a drag above the button becomes the student's stroke, not a tap.
-            val y = target.top - target.height() * 2
-            assertTrue(device.swipe(device.displayWidth / 5, y, device.displayWidth * 4 / 5, y, 20))
+            // Even before any stroke exists, student annotation permission blocks drags/scrolling on the underlying app.
+            assertTrue(device.swipe(drag.left + drag.width() / 6, drag.centerY(), drag.right - drag.width() / 6, drag.centerY(), 20))
             val deadline = SystemClock.uptimeMillis() + 5_000
             while (inputs.none { it is StudentAnnotationInput.Stroke } && SystemClock.uptimeMillis() < deadline) SystemClock.sleep(50)
             val stroke = inputs.filterIsInstance<StudentAnnotationInput.Stroke>().single()
             assertEquals("#4386d8", stroke.color)
             assertTrue("A drag must send several points", stroke.points.size > 3)
-            assertEquals(y.toDouble() / (device.displayHeight - 1), stroke.points.first().y, .01)
+            assertEquals(drag.centerY().toDouble() / (device.displayHeight - 1), stroke.points.first().y, .01)
             assertTrue(inputs.any { it is StudentAnnotationInput.Preview })
+            assertTrue("Dragging while allowed must not reach the underlying app", device.hasObject(By.text("드래그 0")))
             // The session echoes the saved stroke back; it is drawn over the other app.
             instrumentation.runOnMainSync { controller.showAnnotations(listOf(RemoteStroke(stroke.tool, stroke.color, stroke.points))) }
-            assertTrue(isBlueAt(device.displayWidth / 2, y))
+            assertTrue(awaitBlueAt(drag.centerX(), drag.centerY(), expected = true))
             screenshot("student-annotation-toolbar")
             assertTrue(device.hasObject(By.text("터치 확인 0")))
-            // Tapping the selected pen releases it, so the app underneath gets touches again.
+            // Tapping the selected pen must keep drawing active and keep blocking touches/scrolling underneath.
+            val beforeRetap = inputs.count { it is StudentAnnotationInput.Stroke }
             device.findObject(By.desc("펜")).click()
             SystemClock.sleep(300)
             assertTrue(device.click(target.centerX(), target.centerY()))
-            assertTrue("Without a selected tool touches pass through", device.wait(Until.hasObject(By.text("터치 확인 1")), 10_000))
+            assertTrue(device.swipe(drag.left + drag.width() / 6, drag.centerY(), drag.right - drag.width() / 6, drag.centerY(), 20))
+            SystemClock.sleep(250)
+            assertTrue("Tapping the selected pen must keep drawing active", inputs.count { it is StudentAnnotationInput.Stroke } > beforeRetap)
+            assertTrue("Tapping the selected pen must not pass clicks through", device.hasObject(By.text("터치 확인 0")))
+            assertTrue("Tapping the selected pen must not pass drags/scrolling through", device.hasObject(By.text("드래그 0")))
             device.findObject(By.desc("실행 취소")).click()
             assertTrue((0 until 40).any { SystemClock.sleep(50); inputs.any { it == StudentAnnotationInput.Undo } })
-            // Only the teacher's permission change ends the mode; the toolbar has no close button.
+            // Revoking removes the toolbar, but existing strokes still block touches/scrolling until cleared.
             instrumentation.runOnMainSync { controller.setStudentAnnotation(false) }
             assertTrue("Revoking removes the toolbar", device.wait(Until.gone(By.desc("펜")), 5_000))
+            assertTrue(device.click(target.centerX(), target.centerY()))
+            SystemClock.sleep(250)
+            assertTrue("Remaining strokes must keep blocking touches after permission is revoked", device.hasObject(By.text("터치 확인 0")))
+            // Once strokes are also cleared, the underlying app receives touches again.
+            instrumentation.runOnMainSync { controller.showAnnotations(emptyList()) }
+            SystemClock.sleep(250)
+            assertTrue(device.click(target.centerX(), target.centerY()))
+            assertTrue("Clearing strokes after revoking permission restores touches", device.wait(Until.hasObject(By.text("터치 확인 1")), 10_000))
         } catch (error: Throwable) {
             runCatching { screenshot("failure-student-annotation") }
             throw error
@@ -282,13 +313,20 @@ class RemoteAssistanceOverlayTest {
         instrumentation.runOnMainSync { controller.showPointer(pointer) }
 
     @Suppress("UNCHECKED_CAST")
-    private fun setGeometry(controller: AndroidRemoteAssistanceController) {
+    private fun setGeometry(controller: AndroidRemoteAssistanceController, settle: Boolean = false) {
         // No production setter or capability bypass is added for a synthetic capture session.
         instrumentation.runOnMainSync {
-            val field = controller.javaClass.getDeclaredField("mutable").apply { isAccessible = true }
-            (field.get(controller) as MutableStateFlow<RemoteAssistanceState>).value = RemoteAssistanceState(true, true, true,
-                AssistanceGeometry(device.displayWidth, device.displayHeight, 0, 1))
+            val geometry = AssistanceGeometry(device.displayWidth, device.displayHeight, 0, 1)
             controller.javaClass.getDeclaredField("ownsCapture").apply { isAccessible = true }.setBoolean(controller, true)
+            if (settle) {
+                val field = controller.javaClass.getDeclaredField("mutable").apply { isAccessible = true }
+                (field.get(controller) as MutableStateFlow<RemoteAssistanceState>).value = RemoteAssistanceState(true, true, true, null)
+                controller.javaClass.getDeclaredMethod("applySettledGeometry", AssistanceGeometry::class.java)
+                    .apply { isAccessible = true }.invoke(controller, geometry)
+            } else {
+                val field = controller.javaClass.getDeclaredField("mutable").apply { isAccessible = true }
+                (field.get(controller) as MutableStateFlow<RemoteAssistanceState>).value = RemoteAssistanceState(true, true, true, geometry)
+            }
         }
     }
 
@@ -316,6 +354,16 @@ class RemoteAssistanceOverlayTest {
         val deadline = SystemClock.uptimeMillis() + 500
         do {
             val matches = isRedAt(x, y) == expected
+            if (matches) return SystemClock.uptimeMillis() <= deadline
+            SystemClock.sleep(25)
+        } while (SystemClock.uptimeMillis() < deadline)
+        return false
+    }
+
+    private fun awaitBlueAt(x: Int, y: Int, expected: Boolean): Boolean {
+        val deadline = SystemClock.uptimeMillis() + 500
+        do {
+            val matches = isBlueAt(x, y) == expected
             if (matches) return SystemClock.uptimeMillis() <= deadline
             SystemClock.sleep(25)
         } while (SystemClock.uptimeMillis() < deadline)

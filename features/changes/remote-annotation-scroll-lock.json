@@ -1,0 +1,31 @@
+{
+  "id": "remote-annotation-scroll-lock",
+  "summary": "Android 미러링 중 판서가 그려져 있거나 학생에게 판서 허용 권한이 주어졌을 때 아래 앱 화면이 스크롤·터치되던 문제를 수정합니다. (1) 오버레이 창의 터치 차단 조건(touchable)에 판서 존재 여부(annotations.isNotEmpty())와 학생 판서 모드(studentMode)를 모두 포함합니다(원격 조작 활성 중 제외). (2) 학생 판서 도구 막대에서 선택된 펜·지우개를 다시 눌러도 해제되지 않도록 유지해 판서 허용 중 아래 앱 스크롤을 막습니다. (3) 첫 프레임·회전·크기 재측정으로 geometry가 확정될 때(applySettledGeometry)와 원격 조작 상태가 바뀔 때 renderOverlay()를 다시 호출해, 판서 허용·판서가 이미 켜진 상태에서 오버레이가 빠지던 간헐적 누락을 없앱니다. (4) 오버레이가 새로 생성되거나 터치 차단으로 전환될 때 학생 도구 막대·원격 조작 창·PiP 액션 바를 다시 최상단으로 올려 버튼 동작을 유지합니다.",
+  "scope": "platform-only",
+  "featureIds": [
+    "meeting.remote-annotation"
+  ],
+  "platforms": {
+    "server": {
+      "status": "unchanged",
+      "reason": "판서 저장·권한·미러링 세션 계약은 변경하지 않고 학생 앱의 오버레이 터치 차단과 동기화만 수정합니다."
+    },
+    "web": {
+      "status": "unchanged",
+      "reason": "웹 학생은 다른 앱 위 미러링 오버레이를 사용하지 않습니다."
+    },
+    "android": {
+      "status": "implemented"
+    },
+    "ios": {
+      "status": "implemented",
+      "reason": "공통 StudentAnnotationToolbar와 RemoteAssistanceSession을 함께 컴파일합니다. iOS는 다른 앱 위 판서 오버레이를 지원하지 않으므로 iOS 학생 동작은 바뀌지 않습니다."
+    }
+  },
+  "verification": [
+    "2026-12-16 UTC, mobile/: THINK_MEET_SERVER_ORIGIN=https://localhost ./gradlew :composeApp:testPlayStoreDebugUnitTest --tests '*RemoteAssistance*' :composeApp:assemblePlayStoreDebug :composeApp:assemblePlayStoreDebugAndroidTest :composeApp:checkDesignTokens :composeApp:checkContracts 통과(RemoteAssistanceTest 8개, RemoteAssistanceLifecycleTest 5개).",
+    "기존 Android 15 에뮬레이터(emulator-5554)에서 playStoreDebug·playStoreDebugAndroidTest 설치 후 RemoteAssistanceOverlayTest 4개, RemoteControlGestureTest 1개, MirroringPipActionsTest#textBarSendsActionsAndStopReturnsFullScreen 1개 모두 통과. 포인터만 있을 때는 별도 UID 앱 터치가 통과하고, 선생님 판서가 그려지거나 학생 판서 허용이 켜진 상태(geometry 확정 전 허용, 펜 재탭, 권한 해제 후 잔여 판서 유지 포함)에서는 아래 앱의 클릭·드래그(스크롤)가 차단되며, 판서와 권한이 모두 해제되면 다시 통과함을 확인. 검증 후 기존 에뮬레이터 APK로 복원.",
+    "로컬 서버 배포(2026-12-16 UTC): 서버·웹 변경 없음(api·web 컨테이너 기존 배포 유지, /api/v1/health ok). 현재 Caddy CA와 THINK_MEET_SERVER_ORIGIN=https://115.68.2.13:31000으로 assemblePlayStoreRelease·assembleBookpadRelease를 빌드하고 debug 키로 서명해 infra/local/artifacts/downloads/think-meet.apk(SHA-256 7fdf162b…)·think-meet-bookpad.apk(d9bb6929…)에 반영, 두 내려받기 주소 모두 HTTP 200(63,616,488바이트) 및 aapt2로 서버 CA·ThinkMeetControlService 포함 확인.",
+    "미실행: 실제 Android 단말, iOS 호스트 빌드 및 실기기, 원격 CI."
+  ]
+}

@@ -109,7 +109,7 @@ internal class AndroidRemoteAssistanceController(
     private var annotations: List<RemoteStroke> = emptyList()
     // The sharing student's own drawing (meeting.remote-annotation): toolbar window, tool and the stroke in progress.
     private var studentMode = false
-    private val studentTool = mutableStateOf<String?>("pen")
+    private val studentTool = mutableStateOf("pen")
     private val studentColor = mutableStateOf(StudentAnnotationColors.first())
     private var toolbar: ComposeView? = null
     private var toolbarWindows: WindowManager? = null
@@ -158,10 +158,16 @@ internal class AndroidRemoteAssistanceController(
                 val expected = pendingGeometry ?: return@post
                 if (!ownsCapture || !expectingFrame || resizePending || width <= 0 || height <= 0) return@post
                 if (abs(width.toDouble() / height - expected.width.toDouble() / expected.height) > .005) return@post
-                expectingFrame = false
-                mutable.value = mutable.value.copy(capturing = true, geometry = expected, error = null)
+                applySettledGeometry(expected)
             }
         }
+    }
+
+    private fun applySettledGeometry(expected: AssistanceGeometry) {
+        expectingFrame = false
+        mutable.value = mutable.value.copy(capturing = true, geometry = expected, error = null)
+        // Restore the overlay if student annotation or strokes were already active before geometry settled.
+        renderOverlay()
     }
 
     init {
@@ -239,8 +245,8 @@ internal class AndroidRemoteAssistanceController(
         if (!ownsCapture || closed) return
         resizePending = true
         expectingFrame = false
-        clearPointer()
         mutable.value = mutable.value.copy(geometry = null)
+        clearPointer()
         resizeValidation?.let(handler::removeCallbacks)
         val attempt = attemptGeneration
         val validation = Runnable {
@@ -267,8 +273,8 @@ internal class AndroidRemoteAssistanceController(
         version++
         pendingGeometry = latest.copy(version = version)
         expectingFrame = !resizePending
-        clearPointer()
         mutable.value = mutable.value.copy(geometry = null)
+        clearPointer()
     }
 
     @Suppress("DEPRECATION")
@@ -330,9 +336,9 @@ internal class AndroidRemoteAssistanceController(
         view.pointer = pointerAt; view.strokes = annotations; view.geometry = geometry
         view.draft = draft?.let { RemoteStroke("pen", studentColor.value, it.toList()) }
         view.onTouch = ::studentTouch
-        // Only an active pen or eraser takes touches; otherwise they pass through to the app underneath.
-        // While the teacher controls the device, the student's drawing input stays off so replayed touches reach the app.
-        val touchable = studentMode && studentTool.value != null && controlMode != RemoteControlMode.Active
+        // Block touches (including scrolling) on the app underneath whenever annotations are drawn or student
+        // annotation permission is granted. While the teacher controls the device, replayed touches must reach the app.
+        val touchable = (annotations.isNotEmpty() || studentMode) && controlMode != RemoteControlMode.Active
         val flags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
             WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS or if (touchable) 0 else WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
         val params = overlayParams ?: WindowManager.LayoutParams(geometry.width, geometry.height, WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
@@ -364,12 +370,12 @@ internal class AndroidRemoteAssistanceController(
                         runCatching { windows.updateViewLayout(view, params) }
                     }
                 }
-                // A touchable overlay added later would cover the toolbar and action bar, so raise them again.
-                if (studentMode) { raiseToolbar(); raiseCompanions?.invoke() }
             } else {
                 if (resized) windows.updateViewLayout(view, params)
                 if (redraw) view.invalidate()
             }
+            // Keep interactive app overlays above the full-display canvas whenever it is newly added or becomes touchable.
+            if (touchable && (existing == null || touchChanged)) raiseInteractiveOverlays()
             return true
         } catch (_: RuntimeException) { failCapture("다른 앱 위에 안내 표시를 띄우지 못했어요."); return false }
     }
@@ -396,8 +402,8 @@ internal class AndroidRemoteAssistanceController(
         controlMode = next
         controlBlocked.value = false
         syncControl()
-        // Pen input pauses while the teacher controls the device and resumes afterwards.
-        if (studentMode) renderOverlay()
+        // Touch blocking pauses while the teacher controls the device and resumes afterwards.
+        if (studentMode || annotations.isNotEmpty() || overlay != null) renderOverlay()
     }
 
     override fun performRemoteInput(input: AssistanceInput) {
@@ -496,11 +502,12 @@ internal class AndroidRemoteAssistanceController(
         return try { manager.addView(view, params); OverlayWindow(view, manager, params) } catch (_: RuntimeException) { null }
     }
 
-    /** Pen strokes and eraser touches in display pixels, sent as 0~1 points like the teacher's. */
+    /** Consumes touches while the overlay blocks input; records pen/eraser strokes only when student mode is active. */
     private fun studentTouch(event: android.view.MotionEvent): Boolean {
-        val geometry = mutable.value.geometry
+        val geometry = mutable.value.geometry ?: return false
+        if (controlMode == RemoteControlMode.Active) return false
+        if (!studentMode) return annotations.isNotEmpty()
         val tool = studentTool.value
-        if (!studentMode || tool == null || geometry == null) return false
         val point = com.woongjin.thinkmeet.data.Point((event.rawX / (geometry.width - 1).coerceAtLeast(1)).toDouble().coerceIn(0.0, 1.0),
             (event.rawY / (geometry.height - 1).coerceAtLeast(1)).toDouble().coerceIn(0.0, 1.0))
         if (tool == "eraser") {
@@ -560,6 +567,20 @@ internal class AndroidRemoteAssistanceController(
             toolbarWindows.addView(view, params)
             toolbar = view; this.toolbarWindows = toolbarWindows
         } catch (_: RuntimeException) { /* Overlay permission can be revoked at any time; capture checks it again. */ }
+    }
+
+    private fun raiseInteractiveOverlays() {
+        raiseToolbar()
+        raiseControlOverlays()
+        raiseCompanions?.invoke()
+    }
+
+    private fun raiseControlOverlays() {
+        if (controlCard == null && controlChip == null && controlBar == null) return
+        controlCard = controlCard?.let { it.remove(); null }
+        controlChip = controlChip?.let { it.remove(); null }
+        controlBar = controlBar?.let { it.remove(); null }
+        syncControl()
     }
 
     private fun raiseToolbar() { if (toolbar != null) { removeToolbar(); syncToolbar() } }
@@ -655,7 +676,7 @@ private class OverlayWindow(val view: View, val manager: WindowManager, val para
     fun remove() { runCatching { manager.removeViewImmediate(view) } }
 }
 
-/** Full-display canvas in screen pixels: the teacher's strokes, then the pointer on top. Never touchable. */
+/** Full-display canvas in screen pixels: strokes, then the pointer on top. Takes touches while strokes or student mode are active. */
 private class AssistanceOverlayView(context: Context) : View(context) {
     var pointer: android.graphics.PointF? = null
     var strokes: List<RemoteStroke> = emptyList()

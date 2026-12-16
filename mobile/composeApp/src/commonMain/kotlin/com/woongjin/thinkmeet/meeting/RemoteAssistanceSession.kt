@@ -198,8 +198,7 @@ internal class RemoteAssistanceSession(
                 previews.update { entries -> entries.filterValues { it.second > cutoff } }
             }
         }
-        val annotating = combine(link.snapshot, link.connected, link.capabilities, remote.state) { snapshot, connected, capabilities, state ->
-            val owned = ownedId
+        val annotating = combine(link.snapshot, link.connected, link.capabilities, remote.state, ownedSession) { snapshot, connected, capabilities, state, owned ->
             owned != null && snapshot?.assistance?.id == owned && connected && state.capturing &&
                 capabilities.supports(ContractProtocol.FeatureIds.MeetingRemoteAssistance) &&
                 capabilities.supports(ContractProtocol.FeatureIds.MeetingRemoteAnnotation)

@@ -21,14 +21,14 @@ import kotlin.test.assertTrue
 @OptIn(ExperimentalCoroutinesApi::class)
 class ScreenShareSessionTest {
     @Test
-    fun mirroringCaptureSizePreservesAspectRatioWithinToleranceAndAlignsEvenPixels() {
-        val displays = listOf(2560 to 1600, 2000 to 1200, 1920 to 1200, 2400 to 1080, 2340 to 1080, 1080 to 2340, 2732 to 2048, 3088 to 1440, 1280 to 800)
+    fun mirroringCaptureSizePreservesAspectRatioWithinToleranceAndAlignsMacroblocks() {
+        val displays = listOf(2560 to 1600, 2000 to 1200, 1920 to 1200, 2400 to 1080, 2340 to 1080, 1080 to 2340, 1080 to 2408, 1080 to 2220, 1440 to 3120, 2732 to 2048, 3088 to 1440, 1280 to 800)
         for ((w, h) in displays) {
             val (capLong, capShort) = mirroringCaptureSize(w, h)
             assertTrue(capLong >= capShort, "expected long >= short for ${w}x$h, got ${capLong}x$capShort")
             assertTrue(capLong <= 1280, "expected capLong <= 1280 for ${w}x$h, got $capLong")
-            assertEquals(0, capLong % 2, "capLong must be even")
-            assertEquals(0, capShort % 2, "capShort must be even")
+            assertEquals(0, capLong % 16, "capLong must be 16-pixel aligned for ${w}x$h, got $capLong")
+            assertEquals(0, capShort % 16, "capShort must be 16-pixel aligned for ${w}x$h, got $capShort")
             val expectedLandscape = maxOf(w, h).toDouble() / minOf(w, h).toDouble()
             val actualLandscape = capLong.toDouble() / capShort.toDouble()
             assertTrue(abs(actualLandscape - expectedLandscape) < 0.005, "aspect drift for ${w}x$h: $actualLandscape vs $expectedLandscape")

@@ -1,6 +1,7 @@
 import { designContent } from "../generated/design-content"
 import { useState } from "react"
 import { useAuth } from "../lib/auth"
+import { APP_VERSION_LABEL } from "../lib/appVersion"
 import { BrandMark } from "../components/BrandSymbol"
 import { Icon } from "../components/ui"
 export function Login() {
@@ -71,6 +72,7 @@ export function Login() {
           </button>
         </form>
         <p className="login-note">{designContent.loginHelp}</p>
+        <p className="app-version">{APP_VERSION_LABEL}</p>
       </section>
     </main>
   )

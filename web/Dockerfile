@@ -6,6 +6,7 @@ COPY web/ ./
 COPY design/ /app/design/
 COPY contracts/ /app/contracts/
 COPY features/ /app/features/
+COPY version.json /app/version.json
 COPY mobile/composeApp/src/commonMain/kotlin/ /app/mobile/composeApp/src/commonMain/kotlin/
 RUN npm run build
 

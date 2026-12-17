@@ -500,6 +500,19 @@ fun MeetingScreen(
             CompositionLocalProvider(LocalMeetingCompact provides compact, LocalMeetingViewportWidth provides maxWidth, LocalMeetingShort provides (maxHeight <= LayoutToken.MeetingShortHeight && !compact),
                 LocalParticipantControls provides participantControls, LocalRoomLayout provides roomLayout, LocalLightStage provides roomLayout) {
             Column(Modifier.fillMaxSize()) {
+                val activeShare = snapshot?.share
+                val shareLabel = activeShare?.let { share ->
+                    val ownerName = snapshot.participants.firstOrNull { it.user.id == share.ownerId }?.user?.name
+                        ?: people.firstOrNull { it.id == share.ownerId }?.name ?: "참여자"
+                    if (share.type == "screen") "$ownerName 님의 화면 공유 중" else "${share.material?.name ?: "수업 자료"} 공유 중"
+                }
+                val stopCurrentShare: (() -> Unit)? = activeShare?.takeIf { owner || it.ownerId == user.id }?.let { share ->
+                    {
+                        val currentAssistance = mirroredOnStage
+                        if (currentAssistance != null && currentAssistance.shareId == share.id) execute { assistanceSession.stop(currentAssistance.id) }
+                        else screenShare.stop(share.id)
+                    }
+                }
                 if (roomLayout) RoomTopBar(currentLesson, owner, currentLesson.subject?.name.takeIf { capabilities.supports(ContractProtocol.FeatureIds.ClassroomSubjects) },
                     (if (snapshot != null) snapshot.instruction else currentLesson.instruction)?.startedAt ?: currentLesson.startedAt, snapshot?.serverTime, showTimer = started && snapshot != null, recording = recordingState.active,
                     connected = mediaState.connected && socketConnected, reconnecting = mediaState.reconnecting, unread = unread, chatOpen = panel == Panel.Chat,
@@ -507,11 +520,13 @@ fun MeetingScreen(
                     onMicrophone = { execute { media.setMicrophone(!mediaState.microphone) } },
                     onCamera = { execute { media.setCamera(!mediaState.camera) } },
                     onChat = { panel = if (panel == Panel.Chat) null else Panel.Chat }, onSubject = if (subjectSwitch) ({ subjectPicker = true }) else null,
-                    subjectEnabled = socketConnected && !busy && !subjectBusy && currentLesson.status == "LIVE", onEnd = { confirmLeave = true }, onLeave = { confirmLeave = true })
+                    subjectEnabled = socketConnected && !busy && !subjectBusy && currentLesson.status == "LIVE", onEnd = { confirmLeave = true }, onLeave = { confirmLeave = true },
+                    shareLabel = shareLabel, onStopShare = stopCurrentShare)
                 else MeetingHeader(currentLesson, mediaState, socketConnected, snapshot?.serverTime, grid, compact, windowWidth,
                     instructionPhase = phase, instructionStartedAt = snapshot?.instruction?.startedAt,
                     subjectName = currentLesson.subject?.name.takeIf { capabilities.supports(ContractProtocol.FeatureIds.ClassroomSubjects) },
-                    showLayout = !teacherRail && snapshot?.share == null && !waitingPrivate, recording = recordingState.active, onLayout = { grid = !grid })
+                    showLayout = !teacherRail && snapshot?.share == null && !waitingPrivate, recording = recordingState.active,
+                    shareLabel = shareLabel, onStopShare = stopCurrentShare, onLayout = { grid = !grid })
                 if (recordingState.active && recordingState.interrupted && recorder != null && !compactSystemPip) {
                     RecordingInterrupted(Modifier.fillMaxWidth().padding(horizontal = bodyPadding, vertical = Space.S4), enabled = !recordingResuming && !mediaState.screenSharing) {
                         recordingResuming = true

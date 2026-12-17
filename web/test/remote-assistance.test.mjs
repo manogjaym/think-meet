@@ -25,6 +25,8 @@ test('video content geometry must match the captured orientation before acceptin
   assert.equal(geometryMatchesVideo(geometry, 0, 0), false)
   assert.equal(geometryMatchesVideo(geometry, NaN, 1200), false)
   assert.equal(geometryMatchesVideo(undefined, 540, 1200), false)
+  // 1080x2340 portrait aligned down to 16-pixel H.264 macroblocks (576x1264, ~1.27% drift).
+  assert.equal(geometryMatchesVideo({ width: 1080, height: 2340, rotation: 0, version: 1 }, 576, 1264), true)
   assert.equal(geometryMatchesVideo({ ...geometry, width: 2400, height: 1080, rotation: 90, version: 2 }, 1200, 540), true)
 })
 

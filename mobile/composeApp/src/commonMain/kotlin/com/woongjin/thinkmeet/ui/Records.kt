@@ -278,7 +278,8 @@ private fun ColumnScope.TeacherRecordsList(lessons: List<Lesson>, user: User, on
             rows.forEach { record ->
                 val idle = record.state == RecordState.Cancelled || record.state == RecordState.NotHeld
                 val ink = if (idle) Muted else Ink
-                val name = record.student?.name ?: "–"
+                val baseName = record.student?.name ?: "–"
+                val name = if (record.sitting.lessons.firstOrNull()?.trial == true) "$baseName · ${Copy.TrialBadge}" else baseName
                 val description = "${dayLabel(record.scheduledStart)} ${seoulClock(record.scheduledStart)} $name ${Copy.RecordsView}"
                 val time: @Composable (Modifier) -> Unit = { modifier ->
                     Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -356,11 +357,12 @@ internal fun RecordDetailScreen(lesson: Lesson, state: AppUiState, controller: A
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 BackArrow("이전 화면으로 돌아가기", onBack)
                 Txt(student?.name ?: first.title, Type.Title, DesignWeight.Bold, modifier = Modifier.weight(1f, fill = false).semantics { heading() }, maxLines = 1, lineHeight = Type.Title * 1.3f)
+                if (first.trial == true) DesignChip(Copy.TrialBadge, ChipTone.Accent, size = ChipSize.Small)
                 Txt("${dayLabel(record.scheduledStart)} ${seoulClock(record.scheduledStart)}", Type.Caption, DesignWeight.Bold, Brand,
                     Modifier.background(Palette.ControlActive, CircleShape).padding(horizontal = 12.dp, vertical = 3.dp), maxLines = 1)
             }
             if (!phone) Spacer(Modifier.weight(1f))
-            if (student != null && onMember != null) LinkPill(Copy.RecordMemberAll.fill("name" to student.name), "user") { onMember(student) }
+            if (student != null && student.guest != true && onMember != null) LinkPill(Copy.RecordMemberAll.fill("name" to student.name), "user") { onMember(student) }
         }
         SummaryCards(listOf(
             Stat(Copy.RecordScheduled, minutesText(((record.scheduledEnd - record.scheduledStart) / 60_000.0).roundToInt()), Ink, range(record)),

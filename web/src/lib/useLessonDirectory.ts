@@ -25,8 +25,9 @@ export function useLessonDirectory(
 ) {
   const id = user?.id
   const role = user?.role
-  // meeting.observer: observers are not lesson members and load their own observation list.
-  const account = useMemo(() => (id && role && role !== "admin" && role !== "parent" ? { id, role } : null), [id, role])
+  const guest = Boolean(user?.guest)
+  // meeting.observer and trial guests do not load the regular lesson directory.
+  const account = useMemo(() => (id && role && !guest && role !== "admin" && role !== "parent" ? { id, role } : null), [id, role, guest])
   const activeAccount = useRef<Account | null>(null)
   const request = useRef<AbortController | null>(null)
   const [result, setResult] = useState<{

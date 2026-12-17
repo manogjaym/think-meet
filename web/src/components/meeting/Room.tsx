@@ -18,7 +18,7 @@ const clock = (iso: string) =>
  * Teacher: student, subject, timer, then chat, subject and end.
  * Student: leave, lesson name, mic/camera toggles and timer.
  */
-export function RoomTopBar({ lesson, host, subject, elapsed, recording, connection, connected, unread, chatOpen, mic, cam, deviceToggle, onChat, onSubject, subjectDisabled, onEnd, onLeave }: {
+export function RoomTopBar({ lesson, host, subject, elapsed, recording, connection, connected, unread, chatOpen, mic, cam, deviceToggle, shareStatus, onChat, onSubject, subjectDisabled, onEnd, onLeave }: {
   lesson: ApiLesson
   host: boolean
   subject?: string
@@ -33,6 +33,8 @@ export function RoomTopBar({ lesson, host, subject, elapsed, recording, connecti
   cam: boolean
   /** Without meeting.participant-controls the student keeps their own switches. */
   deviceToggle?: { setMic: (value: boolean) => void; setCam: (value: boolean) => void }
+  /** Active shared material/screen shown compactly in the title bar instead of a full-width stage banner. */
+  shareStatus?: { label: string; onStop?: () => void }
   onChat: () => void
   onSubject?: () => void
   subjectDisabled: boolean
@@ -42,12 +44,17 @@ export function RoomTopBar({ lesson, host, subject, elapsed, recording, connecti
   const status = <span className={`call-connected ${connected ? "sr-only" : ""}`}><i />{connection}</span>
   const timer = elapsed && <span className="room-timer meeting-timer">{elapsed}</span>
   const rec = recording && <span className="recording-indicator" aria-label={copy.recordingActive}><i /><span>{copy.recordingActive}</span></span>
+  const shareBadge = shareStatus && <div className="room-share-status share-status-bar">
+    <Icon name="screen" size={13} />
+    <span title={shareStatus.label}>{shareStatus.label}</span>
+    {shareStatus.onStop && <button type="button" onClick={shareStatus.onStop}>공유 중지</button>}
+  </div>
   if (host) {
     const students = lesson.students.map(student => student.name).join(", ")
-    return <header className="room-top">
+    return <header className={`room-top ${shareBadge ? "has-share" : ""}`}>
       <h1>{students || lesson.title}</h1>
       <span className={`room-subject ${subject ? "" : "pending"}`}>{subject ?? copy.roomSubjectNone}</span>
-      {timer}{rec}{status}
+      {timer}{rec}{status}{shareBadge}
       <span className="room-top-space" />
       <button className={`room-icon-button ${chatOpen ? "selected" : ""}`} onClick={onChat} aria-pressed={chatOpen} data-panel-trigger="chat"
         aria-label={unread ? `채팅, 읽지 않은 메시지 ${unread}개` : copy.roomChat}>
@@ -69,9 +76,12 @@ export function RoomTopBar({ lesson, host, subject, elapsed, recording, connecti
         onClick={() => (kind === "mic" ? deviceToggle.setMic : deviceToggle.setCam)(!on)}>{icon}</button>
       : <span className={`room-device ${on ? "" : "off"}`} role="img" aria-label={label} title={label}>{icon}</span>
   }
-  return <header className="room-top">
+  return <header className={`room-top ${shareBadge ? "has-share" : ""}`}>
     <button className="room-home" onClick={onLeave} aria-label={copy.roomLeaveAction}><Icon name="home" size={20} /></button>
-    <h1>{subject ?? copy.roomOneToOne} · {teacher}</h1>
+    <div className="room-title-block">
+      <h1>{subject ?? copy.roomOneToOne} · {teacher}</h1>
+      {shareBadge}
+    </div>
     {status}
     <span className="room-top-space" />
     {device(mic, "mic")}{device(cam, "cam")}

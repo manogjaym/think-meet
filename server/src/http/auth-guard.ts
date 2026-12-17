@@ -6,7 +6,20 @@ import { ApiError } from '../errors'
 import type { PublicUser } from '../types'
 
 const PUBLIC_ROUTE = 'thinkmeet:public'
-export type AuthenticatedRequest = Request & { user: PublicUser }
+export type AuthenticatedRequest = Request & { user: PublicUser; scopedLessonId?: string | null }
+
+/** classroom.trial-lesson: a guest session can only touch endpoints for its single assigned lesson. */
+export function isAllowedForScopedGuest(method: string, path: string, query: Record<string, unknown>, lessonId: string): boolean {
+  const verb = method.toUpperCase() === 'HEAD' ? 'GET' : method.toUpperCase()
+  if (verb === 'GET' && path === '/api/v1/auth/me') return true
+  if (verb === 'POST' && path === '/api/v1/auth/logout') return true
+  const prefix = `/api/v1/lessons/${lessonId}`
+  if (verb === 'GET' && (path === prefix || path === `${prefix}/prejoin` || path === `${prefix}/snapshot`)) return true
+  if (verb === 'POST' && (path === `${prefix}/join` || path === `${prefix}/connected` || path === `${prefix}/leave`)) return true
+  if ((verb === 'PUT' || verb === 'DELETE') && path.startsWith(`${prefix}/waiting/`) && /^[0-9a-f-]{36}$/i.test(path.slice(`${prefix}/waiting/`.length))) return true
+  if (verb === 'GET' && /^\/api\/v1\/materials\/[0-9a-f-]{36}\/content$/i.test(path) && query.lessonId === lessonId) return true
+  return false
+}
 
 /** Opts a handler or controller out of the global session check. Every other HTTP route requires login. */
 export const Public = () => SetMetadata(PUBLIC_ROUTE, true)
@@ -25,7 +38,12 @@ export class AuthGuard implements CanActivate {
   async canActivate(context: ExecutionContext) {
     if (this.reflector.getAllAndOverride<boolean>(PUBLIC_ROUTE, [context.getHandler(), context.getClass()])) return true
     const req = context.switchToHttp().getRequest<AuthenticatedRequest>()
-    req.user = await this.auth.user(req)
+    const resolved = typeof this.auth.session === 'function' ? await this.auth.session(req) : { user: await this.auth.user(req), scopedLessonId: null }
+    req.user = resolved.user
+    req.scopedLessonId = resolved.scopedLessonId
+    if (resolved.scopedLessonId && !isAllowedForScopedGuest(req.method, req.path, (req.query || {}) as Record<string, unknown>, resolved.scopedLessonId)) {
+      throw new ApiError('FORBIDDEN', '무료체험 수업에서만 이용할 수 있어요.', 403)
+    }
     return true
   }
 }

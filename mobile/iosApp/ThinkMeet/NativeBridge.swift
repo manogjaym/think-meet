@@ -11,12 +11,22 @@ import ThinkMeet
 
 /// The platform layer contains media and OS integration only; screens and rules live in KMP.
 final class NativeBridge: NSObject, IosNativeBridge, RoomDelegate, TrackDelegate, BroadcastManagerDelegate, UIDocumentPickerDelegate, AVAudioPlayerDelegate, @unchecked Sendable {
+    private static let cameraDimensions = Dimensions.h540_169
+    private static let cameraFps = 15
+    private static let cameraSimulcastLayers = [
+        VideoParameters(dimensions: .h180_169, encoding: VideoEncoding(maxBitrate: 120_000, maxFps: 12)),
+        VideoParameters(dimensions: .h360_169, encoding: VideoEncoding(maxBitrate: 300_000, maxFps: 15)),
+    ]
     private let room = Room(roomOptions: RoomOptions(
-        defaultScreenShareCaptureOptions: ScreenShareCaptureOptions(fps: 24, appAudio: true, useBroadcastExtension: true),
+        defaultCameraCaptureOptions: CameraCaptureOptions(dimensions: NativeBridge.cameraDimensions, fps: NativeBridge.cameraFps),
+        defaultScreenShareCaptureOptions: ScreenShareCaptureOptions(fps: 15, appAudio: true, useBroadcastExtension: true),
         defaultVideoPublishOptions: VideoPublishOptions(
-            screenShareEncoding: VideoEncoding(maxBitrate: 2_000_000, maxFps: 24),
+            encoding: VideoEncoding(maxBitrate: 600_000, maxFps: NativeBridge.cameraFps),
+            simulcast: true,
+            simulcastLayers: NativeBridge.cameraSimulcastLayers,
+            screenShareEncoding: VideoEncoding(maxBitrate: 1_500_000, maxFps: 15),
             preferredCodec: .h264,
-            degradationPreference: .maintainFramerate
+            degradationPreference: .balanced
         ),
         adaptiveStream: true,
         dynacast: true,
@@ -105,7 +115,7 @@ final class NativeBridge: NSObject, IosNativeBridge, RoomDelegate, TrackDelegate
 
     @MainActor private func setCameraEnabled(_ enabled: Bool) async throws {
         if enabled, room.localParticipant.videoTracks.first(where: { $0.source == .camera }) == nil {
-            let track = LocalVideoTrack.createCameraTrack(options: CameraCaptureOptions(position: preferredCamera))
+            let track = LocalVideoTrack.createCameraTrack(options: CameraCaptureOptions(position: preferredCamera, dimensions: Self.cameraDimensions, fps: Self.cameraFps))
             if let camera = track.capturer as? CameraCapturer, camera.isMultitaskingAccessSupported {
                 camera.isMultitaskingAccessEnabled = true
             }
@@ -334,7 +344,7 @@ final class NativeBridge: NSObject, IosNativeBridge, RoomDelegate, TrackDelegate
                     return
                 }
                 let position = devices.contains { $0.position == self.preferredCamera } ? self.preferredCamera : .unspecified
-                let track = LocalVideoTrack.createCameraTrack(options: CameraCaptureOptions(position: position))
+                let track = LocalVideoTrack.createCameraTrack(options: CameraCaptureOptions(position: position, dimensions: Self.cameraDimensions, fps: Self.cameraFps))
                 do {
                     _ = try await track.capturer.startCapture()
                     guard !Task.isCancelled, self.previewOwner === video else {

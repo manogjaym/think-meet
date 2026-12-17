@@ -27,7 +27,7 @@ const lessonId = randomUUID()
 test('capabilities is public, contains only contract availability and respects platform support', () => {
   const controller = new SystemController({} as any, {} as any, {} as any, policy())
   const legacy = controller.capabilities({ headers: {} } as Request)
-  assert.deepEqual(Object.keys(legacy).sort(), ['contractRevision', 'features'])
+  assert.deepEqual(Object.keys(legacy).sort(), ['contractRevision', 'features', 'release'])
   assert.equal(legacy.contractRevision, CONTRACT_REVISION)
   assert.deepEqual(Object.keys(legacy.features).sort(), FEATURE_DEFINITIONS.map(feature => feature.id).sort())
   assert.equal(legacy.features['classroom.core'], true)
@@ -133,7 +133,7 @@ test('every HTTP route requires a session unless it is explicitly public, and 40
     const req: any = { headers }
     return { req, value: { getHandler: () => controller.prototype[handler], getClass: () => controller, switchToHttp: () => ({ getRequest: () => req }) } as any }
   }
-  const publicRoutes = new Set(['SystemController.capabilities', 'SystemController.health', 'SystemController.webhook', 'InternalController.auth', 'AuthController.login', 'AuthController.logout'])
+  const publicRoutes = new Set(['SystemController.capabilities', 'SystemController.health', 'SystemController.webhook', 'InternalController.auth', 'AuthController.login', 'AuthController.logout', 'TrialLessonsController.info', 'TrialLessonsController.enter'])
   for (const controller of CONTROLLERS) for (const handler of Object.getOwnPropertyNames(controller.prototype).filter(name => name !== 'constructor')) {
     const { value, req } = context(controller, handler)
     const name = `${controller.name}.${handler}`

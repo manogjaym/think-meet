@@ -7,11 +7,13 @@ export const EXCEPTION_TYPES: readonly ExceptionType[] = ["invalid", "account", 
 const lessonScreens = ["prejoin", "waiting", "meeting", "ended", "observe"] as const
 
 export type Route = {
-  /** "login" and "join" are transitional pages that render a status while redirecting. */
-  page: "screen" | "login" | "join" | "unknown"
+  /** "login", "join" and "trial" are transitional/public entry pages. */
+  page: "screen" | "login" | "join" | "trial" | "unknown"
   screen: Screen
   lessonId?: string
   joinCode?: string
+  trialToken?: string
+  trial?: boolean
   studentId?: string
   /** classroom.schedule-edit: the member schedule being edited. */
   seriesId?: string
@@ -30,6 +32,7 @@ export function parseRoute(pathname: string, search = ""): Route {
   const [first, second, third, ...rest] = parts
   if (!first) return screen("home")
   if (first === "login" && !second) return { ...base, page: "login", screen: "home" }
+  if (first === "t" && second && !third) return { ...base, page: "trial", screen: "home", trialToken: decodeURIComponent(second) }
   if (first === "join" && second && !third) return { ...base, page: "join", screen: "home", joinCode: decodeURIComponent(second) }
   if (first === "class-notes" && !second) return screen("class-notes")
   if (first === "records" && !second) return screen("records")
@@ -38,6 +41,7 @@ export function parseRoute(pathname: string, search = ""): Route {
   if (first === "students" && second && third === "attendance" && !rest.length) return screen("attendance", { studentId: decodeURIComponent(second) })
   if (first === "error" && !third) return screen("exception", { exception: EXCEPTION_TYPES.includes(second as ExceptionType) ? second as ExceptionType : "failed" })
   if (first === "lessons" && second === "new" && !third) return screen("form")
+  if (first === "lessons" && second === "new" && third === "trial" && !rest.length) return screen("form", { trial: true })
   // classroom.schedule: the schedule form of one member.
   if (first === "lessons" && second === "new" && third && !rest.length) return screen("form", { studentId: decodeURIComponent(third) })
   if (first === "lessons" && second && second !== "new" && !rest.length) {

@@ -18,6 +18,7 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.woongjin.thinkmeet.data.Lesson
 import com.woongjin.thinkmeet.data.MeetingSnapshot
 import com.woongjin.thinkmeet.data.User
@@ -84,8 +85,40 @@ internal fun RoomTopBar(
     /** Student's own microphone and camera toggles. */
     onMicrophone: (() -> Unit)?, onCamera: (() -> Unit)?,
     onChat: () -> Unit, onSubject: (() -> Unit)?, subjectEnabled: Boolean, onEnd: () -> Unit, onLeave: () -> Unit,
+    /** Active shared material/screen shown compactly inside the title bar instead of a stage banner. */
+    shareLabel: String? = null, onStopShare: (() -> Unit)? = null,
 ) {
     val ink = Palette.Ink
+    val shareChip: @Composable (Modifier, Boolean) -> Unit = { chipModifier, inlineTextOnly ->
+        if (shareLabel != null) {
+            if (inlineTextOnly) {
+                Row(chipModifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.S4)) {
+                    DesignIcon("screen", Modifier.size(12.dp), Palette.Primary)
+                    androidx.compose.material3.Text(shareLabel, Modifier.weight(1f, fill = false), color = Palette.Primary,
+                        fontSize = 11.sp, lineHeight = 14.sp, fontWeight = DesignWeight.SemiBold, maxLines = 1,
+                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                    if (onStopShare != null) Surface(onClick = onStopShare, shape = Pill, color = Palette.ControlActive) {
+                        Box(Modifier.height(22.dp).padding(horizontal = Space.S6), contentAlignment = Alignment.Center) {
+                            androidx.compose.material3.Text("공유 중지", color = Palette.PrimaryPressed, fontSize = 10.5.sp, lineHeight = 13.sp, fontWeight = DesignWeight.Bold, maxLines = 1, softWrap = false)
+                        }
+                    }
+                }
+            } else {
+                Row(chipModifier.background(Palette.ControlActive, Pill).padding(horizontal = Space.S8, vertical = Space.S2),
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.S6)) {
+                    DesignIcon("screen", Modifier.size(13.dp), Palette.PrimaryPressed)
+                    androidx.compose.material3.Text(shareLabel, Modifier.weight(1f, fill = false), color = Palette.PrimaryPressed,
+                        fontSize = 11.5.sp, lineHeight = 16.sp, fontWeight = DesignWeight.SemiBold, maxLines = 1,
+                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                    if (onStopShare != null) Surface(onClick = onStopShare, shape = Pill, color = Palette.White) {
+                        Box(Modifier.height(24.dp).padding(horizontal = Space.S8), contentAlignment = Alignment.Center) {
+                            androidx.compose.material3.Text("공유 중지", color = Palette.PrimaryPressed, fontSize = 11.sp, lineHeight = 14.sp, fontWeight = DesignWeight.Bold, maxLines = 1, softWrap = false)
+                        }
+                    }
+                }
+            }
+        }
+    }
     Column(Modifier.fillMaxWidth().background(Palette.White)) {
         Row(Modifier.fillMaxWidth().height(if (!compact) Space.S64 else 60.dp).padding(horizontal = if (compact) Space.S16 else Space.S24),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(if (compact) Space.S8 else Space.S12)) {
@@ -122,13 +155,21 @@ internal fun RoomTopBar(
                     color = if (subject != null) Palette.Primary else Palette.SubjectPendingText, fontSize = Type.Caption, fontWeight = DesignWeight.Bold)
                 timer(); rec(); status()
             }
-            // The left group takes what the buttons leave. Phone width: the name gets its own line above the chips, so it is never squeezed out.
-            if (!host) { name(Modifier.weight(1f)); status() }
-            else if (compact) Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Space.S2)) {
+            // The left group takes what the buttons leave. Phone width: the name gets its own line above the chips/share subtitle.
+            if (!host && compact) Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.S6)) {
+                    name(Modifier.weight(1f, fill = false)); status()
+                }
+                shareChip(Modifier.fillMaxWidth(), true)
+            } else if (!host) Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.S8)) {
+                name(Modifier.weight(1f, fill = false))
+                shareChip(Modifier.widthIn(max = 280.dp), false)
+                status()
+            } else if (compact) Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Space.S2)) {
                 name(Modifier)
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.S6)) { chips() }
             } else Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.S12)) {
-                name(Modifier.weight(1f, fill = false)); chips()
+                name(Modifier.weight(1f, fill = false)); chips(); shareChip(Modifier.widthIn(max = 300.dp), false)
             }
             if (host) {
                 Box {
@@ -163,6 +204,11 @@ internal fun RoomTopBar(
                 RoomDevice(if (microphone) "mic" else "micOff", if (microphone) DesignContent.RoomMicOn else DesignContent.RoomMicOff, microphone, onMicrophone)
                 RoomDevice(if (camera) "video" else "videoOff", if (camera) DesignContent.RoomCamOn else DesignContent.RoomCamOff, camera, onCamera)
                 rec(); timer()
+            }
+        }
+        if (host && compact && shareLabel != null) {
+            Box(Modifier.fillMaxWidth().padding(start = Space.S16, end = Space.S16, bottom = Space.S6)) {
+                shareChip(Modifier.fillMaxWidth(), false)
             }
         }
         Box(Modifier.fillMaxWidth().height(Space.S1).background(Palette.Line))

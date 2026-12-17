@@ -44,6 +44,7 @@ import io.livekit.android.room.Room
 import io.livekit.android.room.participant.Participant
 import io.livekit.android.room.participant.VideoTrackPublishDefaults
 import io.livekit.android.room.track.CameraPosition
+import io.livekit.android.room.track.CustomVideoPreset
 import io.livekit.android.room.track.LocalAudioTrack
 import io.livekit.android.room.track.LocalVideoTrack
 import io.livekit.android.room.track.LocalVideoTrackOptions
@@ -80,17 +81,38 @@ internal class AndroidMediaController(private val context: Context) : MediaContr
         LiveKit.enableWebRTCLogging = false
         // The playout tap only copies samples while a screen recording is active.
         val audio = AudioOptions(javaAudioDeviceModuleCustomizer = { builder -> builder.setPlaybackSamplesReadyCallback(recorder::onPlayback) })
-        // Prefer hardware H.264, single stream (no simulcast overhead), 2 Mbps / 24 fps and framerate-first degradation for low-latency mirroring.
+        // 540p / 15 fps / 600 kbps primary camera with low (180p / 12 fps / 120 kbps) and medium (360p / 15 fps / 300 kbps) simulcast layers
+        // so small tiles alongside mirroring drop to 120 kbps via adaptiveStream + dynacast.
+        val cameraCapture = LocalVideoTrackOptions(
+            captureParams = VideoCaptureParameter(width = 960, height = 540, maxFps = 15),
+        )
+        val cameraPublish = VideoTrackPublishDefaults(
+            videoEncoding = VideoEncoding(maxBitrate = 600_000, maxFps = 15),
+            simulcast = true,
+            videoCodec = VideoCodec.H264.codecName,
+            degradationPreference = RtpParameters.DegradationPreference.BALANCED,
+            simulcastLayers = listOf(
+                CustomVideoPreset(VideoCaptureParameter(320, 180, 12), VideoEncoding(maxBitrate = 120_000, maxFps = 12)),
+                CustomVideoPreset(VideoCaptureParameter(640, 360, 15), VideoEncoding(maxBitrate = 300_000, maxFps = 15)),
+            ),
+        )
+        // Prefer hardware H.264, single stream (no simulcast overhead), 1.5 Mbps / 15 fps and balanced degradation for stable mirroring on slow networks.
         val screenPublish = VideoTrackPublishDefaults(
-            videoEncoding = VideoEncoding(maxBitrate = 2_000_000, maxFps = 24),
+            videoEncoding = VideoEncoding(maxBitrate = 1_500_000, maxFps = 15),
             simulcast = false,
             videoCodec = VideoCodec.H264.codecName,
             backupCodec = null,
-            degradationPreference = RtpParameters.DegradationPreference.MAINTAIN_FRAMERATE,
+            degradationPreference = RtpParameters.DegradationPreference.BALANCED,
         )
         LiveKit.create(
             context,
-            options = RoomOptions(adaptiveStream = true, dynacast = true, screenShareTrackPublishDefaults = screenPublish),
+            options = RoomOptions(
+                adaptiveStream = true,
+                dynacast = true,
+                videoTrackCaptureDefaults = cameraCapture,
+                videoTrackPublishDefaults = cameraPublish,
+                screenShareTrackPublishDefaults = screenPublish,
+            ),
             overrides = LiveKitOverrides(audioOptions = audio),
         )
     }
@@ -269,7 +291,7 @@ internal class AndroidMediaController(private val context: Context) : MediaContr
         val (captureLong, captureShort) = screenCaptureSize()
         room.localParticipant.screenShareTrackCaptureDefaults = LocalVideoTrackOptions(
             isScreencast = true,
-            captureParams = VideoCaptureParameter(width = captureLong, height = captureShort, maxFps = 24),
+            captureParams = VideoCaptureParameter(width = captureLong, height = captureShort, maxFps = 15),
         )
         room.localParticipant.setScreenShareEnabled(true, ScreenCaptureParams(data, onStop = { scope.launch {
             if (attempt == captureGeneration) {

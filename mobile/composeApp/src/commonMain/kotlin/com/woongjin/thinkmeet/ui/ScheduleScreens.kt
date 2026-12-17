@@ -92,9 +92,9 @@ fun ScheduleUnavailableScreen(message: String, inset: Boolean) {
     Column(Modifier.fillMaxSize().then(if (inset) Modifier.statusBarsPadding() else Modifier)) { PageColumn { ErrorCard(message) } }
 }
 
-/** Web .page-head: back arrow, title and an optional chip (tablets only). It stays above the scrolling page. */
+/** Web .page-head: back arrow, title and an optional chip or trailing action. It stays above the scrolling page. */
 @Composable
-private fun SchedulePageHead(title: String, phone: Boolean, onBack: () -> Unit, chip: String? = null) {
+private fun SchedulePageHead(title: String, phone: Boolean, onBack: () -> Unit, chip: String? = null, trailing: (@Composable () -> Unit)? = null) {
     val size = if (phone) 19.sp else 28.sp
     Surface(color = Palette.Surface) {
         Column(Modifier.statusBarsPadding()) {
@@ -103,9 +103,10 @@ private fun SchedulePageHead(title: String, phone: Boolean, onBack: () -> Unit, 
                 Box(Modifier.size(44.dp).clip(RoundedCornerShape(Corner.R12)).clickable(role = Role.Button, onClick = onBack), contentAlignment = Alignment.Center) {
                     DesignIcon("back", Modifier.size(26.dp), Ink, "이전 화면으로 돌아가기")
                 }
-                Text(title, Modifier.weight(1f, fill = false).semantics { heading() }, style = designText(size, DesignWeight.Bold, size * 1.3f), color = Ink,
+                Text(title, Modifier.weight(1f, fill = trailing != null).semantics { heading() }, style = designText(size, DesignWeight.Bold, size * 1.3f), color = Ink,
                     maxLines = 1, overflow = TextOverflow.Ellipsis)
                 if (chip != null && !phone) DesignChip(chip, modifier = Modifier.padding(start = 4.dp), size = ChipSize.Small)
+                trailing?.invoke()
             }
             HorizontalDivider(color = Palette.Line, thickness = 1.dp)
         }
@@ -260,7 +261,7 @@ private fun TimePickDialog(initial: String, onPick: (String) -> Unit, onDismiss:
 /** Member selection: name search, first-consonant filter and one card per member (web: ScheduleMembers). */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun ScheduleMembersScreen(students: List<User>, viewport: Dp, onBack: () -> Unit, onPick: (User) -> Unit) {
+fun ScheduleMembersScreen(students: List<User>, viewport: Dp, onBack: () -> Unit, onPick: (User) -> Unit, onTrial: (() -> Unit)? = null) {
     val phone = viewport <= LayoutToken.RootNavigationMobile
     var search by remember { mutableStateOf("") }
     var initial by remember { mutableStateOf("") }
@@ -272,7 +273,31 @@ fun ScheduleMembersScreen(students: List<User>, viewport: Dp, onBack: () -> Unit
     // The hint, the filters and the cards are 16dp (phone 12dp) apart; the grid gap covers all but 4dp of it.
     val section = Modifier.padding(bottom = 4.dp)
     Column(Modifier.fillMaxSize()) {
-        SchedulePageHead(DesignContent.ScheduleMembersTitle, phone, onBack)
+        SchedulePageHead(
+            DesignContent.ScheduleMembersTitle, phone, onBack,
+            trailing = if (onTrial != null) ({
+                Row(
+                    Modifier
+                        .height(if (phone) 36.dp else 44.dp)
+                        .clip(CircleShape)
+                        .background(Palette.Surface)
+                        .border(1.5.dp, Brand, CircleShape)
+                        .clickable(role = Role.Button, onClick = onTrial)
+                        .padding(horizontal = if (phone) 12.dp else 18.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(if (phone) 4.dp else 6.dp),
+                ) {
+                    DesignIcon("plus", Modifier.size(if (phone) 15.dp else 18.dp), Brand)
+                    Text(
+                        DesignContent.TrialCreateAction,
+                        style = designText(if (phone) 13.sp else 15.sp, DesignWeight.Bold),
+                        color = Brand,
+                        maxLines = 1,
+                        softWrap = false,
+                    )
+                }
+            }) else null,
+        )
         LazyVerticalGrid(if (phone) GridCells.Fixed(2) else GridCells.Adaptive(190.dp), Modifier.weight(1f).fillMaxWidth().imePadding(),
             contentPadding = PaddingValues(start = side, end = side, top = if (phone) 12.dp else 16.dp, bottom = 40.dp),
             horizontalArrangement = Arrangement.spacedBy(gap), verticalArrangement = Arrangement.spacedBy(gap)) {

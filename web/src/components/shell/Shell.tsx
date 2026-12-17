@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react"
 import { designContent as copy } from "../../generated/design-content"
 import type { User } from "../../lib/api"
+import { APP_VERSION_LABEL } from "../../lib/appVersion"
 import type { Screen } from "../../models"
 import { BrandLogo } from "../BrandSymbol"
 import { Icon } from "../ui"
@@ -83,6 +84,8 @@ export function StudentHeader({ user, screen, notesTab, notesEnabled, setScreen,
             <MenuItem icon="logout" label={copy.menuLogout} quiet onClick={() => void logout()} />
             {pending && <p className="drawer-note" role="status">{copy.menuLogout}…</p>}
             {error && <p className="service-error" role="alert">{error}</p>}
+            <span className="shell-spacer" />
+            <p className="shell-version">{APP_VERSION_LABEL}</p>
           </div>
         </div>
       )}
@@ -103,6 +106,7 @@ function ProfileMenu({ user, onLogout, children, className }: { user: User; onLo
           <div className="profile-popover-head"><InitialAvatar name={user.name} size={44} /><div><b>{user.name} {copy.roleTeacher}</b><small>{user.username}</small></div></div>
           <button className="menu-item is-danger" role="menuitem" onClick={() => void logout()}><Icon name="logout" size={22} /><span>{copy.menuLogout}</span></button>
           {error && <p className="service-error" role="alert">{error}</p>}
+          <p className="profile-popover-version">{APP_VERSION_LABEL}</p>
         </div>
       )}
     </div>

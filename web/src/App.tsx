@@ -10,6 +10,7 @@ import { TopBar } from "./components/TopBar"
 import { TeacherNav } from "./components/shell/Shell"
 import { ScreenTransition } from "./components/ScreenTransition"
 import { Login } from "./screens/Login"
+import { TrialEntry } from "./screens/Trial"
 import { ApiError, call, type ApiLesson, type JoinResult } from "./lib/api"
 import { AuthProvider, useAuth } from "./lib/auth"
 import { attachRecordingUploads } from "./lib/recordingUploads"
@@ -48,10 +49,11 @@ function Application() {
   const route = parseRoute(location.pathname, location.search)
   const { screen, lessonId } = route
   const features = {
-    notes: useFeature(notesFeature),
+    notes: useFeature(notesFeature) && !user?.guest,
     attendance: useFeature(attendanceFeature) && user?.role === "teacher",
     prejoin: useFeature(prejoinFeature),
     schedule: useFeature(FEATURE_IDS.ClassroomSchedule),
+    trial: useFeature(FEATURE_IDS.ClassroomTrialLesson),
   }
   const directory = useLessonDirectory(user, screen !== "meeting" && screen !== "waiting")
   // meeting.observer: observers load lessons through their own screens, never as members.
@@ -96,6 +98,18 @@ function Application() {
     }
   }, [navigate, detail.setSelected])
 
+  if (route.page === "trial" && route.trialToken) {
+    return (
+      <TrialEntry
+        token={route.trialToken}
+        onEntered={(guestUser, enteredLesson) => {
+          auth.setSessionUser(guestUser)
+          detail.setSelected(enteredLesson)
+          navigate(`/lessons/${enteredLesson.id}/prejoin`, { replace: true })
+        }}
+      />
+    )
+  }
   if (auth.loading) return <Status />
   if (auth.error) return <Status error={auth.error} retry={auth.retry} />
   if (!user) return <Login />
@@ -115,7 +129,7 @@ function Application() {
         isEditing={screen === "form" && (!!lessonId || !!route.seriesId)} recordOpen={teacherRecord} setScreen={setScreen} onNotes={openNotes} onLogout={auth.logout}
       />}
       <div className="app-main">
-      {!(screen === "attendance" && features.attendance) && screen !== "waiting" && screen !== "ended" && !teacherRecord && <TopBar
+      {!(screen === "attendance" && features.attendance) && !user.guest && screen !== "waiting" && screen !== "ended" && !teacherRecord && <TopBar
         user={user}
         role={user.role}
         onLogout={auth.logout}

@@ -4,6 +4,7 @@ import { ApiError } from './errors'
 import { CONTRACT_REVISION, type CapabilitiesResponse } from './generated/contracts'
 import { FEATURE_DEFINITIONS, featureForEvent, featureForHttp, isKnownEvent, isKnownHttpOperation } from './generated/feature-policy'
 import { featureClient, featureDecision, mediaFeatureHeaders, socketFeatureClient, type ClientHeaders, type FeatureClient, type FeatureDefinition } from './feature-policy'
+import { currentAppRelease } from './release'
 
 @Injectable()
 export class FeaturePolicy {
@@ -11,7 +12,12 @@ export class FeaturePolicy {
 
   capabilities(headers: ClientHeaders): CapabilitiesResponse {
     const client = featureClient(headers)
-    return { contractRevision: CONTRACT_REVISION, features: Object.fromEntries([...this.definitions.values()].map(feature => [feature.id, featureDecision(feature, client).available])) }
+    const release = currentAppRelease()
+    return {
+      contractRevision: CONTRACT_REVISION,
+      features: Object.fromEntries([...this.definitions.values()].map(feature => [feature.id, featureDecision(feature, client).available])),
+      ...(release ? { release } : {}),
+    }
   }
 
   private assertFeature(id: string, client: FeatureClient) {

@@ -22,29 +22,32 @@ import kotlin.math.roundToInt
 
 /**
  * Caps screen capture to [maxLongEdge] while preserving the display aspect ratio within 0.005 (needed by
- * remote assistance geometry matching) and aligning both sides to even pixels for hardware video encoders.
+ * remote assistance geometry matching) and aligning both sides to 16-pixel macroblocks so Android hardware
+ * H.264 encoders do not truncate the encoded frame and skew its aspect ratio past the teacher's check.
  * Always returns `(longEdge, shortEdge)`; LiveKit's screencast track swaps them automatically in portrait.
  */
 internal fun mirroringCaptureSize(displayWidth: Int, displayHeight: Int, maxLongEdge: Int = 1280): Pair<Int, Int> {
-    val long = maxOf(displayWidth, displayHeight).coerceAtLeast(2)
-    val short = minOf(displayWidth, displayHeight).coerceAtLeast(2)
-    if (long <= maxLongEdge) return ((long / 2) * 2).coerceAtLeast(2) to ((short / 2) * 2).coerceAtLeast(2)
+    val align = 16
+    val long = maxOf(displayWidth, displayHeight).coerceAtLeast(align)
+    val short = minOf(displayWidth, displayHeight).coerceAtLeast(align)
+    if (long <= maxLongEdge && long % align == 0 && short % align == 0) return long to short
     val targetRatio = long.toDouble() / short.toDouble()
-    val ceiling = ((maxLongEdge / 2) * 2).coerceAtLeast(2)
+    val ceiling = ((minOf(long, maxLongEdge) / align) * align).coerceAtLeast(align)
     var bestLong = ceiling
-    var bestShort = (((ceiling / targetRatio) / 2.0).roundToInt() * 2).coerceAtLeast(2)
+    var bestShort = (((ceiling / targetRatio) / align.toDouble()).roundToInt() * align).coerceAtLeast(align)
     var bestError = abs(bestLong.toDouble() / bestShort - targetRatio)
-    // Try nearby even lengths so odd display aspect ratios also stay well below the 0.005 matching tolerance.
+    // Try nearby 16-pixel-aligned lengths so odd display aspect ratios also stay well below the 0.005 tolerance.
     var candidateLong = ceiling
-    while (candidateLong >= (ceiling - 32).coerceAtLeast(2) && bestError > 0.001) {
-        val candidateShort = (((candidateLong / targetRatio) / 2.0).roundToInt() * 2).coerceAtLeast(2)
+    val floor = (ceiling - 256).coerceAtLeast(align)
+    while (candidateLong >= floor && bestError > 0.001) {
+        val candidateShort = (((candidateLong / targetRatio) / align.toDouble()).roundToInt() * align).coerceAtLeast(align)
         val error = abs(candidateLong.toDouble() / candidateShort - targetRatio)
         if (error < bestError) {
             bestLong = candidateLong
             bestShort = candidateShort
             bestError = error
         }
-        candidateLong -= 2
+        candidateLong -= align
     }
     return bestLong to bestShort
 }

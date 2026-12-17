@@ -1,8 +1,11 @@
 package com.woongjin.thinkmeet.ui
 
+import com.woongjin.thinkmeet.data.ClassNoteLesson
 import com.woongjin.thinkmeet.data.Homework
 import com.woongjin.thinkmeet.data.HomeworkPage
 import com.woongjin.thinkmeet.data.HomeworkStroke
+import com.woongjin.thinkmeet.data.HomeworkTarget
+import com.woongjin.thinkmeet.data.TeacherSubject
 import com.woongjin.thinkmeet.design.generated.DesignContent as Copy
 import kotlin.math.hypot
 import kotlinx.datetime.number
@@ -52,3 +55,34 @@ internal fun HomeworkPage.shownImageId() = (correction ?: original).id
 internal fun Homework.submittedLabel(): String = date(submittedAt).let { Copy.HomeworkSubmittedOn.replace("{date}", "${it.month.number}/${it.day}") }
 internal fun pagesLabel(count: Int) = Copy.HomeworkPages.replace("{count}", count.toString())
 internal fun pageLabel(index: Int) = Copy.HomeworkPageLabel.replace("{page}", (index + 1).toString())
+
+/** Selectable lessons from a homework target, default (most recently completed) lesson first (web: homeworkTargetLessons). */
+internal fun homeworkTargetLessons(target: HomeworkTarget?): List<ClassNoteLesson> =
+    if (target == null) emptyList() else target.lessons?.takeIf { it.isNotEmpty() } ?: listOfNotNull(target.lesson)
+
+/** Default target lesson for homework submission (most recently completed lesson first). */
+internal fun homeworkDefaultLesson(target: HomeworkTarget?): ClassNoteLesson? =
+    target?.lesson ?: target?.lessons?.firstOrNull()
+
+/** Subjects available when submitting for [selectedLesson], with that lesson's subject first. */
+internal fun homeworkSubjectsForLesson(target: HomeworkTarget?, selectedLesson: ClassNoteLesson?): List<TeacherSubject> {
+    if (target == null) return emptyList()
+    val subjects = LinkedHashMap<String, TeacherSubject>()
+    selectedLesson?.subject?.let { subjects[it.id] = it }
+    val sameTeacher = selectedLesson == null || target.lesson == null || selectedLesson.teacherName == target.lesson.teacherName
+    val pool = if (sameTeacher) target.subjects
+        else homeworkTargetLessons(target).filter { it.teacherName == selectedLesson.teacherName }.mapNotNull { it.subject }
+    pool.forEach { if (it.id !in subjects) subjects[it.id] = it }
+    return subjects.values.toList()
+}
+
+/** Compact label for the student home row: "12월 15일 (화) · 국어 · 윤지아 선생님". */
+internal fun homeworkLessonSummary(lesson: ClassNoteLesson): String =
+    listOfNotNull(dateLabel(lesson.startsAt), lesson.subject?.name, "${lesson.teacherName} 선생님").joinToString(" · ")
+
+/** Detailed option label in the lesson switcher: "12월 15일 (화) 18:00 · 국어 · 윤지아 선생님". */
+internal fun homeworkLessonOption(lesson: ClassNoteLesson): String {
+    val time = clock24(lesson.startsAt)
+    val day = if (time.isNotEmpty()) "${dateLabel(lesson.startsAt)} $time" else dateLabel(lesson.startsAt)
+    return listOfNotNull(day, lesson.subject?.name, "${lesson.teacherName} 선생님").joinToString(" · ")
+}

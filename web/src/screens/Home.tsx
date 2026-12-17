@@ -35,6 +35,7 @@ export function Home(props: {
   onOpen: (lesson: Lesson) => void
   onEdit: (lesson: Lesson) => void
   onJoin: (lesson?: Lesson) => void
+  onShareTrial?: (lesson: Lesson) => void
   view?: HomeView
   onViewChange?: (view: HomeView) => void
 }) {
@@ -98,7 +99,7 @@ function LessonHero({ focus, now, onJoin, onRecords }: { focus: ReturnType<typeo
 
 const viewOptions = [{ value: "today", label: copy.viewToday }, { value: "week", label: copy.viewWeek }, { value: "month", label: copy.viewMonth }] as const
 
-function TeacherHome({ lessons, user, members, onMembers, setScreen, onOpen, onEdit, onJoin, view, onViewChange }: Parameters<typeof Home>[0]) {
+function TeacherHome({ lessons, user, members, onMembers, setScreen, onOpen, onEdit, onJoin, onShareTrial, view, onViewChange }: Parameters<typeof Home>[0]) {
   const now = useNow()
   const [localView, setLocalView] = useState<HomeView>({ tab: "today", month: 0 })
   const [dayModal, setDayModal] = useState<string | null>(null)
@@ -108,7 +109,7 @@ function TeacherHome({ lessons, user, members, onMembers, setScreen, onOpen, onE
   const today = koreaDate(now)
   const todays = lessonsOn(lessons, today)
   const done = todays.filter(lesson => lesson.status === "ENDED").length
-  const scheduled = new Set(lessons.filter(lesson => lesson.status === "SCHEDULED" || lesson.status === "LIVE").flatMap(lesson => lesson.students.map(student => student.id))).size
+  const scheduled = new Set(lessons.filter(lesson => lesson.status === "SCHEDULED" || lesson.status === "LIVE").flatMap(lesson => lesson.students.filter(student => !student.guest).map(student => student.id))).size
   const summary = !todays.length ? copy.teacherTodayNone : done ? fill(copy.teacherTodayDone, { count: todays.length, done }) : fill(copy.teacherTodayCount, { count: todays.length })
   const week = weekDates(today)
   const grid = monthGrid(today, current.month)
@@ -147,7 +148,7 @@ function TeacherHome({ lessons, user, members, onMembers, setScreen, onOpen, onE
             <button className="schedule-empty-action" onClick={() => setScreen("form")}><Icon name="plus" size={22} />{copy.navCreate}</button>
           </div>
         ) : current.tab === "today" ? (
-          <TodayList lessons={todays} userId={user.id} onOpen={onOpen} onEdit={onEdit} onJoin={onJoin} />
+          <TodayList lessons={todays} userId={user.id} onOpen={onOpen} onEdit={onEdit} onJoin={onJoin} onShareTrial={onShareTrial} />
         ) : current.tab === "week" ? (
           <div className="week-board">
             {week.map(date => {
@@ -155,7 +156,7 @@ function TeacherHome({ lessons, user, members, onMembers, setScreen, onOpen, onE
               return (
                 <div className={`week-day${date === today ? " is-today" : ""}`} key={date}>
                   <b>{weekdayLabel(date)} {Number(date.slice(8))}</b>
-                  {items.map(lesson => <button type="button" className="week-lesson" key={lesson.id} onClick={() => openBoardLesson(lesson)}><strong>{lesson.startTime}</strong><span>{lesson.people}</span></button>)}
+                  {items.map(lesson => <button type="button" className="week-lesson" key={lesson.id} onClick={() => openBoardLesson(lesson)}><strong>{lesson.startTime}</strong><span>{lesson.people}{lesson.trial ? ` · ${copy.trialBadge}` : ""}</span></button>)}
                   {!items.length && <small>{copy.weekNoLesson}</small>}
                 </div>
               )
@@ -192,7 +193,8 @@ function TeacherHome({ lessons, user, members, onMembers, setScreen, onOpen, onE
             <TodayList lessons={lessonsOn(lessons, dayModal)} userId={user.id}
               onOpen={lesson => { setDayModal(null); onOpen(lesson) }}
               onEdit={lesson => { setDayModal(null); onEdit(lesson) }}
-              onJoin={lesson => { setDayModal(null); onJoin(lesson) }} />
+              onJoin={lesson => { setDayModal(null); onJoin(lesson) }}
+              onShareTrial={onShareTrial ? lesson => { setDayModal(null); onShareTrial(lesson) } : undefined} />
           </div>
         </div>
       )}
@@ -201,7 +203,7 @@ function TeacherHome({ lessons, user, members, onMembers, setScreen, onOpen, onE
 }
 
 /** Today's lessons in time order. The lesson to enter now is highlighted; finished lessons stay in place, greyed. */
-function TodayList({ lessons, userId, onOpen, onEdit, onJoin }: { lessons: Lesson[]; userId: string; onOpen: (lesson: Lesson) => void; onEdit: (lesson: Lesson) => void; onJoin: (lesson?: Lesson) => void }) {
+function TodayList({ lessons, userId, onOpen, onEdit, onJoin, onShareTrial }: { lessons: Lesson[]; userId: string; onOpen: (lesson: Lesson) => void; onEdit: (lesson: Lesson) => void; onJoin: (lesson?: Lesson) => void; onShareTrial?: (lesson: Lesson) => void }) {
   if (!lessons.length) return (
     <div className="schedule-empty">
       <span className="schedule-empty-icon"><Icon name="calendar" size={44} /></span>
@@ -219,11 +221,20 @@ function TodayList({ lessons, userId, onOpen, onEdit, onJoin }: { lessons: Lesso
           <li className={`today-row${lesson === current ? " is-current" : ""}${ended ? " is-done" : ""}`} key={lesson.id}>
             <b className="today-time">{lesson.startTime}{lesson.endTime && <small>~ {lesson.endTime}</small>}</b>
             <div className="today-who">
-              <b>{lesson.people}</b>
-              {live && <Chip tone="accent">{copy.rowLive}</Chip>}
-              {ended && <Chip tone="success"><Icon name="check" size={14} />{copy.rowDone}</Chip>}
+              <div className="today-who-main">
+                <b>{lesson.people}</b>
+                {lesson.trial && <span className="trial-tag">{copy.trialBadge}</span>}
+                {live && <Chip tone="accent">{copy.rowLive}</Chip>}
+                {ended && <Chip tone="success"><Icon name="check" size={14} />{copy.rowDone}</Chip>}
+              </div>
+              {lesson.trial && <small className="today-who-sub">{copy.trialRowSummary}</small>}
             </div>
             {ended ? <button className="row-button is-wide" onClick={() => onOpen(lesson)}>{copy.rowCheck}</button> : <>
+              {lesson.trial && lesson.teacher.id === userId && onShareTrial && (
+                <button className="row-share" onClick={() => onShareTrial(lesson)} aria-label={`${lesson.people} ${copy.trialShareButton}`}>
+                  {copy.trialShareButton}
+                </button>
+              )}
               {!live && lesson.teacher.id === userId && <button className="row-edit" onClick={() => onEdit(lesson)} aria-label={`${lesson.people} ${copy.rowChange}`}><Icon name="pen" size={18} />{copy.rowChange}</button>}
               <button className={`row-button${lesson === current ? " is-filled" : ""}`} onClick={() => onJoin(lesson)} aria-label={`${lesson.people} ${copy.rowEnter}`}>{copy.rowEnter}</button>
             </>}

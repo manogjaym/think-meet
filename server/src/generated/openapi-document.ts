@@ -6,7 +6,7 @@ export const OPENAPI_DOCUMENT = {
     "version": "1.0.0",
     "description": "Canonical REST schemas shared by NestJS, React and KMP. Socket.IO is defined in realtime.json."
   },
-  "x-contract-revision": 23,
+  "x-contract-revision": 25,
   "servers": [
     {
       "url": "/api/v1"
@@ -2403,7 +2403,7 @@ export const OPENAPI_DOCUMENT = {
         "tags": [
           "homework"
         ],
-        "description": "학생이 지금 숙제를 낼 선생님과 고를 수 있는 과목입니다. 진행 중 → 예정 → 가장 최근 수업 순으로 정합니다.",
+        "description": "학생이 지금 숙제를 낼 기본 수업(가장 마지막으로 했던 수업 우선)과 변경 가능한 수업 목록, 고를 수 있는 과목입니다.",
         "responses": {
           "200": {
             "description": "Success",
@@ -2602,6 +2602,11 @@ export const OPENAPI_DOCUMENT = {
                   "subjectId": {
                     "type": "string",
                     "format": "uuid"
+                  },
+                  "lessonId": {
+                    "type": "string",
+                    "format": "uuid",
+                    "description": "학생이 첫 장에서 고른 제출 대상 수업 ID. 생략하면 기본 대상 수업(가장 마지막으로 했던 수업 우선)을 사용합니다."
                   }
                 },
                 "required": [
@@ -2950,6 +2955,230 @@ export const OPENAPI_DOCUMENT = {
         ],
         "x-feature": "classroom.schedule-edit"
       }
+    },
+    "/trial-lessons": {
+      "post": {
+        "operationId": "createTrialLesson",
+        "tags": [
+          "service"
+        ],
+        "x-feature": "classroom.trial-lesson",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TrialLessonInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrialLessonLink"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "API error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ]
+      }
+    },
+    "/lessons/{id}/trial-link": {
+      "get": {
+        "operationId": "getTrialLessonLink",
+        "tags": [
+          "service"
+        ],
+        "x-feature": "classroom.trial-lesson",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrialLessonLink"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "API error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ]
+      }
+    },
+    "/lessons/{id}/trial-link/rotate": {
+      "post": {
+        "operationId": "rotateTrialLessonLink",
+        "tags": [
+          "service"
+        ],
+        "x-feature": "classroom.trial-lesson",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrialLessonLink"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "API error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ]
+      }
+    },
+    "/trial/{token}": {
+      "get": {
+        "operationId": "getTrialLesson",
+        "tags": [
+          "service"
+        ],
+        "x-feature": "classroom.trial-lesson",
+        "parameters": [
+          {
+            "name": "token",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrialLessonInfo"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "API error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": []
+      }
+    },
+    "/trial/{token}/enter": {
+      "post": {
+        "operationId": "enterTrialLesson",
+        "tags": [
+          "service"
+        ],
+        "x-feature": "classroom.trial-lesson",
+        "parameters": [
+          {
+            "name": "token",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrialEnterResult"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "API error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": []
+      }
     }
   },
   "components": {
@@ -2993,6 +3222,10 @@ export const OPENAPI_DOCUMENT = {
           },
           "role": {
             "$ref": "#/components/schemas/Role"
+          },
+          "guest": {
+            "type": "boolean",
+            "description": "무료체험 링크로 참여한 비회원 게스트 계정 여부(classroom.trial-lesson)"
           }
         },
         "required": [
@@ -3152,6 +3385,10 @@ export const OPENAPI_DOCUMENT = {
             "type": "string",
             "format": "uuid",
             "description": "반복으로 함께 만든 수업을 묶는 ID(classroom.schedule). 한 번만 만든 수업에는 없습니다."
+          },
+          "trial": {
+            "type": "boolean",
+            "description": "무료체험 고객 1회성 수업 여부(classroom.trial-lesson)"
           }
         },
         "required": [
@@ -3871,6 +4108,28 @@ export const OPENAPI_DOCUMENT = {
           }
         ]
       },
+      "AppReleaseInfo": {
+        "type": "object",
+        "description": "Latest deployed date-based release version and whether clients older than this build must update.",
+        "properties": {
+          "version": {
+            "type": "string",
+            "minLength": 1
+          },
+          "build": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "forceUpdate": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "version",
+          "build",
+          "forceUpdate"
+        ]
+      },
       "CapabilitiesResponse": {
         "type": "object",
         "properties": {
@@ -3883,6 +4142,9 @@ export const OPENAPI_DOCUMENT = {
             "additionalProperties": {
               "type": "boolean"
             }
+          },
+          "release": {
+            "$ref": "#/components/schemas/AppReleaseInfo"
           }
         },
         "required": [
@@ -5191,7 +5453,7 @@ export const OPENAPI_DOCUMENT = {
       },
       "HomeworkTarget": {
         "type": "object",
-        "description": "Where a student's homework goes now: the teacher of the live, next or most recent lesson, and that teacher's subjects the student has learned.",
+        "description": "Where a student's homework goes now: the most recently completed lesson by default (falling back to live/scheduled), selectable lessons, and the learned subjects.",
         "properties": {
           "teacherName": {
             "type": "string",
@@ -5202,6 +5464,17 @@ export const OPENAPI_DOCUMENT = {
             "items": {
               "$ref": "#/components/schemas/TeacherSubject"
             }
+          },
+          "lesson": {
+            "$ref": "#/components/schemas/ClassNoteLesson",
+            "description": "Default lesson (most recently completed lesson first); omitted when no lesson exists."
+          },
+          "lessons": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ClassNoteLesson"
+            },
+            "description": "Selectable lessons for homework submission, default lesson first."
           }
         },
         "required": [
@@ -5370,6 +5643,117 @@ export const OPENAPI_DOCUMENT = {
         },
         "required": [
           "subjectId"
+        ]
+      },
+      "TrialLessonInput": {
+        "type": "object",
+        "properties": {
+          "guestName": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 60
+          },
+          "startsAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "endsAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "subjectId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          }
+        },
+        "required": [
+          "guestName",
+          "startsAt"
+        ]
+      },
+      "TrialLessonLink": {
+        "type": "object",
+        "properties": {
+          "lesson": {
+            "$ref": "#/components/schemas/Lesson"
+          },
+          "sharePath": {
+            "type": "string"
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "lesson",
+          "sharePath",
+          "expiresAt"
+        ]
+      },
+      "TrialLessonInfo": {
+        "type": "object",
+        "properties": {
+          "lessonId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "SCHEDULED",
+              "LIVE",
+              "ENDED",
+              "CANCELLED"
+            ]
+          },
+          "title": {
+            "type": "string"
+          },
+          "guestName": {
+            "type": "string"
+          },
+          "teacherName": {
+            "type": "string"
+          },
+          "startsAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "endsAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "subject": {
+            "$ref": "#/components/schemas/TeacherSubject"
+          }
+        },
+        "required": [
+          "lessonId",
+          "status",
+          "title",
+          "guestName",
+          "teacherName",
+          "startsAt",
+          "endsAt"
+        ]
+      },
+      "TrialEnterResult": {
+        "type": "object",
+        "properties": {
+          "user": {
+            "$ref": "#/components/schemas/User"
+          },
+          "lesson": {
+            "$ref": "#/components/schemas/Lesson"
+          }
+        },
+        "required": [
+          "user",
+          "lesson"
         ]
       }
     }

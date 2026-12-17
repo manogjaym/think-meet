@@ -82,6 +82,9 @@ expect fun readPreference(key: String, fallback: String = ""): String
 expect fun writePreference(key: String, value: String)
 expect fun shareLink(url: String)
 expect fun copyText(text: String)
+expect fun openExternalUrl(url: String)
+/** Relative APK download path for this distribution, or null where browser APK download is not used. */
+expect fun appUpdateDownloadPath(): String?
 @Composable expect fun BackHandler(enabled: Boolean = true, onBack: () -> Unit)
 expect fun platformName(): String
 /** Stable wire identifier; platformName() remains the user-facing label. */

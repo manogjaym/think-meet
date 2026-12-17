@@ -96,6 +96,11 @@ actual fun readPreference(key: String, fallback: String) = native().read(key, fa
 actual fun writePreference(key: String, value: String) = native().write(key, value)
 actual fun shareLink(url: String) = native().share(url)
 actual fun copyText(text: String) = native().copy(text)
+actual fun openExternalUrl(url: String) {
+    val target = platform.Foundation.NSURL.URLWithString(url) ?: return
+    UIApplication.sharedApplication.openURL(target, options = emptyMap<Any?, Any>(), completionHandler = null)
+}
+actual fun appUpdateDownloadPath(): String? = null
 @Composable actual fun BackHandler(enabled: Boolean, onBack: () -> Unit) = Unit
 
 private class IosMediaController : MediaController, PreviewAudio, LessonRecorder {

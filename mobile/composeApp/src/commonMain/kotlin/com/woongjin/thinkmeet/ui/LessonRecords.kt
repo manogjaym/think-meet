@@ -1,5 +1,7 @@
 package com.woongjin.thinkmeet.ui
 
+import com.woongjin.thinkmeet.data.ClassNoteCapture
+import com.woongjin.thinkmeet.data.ClassNoteLesson
 import com.woongjin.thinkmeet.data.Lesson
 import com.woongjin.thinkmeet.data.User
 import kotlinx.datetime.isoDayNumber
@@ -89,6 +91,26 @@ internal fun lessonRecord(sitting: Sitting, now: Long): LessonRecord? {
 /** Records of the teacher's own lessons, newest scheduled start first. */
 internal fun teacherRecords(lessons: List<Lesson>, teacherId: String, now: Long): List<LessonRecord> =
     lessonSittings(lessons.filter { it.teacher.id == teacherId }).mapNotNull { lessonRecord(it, now) }.sortedByDescending { it.scheduledStart }
+
+/** One entry in a student's 수업 기록 tab: either a saved screen capture or an attended ended lesson with no captures. */
+internal data class StudentRecordEntry(val lesson: ClassNoteLesson, val time: String, val capture: ClassNoteCapture? = null)
+
+/**
+ * Student's 수업 기록 entries: saved screen captures plus every attended ended lesson that has no capture yet,
+ * so completing a lesson always appears in the student's records and contributes its subject tags (web: studentRecordEntries).
+ */
+internal fun studentRecordEntries(userId: String, lessons: List<Lesson>, captures: List<ClassNoteCapture>): List<StudentRecordEntry> {
+    val capturedLessons = captures.mapTo(HashSet()) { it.lesson.id }
+    val completedLessons = lessons
+        .filter { lesson -> lesson.status == "ENDED" && lesson.id !in capturedLessons && lesson.attendance.any { it.userId == userId } }
+        .map { lesson ->
+            StudentRecordEntry(
+                lesson = ClassNoteLesson(lesson.id, lesson.title, lesson.startsAt, lesson.teacher.name, lesson.subject),
+                time = lesson.endedAt ?: lesson.startsAt,
+            )
+        }
+    return captures.map { StudentRecordEntry(it.lesson, it.image.createdAt, it) } + completedLessons
+}
 
 internal data class RecordsSummary(val ended: Int, val averageMinutes: Int?, val late: Int, val notHeld: Int)
 

@@ -15,6 +15,7 @@ export async function lessonDto(db: Database, lesson: any) {
     : undefined
   return {
     id: lesson.id, title: lesson.title, description: lesson.description, accessMode: lesson.accessMode || 'INVITE_ONLY', teacher: publicUser(teacher),
+    ...(lesson.isTrial ? { trial: true } : {}),
     ...(lesson.subject ? { subject: lesson.subject } : {}),
     ...(instruction && { instruction }),
     students: users.filter(user => user.id !== lesson.teacherId).map(publicUser),

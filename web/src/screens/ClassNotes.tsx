@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from "react"
-import type { ClassNoteCapture, ClassNoteLesson, ClassNoteWorksheet, LessonRecording } from "../generated/contracts"
+import type { ClassNoteCapture, ClassNoteLesson, ClassNoteWorksheet, Lesson, LessonRecording } from "../generated/contracts"
 import { designContent as copy } from "../generated/design-content"
 import { ApiError, call } from "../lib/api"
 import type { Role } from "../models"
@@ -10,7 +10,8 @@ import { FEATURE_IDS } from "../generated/feature-policy"
 import "../class-notes.css"
 import { recordingDuration, recordingSource } from "../components/LessonRecordings"
 import { homeworkFeature } from "../lib/homework"
-import { HomeworkArchive, TeacherHomework, useHomeworkSubmission } from "./Homework"
+import { studentRecordEntries } from "../lib/lessonRecords"
+import { HomeworkArchive, homeworkLessonSummary, TeacherHomework, useHomeworkSubmission } from "./Homework"
 
 export type NotesTab = "worksheets" | "records"
 export const message = (error: unknown) => error instanceof Error ? error.message : "요청을 처리하지 못했어요. 다시 시도해 주세요."
@@ -144,20 +145,25 @@ export function ClassNotesHome({ refreshKey, onOpen }: { refreshKey: string; onO
   // classroom.homework replaces the single-photo upload with a homework of several photos and a chosen subject.
   const homeworkEnabled = useFeature(homeworkFeature)
   const legacy = useWorksheetSubmission(!homeworkEnabled, refreshKey, () => onOpen("worksheets"))
-  const homework = useHomeworkSubmission(() => onOpen("worksheets"), homeworkEnabled)
+  const homework = useHomeworkSubmission(() => onOpen("worksheets"), homeworkEnabled, refreshKey)
   const submission = homeworkEnabled ? homework : legacy
-  const lesson = homeworkEnabled ? homework.target?.teacherName ? { teacherName: homework.target.teacherName } : null : legacy.lesson
+  const targetLesson = homeworkEnabled ? homework.target?.lesson : legacy.lesson
+  const hasTarget = homeworkEnabled ? Boolean(homework.target?.teacherName) : Boolean(legacy.lesson)
   const { loading, targetError } = submission
   const emptyTarget = homeworkEnabled ? copy.homeworkNoTarget : copy.notesTargetEmpty
+  const targetDescription = loading ? "제출할 수업을 확인하고 있어요."
+    : homeworkEnabled
+      ? (targetLesson ? homeworkLessonSummary(targetLesson) : homework.target?.teacherName ? copy.homeworkTargetTeacher.replace("{name}", homework.target.teacherName) : targetError || emptyTarget)
+      : (legacy.lesson ? copy.homeworkTargetTeacher.replace("{name}", legacy.lesson.teacherName) : targetError || emptyTarget)
   return <section className="home-card homework-card" aria-label={copy.homeworkTitle}>
     <h2 className="home-card-title"><span className="home-card-icon"><Icon name="camera" size={26} /></span>{copy.homeworkTitle}</h2>
     <p className="homework-lead">{copy.homeworkBody}</p>
     <div className="homework-row">
       <span className="homework-row-icon"><Icon name="book" size={22} /></span>
-      <div><b>{copy.notesSubmit}</b><span>{loading ? "제출할 수업을 확인하고 있어요." : lesson ? copy.homeworkTargetTeacher.replace("{name}", lesson.teacherName) : targetError || emptyTarget}</span></div>
+      <div><b>{copy.notesSubmit}</b><span>{targetDescription}</span></div>
       {targetError
         ? <button className="pill-button is-outline" onClick={submission.retry}>다시 시도</button>
-        : <button className="pill-button" disabled={!lesson || loading} onClick={submission.start}><Icon name="camera" size={20} />{homeworkEnabled ? copy.homeworkPickPhotos : copy.notesUpload}</button>}
+        : <button className="pill-button" disabled={!hasTarget || loading} onClick={submission.start}><Icon name="camera" size={20} />{homeworkEnabled ? copy.homeworkPickPhotos : copy.notesUpload}</button>}
     </div>
     <div className="homework-row">
       <span className="homework-row-icon is-records"><Icon name="folder" size={22} /></span>
@@ -238,7 +244,9 @@ function useSubjectFilter(lessons: ClassNoteLesson[], onChange: (key: string) =>
 const keepTitle = (lessons: ClassNoteLesson[], title: string, subject: string) =>
   !title || lessons.some(lesson => lesson.title === title && (!subject || subjectKey(lesson) === subject))
 
-export function ClassNotes({ role, tab, onTab }: { role: Role; tab: NotesTab; onTab: (tab: NotesTab) => void }) {
+export function ClassNotes({ role, userId, lessons = [], lessonsLoading = false, lessonsError = "", onRefreshLessons, tab, onTab }: {
+  role: Role; userId?: string; lessons?: Lesson[]; lessonsLoading?: boolean; lessonsError?: string; onRefreshLessons?: () => Promise<void> | void; tab: NotesTab; onTab: (tab: NotesTab) => void
+}) {
   const [submitted, setSubmitted] = useState(0)
   const homeworkEnabled = useFeature(homeworkFeature)
   const done = () => { onTab("worksheets"); setSubmitted(value => value + 1) }
@@ -254,7 +262,7 @@ export function ClassNotes({ role, tab, onTab }: { role: Role; tab: NotesTab; on
       </div>
       {role === "student" && tab === "worksheets" && <button className="primary notes-submit" onClick={submission.start}><Icon name="camera" size={20} />{homeworkEnabled ? copy.homeworkUploadPhoto : copy.notesUploadPhoto}</button>}
     </div>}
-    {tab !== "worksheets" ? <CaptureArchive role={role} />
+    {tab !== "worksheets" ? <CaptureArchive role={role} userId={userId} lessons={lessons} lessonsLoading={lessonsLoading} lessonsError={lessonsError} onRefreshLessons={onRefreshLessons} />
       : !homeworkEnabled ? <WorksheetArchive key={submitted} role={role} />
       : role === "teacher" ? <TeacherHomework /> : <HomeworkArchive refresh={submitted} onSubmit={submission.start} />}
     {submission.dialog}
@@ -382,7 +390,9 @@ function WorksheetCorrection({ row, onSaved }: { row: ClassNoteWorksheet; onSave
 /** One saved screen or one finished recording, grouped per lesson in the records tab. */
 type RecordEntry = { lesson: ClassNoteLesson; time: string; capture?: ClassNoteCapture; recording?: LessonRecording }
 
-function CaptureArchive({ role }: { role: Role }) {
+function CaptureArchive({ role, userId, lessons: lessonList = [], lessonsLoading = false, lessonsError = "", onRefreshLessons }: {
+  role: Role; userId?: string; lessons?: Lesson[]; lessonsLoading?: boolean; lessonsError?: string; onRefreshLessons?: () => Promise<void> | void
+}) {
   const [title, setTitle] = useState("")
   const [group, setGroup] = useState<ClassNoteCapture[]>()
   const [videos, setVideos] = useState<LessonRecording[]>()
@@ -391,8 +401,10 @@ function CaptureArchive({ role }: { role: Role }) {
   // Only the recording teacher sees their own lesson recordings, next to the screens they saved.
   const recordingsEnabled = useFeature(FEATURE_IDS.ClassroomRecording) && role === "teacher"
   const recordings = useNotesList(signal => recordingsEnabled ? call("listLessonRecordings", { signal }) : Promise.resolve([]), `recordings:${recordingsEnabled}`)
-  const entries: RecordEntry[] | undefined = list.value && recordings.value ? [
-    ...list.value.map(capture => ({ lesson: capture.lesson, time: capture.image.createdAt, capture })),
+  const waitingLessons = role === "student" && lessonsLoading
+  const failedLessons = role === "student" && !lessonList.length && Boolean(lessonsError)
+  const entries: RecordEntry[] | undefined = list.value && recordings.value && !waitingLessons && !failedLessons ? [
+    ...(role === "student" && userId ? studentRecordEntries(userId, lessonList, list.value) : list.value.map(capture => ({ lesson: capture.lesson, time: capture.image.createdAt, capture }))),
     ...recordings.value.flatMap(recording => recording.status === "ready" && recording.lesson ? [{ lesson: recording.lesson, time: recording.startedAt, recording }] : []),
   ] : undefined
   const lessons = entries?.map(entry => entry.lesson) ?? []
@@ -402,17 +414,18 @@ function CaptureArchive({ role }: { role: Role }) {
   // Students see one card per day of lessons: a lesson that changed subject is several lessons of one sitting.
   const groups = groupBy([...visible].sort((a, b) => Date.parse(b.time) - Date.parse(a.time)), entry => role === "student" ? noteDay(entry.lesson.startsAt) : entry.lesson.id)
   const sources = role === "teacher" ? ["self"] as const : ["self", "teacher"] as const
-  const error = list.error ?? recordings.error
+  const error = list.error ?? recordings.error ?? (failedLessons ? lessonsError : undefined)
   return <>
     {subjects.chips}
     {role !== "student" && <LessonChips lessons={lessons.filter(subjects.matches)} title={title} onChange={setTitle} />}
-    {!entries ? <ListStatus error={error} retry={() => { list.reload(); recordings.reload() }} /> : !groups.length ? <Empty icon="camera">{copy.notesCapturesEmpty}</Empty> : <div className="note-grid">
+    {!entries ? <ListStatus error={error} retry={() => { list.reload(); recordings.reload(); void onRefreshLessons?.() }} /> : !groups.length ? <Empty icon="camera">{copy.notesCapturesEmpty}</Empty> : <div className="note-grid">
       {groups.map(([key, rows]) => {
         const captures = rows.flatMap(row => row.capture ? [row.capture] : [])
         const lessonVideos = rows.flatMap(row => row.recording ? [row.recording] : [])
+        const subjectNames = [...new Set([...rows].sort((a, b) => Date.parse(a.lesson.startsAt) - Date.parse(b.lesson.startsAt)).flatMap(row => row.lesson.subject ? [row.lesson.subject.name] : []))]
         return <article key={key} className="note-card note-capture-card">
           <h3>{noteDateLabel(rows[0].lesson.startsAt)} · {role === "student" ? copy.notesLessonOneToOne : rows[0].lesson.title}</h3>
-          {role === "student" && <p className="note-subject-tags">{[...new Set(rows.flatMap(row => row.lesson.subject ? [row.lesson.subject.name] : []))].map(name => <span key={name}>{name}</span>)}</p>}
+          {role === "student" && subjectNames.length > 0 && <p className="note-subject-tags">{subjectNames.map(name => <span key={name}>{name}</span>)}</p>}
           {sources.map(source => {
             const images = captures.filter(row => row.source === source)
             return <button key={source} className={`note-row ${source === "teacher" ? "accent" : ""}`} disabled={!images.length} onClick={() => { setIndex(0); setGroup(images) }}>

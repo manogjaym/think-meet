@@ -45,6 +45,11 @@
 
 /* Submission dialog */
 .hw-dialog-hint { display:flex; flex-wrap:wrap; align-items:center; gap:var(--space-2); margin:0; }
+.hw-lesson-field { display:grid; gap:6px; }
+.hw-lesson-field label { color:var(--muted); font-size:var(--type-caption); font-weight:var(--weight-semibold); }
+.hw-lesson-field select, .hw-lesson-fixed { width:100%; min-height:46px; padding:0 var(--space-3); border:1.5px solid var(--line); border-radius:var(--tm-radius-r12); background:var(--bg); color:var(--text); font-size:var(--type-support); font-weight:var(--weight-semibold); }
+.hw-lesson-fixed { display:flex; align-items:center; margin:0; }
+.hw-change-target { margin-left:auto; padding:4px var(--space-2); border:0; border-radius:var(--tm-radius-r8); background:var(--tm-color-control-active); color:var(--accent); font-size:var(--type-caption); font-weight:var(--weight-bold); }
 .hw-subject-options { display:grid; gap:var(--space-2); }
 .hw-subject-options button { display:flex; align-items:center; justify-content:space-between; min-height:52px; padding:0 var(--space-4); border:0; border-radius:var(--tm-radius-r12); background:transparent; color:var(--text); font-size:var(--type-body); font-weight:var(--weight-semibold); text-align:left; }
 .hw-subject-options button.none { color:var(--muted); font-weight:var(--weight-medium); }

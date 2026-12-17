@@ -174,23 +174,59 @@ private fun MonthSwitcher(month: LocalDate, onChange: (Int) -> Unit) {
 
 internal class HomeworkSubmission(val target: NoteLoad<HomeworkTarget>, val start: () -> Unit, val retry: () -> Unit)
 
-/** Loads where homework goes and shows the subject dialog; [onCamera] receives the chosen subject (null: none). */
+/** Loads where homework goes and shows the lesson/subject dialog; [onCamera] receives the chosen lesson and subject. */
 @Composable
-internal fun rememberHomeworkSubmission(api: ThinkMeetApi, refreshKey: Any, enabled: Boolean, onCamera: (TeacherSubject?) -> Unit): HomeworkSubmission {
+internal fun rememberHomeworkSubmission(api: ThinkMeetApi, refreshKey: Any, enabled: Boolean, onCamera: (ClassNoteLesson?, TeacherSubject?) -> Unit): HomeworkSubmission {
     var retry by remember { mutableIntStateOf(0) }
     var open by remember { mutableStateOf(false) }
     val target = loadNote(refreshKey to enabled, retry) { if (enabled) api.homeworkTarget() else HomeworkTarget(null, emptyList()) }
     val value = target.value
     if (open) {
-        var chosen by remember(value) { mutableStateOf(value?.subjects?.firstOrNull()) }
+        val selectableLessons = homeworkTargetLessons(value)
+        val defaultLesson = homeworkDefaultLesson(value)
+        var selectedLessonId by remember(value) { mutableStateOf(defaultLesson?.id) }
+        val selectedLesson = selectableLessons.firstOrNull { it.id == selectedLessonId } ?: defaultLesson
+        val availableSubjects = homeworkSubjectsForLesson(value, selectedLesson)
+        var chosen by remember(value) { mutableStateOf(defaultLesson?.subject ?: availableSubjects.firstOrNull()) }
+        var lessonMenuOpen by remember { mutableStateOf(false) }
+        val receiverName = selectedLesson?.teacherName ?: value?.teacherName.orEmpty()
         NoteDialog(Copy.HomeworkSubjectTitle, onClose = { open = false }) {
             if (value?.teacherName == null) {
                 Text(target.error ?: if (value == null) Copy.HomeworkTargetLoading else Copy.HomeworkNoTarget, color = if (target.error != null) Palette.DangerText else Palette.Muted)
                 if (target.error != null) DesignButton("다시 시도", { retry++ }, secondary = true)
             } else {
-                Text(if (value.subjects.isEmpty()) Copy.HomeworkTo.replace("{name}", value.teacherName) else Copy.HomeworkSubjectHint, style = MaterialTheme.typography.bodySmall, color = Palette.Muted)
+                if (selectedLesson != null) {
+                    Column(verticalArrangement = Arrangement.spacedBy(Space.S6)) {
+                        Text("제출할 수업", style = MaterialTheme.typography.labelMedium, fontWeight = DesignWeight.SemiBold, color = Palette.Muted)
+                        Box {
+                            val shape = RoundedCornerShape(Radius.R12)
+                            Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(shape).background(Palette.Canvas).border(1.5.dp, Palette.Line, shape)
+                                .then(if (selectableLessons.size > 1) Modifier.clickable(role = Role.DropdownList) { lessonMenuOpen = true } else Modifier)
+                                .padding(horizontal = Space.S12, vertical = Space.S8),
+                                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.S8)) {
+                                Text(homeworkLessonOption(selectedLesson), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, fontWeight = DesignWeight.SemiBold, color = Palette.Ink, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                if (selectableLessons.size > 1) DesignIcon("chevron", Modifier.size(16.dp).rotate(90f), Palette.Muted)
+                            }
+                            if (selectableLessons.size > 1) DropdownMenu(lessonMenuOpen, { lessonMenuOpen = false }, containerColor = Palette.White) {
+                                selectableLessons.forEach { item ->
+                                    val on = item.id == selectedLesson.id
+                                    DropdownMenuItem(
+                                        text = { Text(homeworkLessonOption(item), style = MaterialTheme.typography.bodyMedium, fontWeight = if (on) DesignWeight.Bold else DesignWeight.Medium, color = if (on) Brand else Palette.Ink) },
+                                        onClick = {
+                                            lessonMenuOpen = false
+                                            selectedLessonId = item.id
+                                            val nextSubjects = homeworkSubjectsForLesson(value, item)
+                                            chosen = item.subject ?: chosen?.takeIf { current -> nextSubjects.any { it.id == current.id } } ?: nextSubjects.firstOrNull()
+                                        },
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+                Text(if (availableSubjects.isEmpty()) Copy.HomeworkTo.replace("{name}", receiverName) else Copy.HomeworkSubjectHint, style = MaterialTheme.typography.bodySmall, color = Palette.Muted)
                 Column(verticalArrangement = Arrangement.spacedBy(Space.S8)) {
-                    (value.subjects + listOf(null)).forEach { subject ->
+                    (availableSubjects + listOf(null)).forEach { subject ->
                         val on = chosen?.id == subject?.id
                         Row(Modifier.fillMaxWidth().heightIn(min = Space.S52).clip(RoundedCornerShape(Radius.R12))
                             .then(if (on) Modifier.border(Space.S2, Brand, RoundedCornerShape(Radius.R12)) else Modifier)
@@ -202,7 +238,7 @@ internal fun rememberHomeworkSubmission(api: ThinkMeetApi, refreshKey: Any, enab
                         }
                     }
                 }
-                DesignButton(Copy.NotesTakePhoto, { open = false; onCamera(chosen) }, Modifier.fillMaxWidth().heightIn(min = Space.S52),
+                DesignButton(Copy.NotesTakePhoto, { open = false; onCamera(selectedLesson, chosen) }, Modifier.fillMaxWidth().heightIn(min = Space.S52),
                     icon = { DesignIcon("camera", Modifier.size(Space.S20), Palette.White) })
             }
         }

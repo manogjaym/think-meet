@@ -172,9 +172,7 @@
 .remote-control-bar button:disabled { opacity: .4; }
 .remote-control-bar button:focus-visible { outline-color: var(--accent-on-dark); }
 .remote-control-bar span { padding: 0 var(--space-2); color: var(--meeting-muted); font-size: var(--type-caption); }
-.textbook-stage .share-save { white-space: nowrap; }
-/* Wide textbook screens keep 화면 저장 with the page controls; phones move it to the share bar so the page controls fit one row. */
-.share-status-bar.is-textbook .share-save { display: none; }
+.stage-footer .share-save { white-space: nowrap; }
 .document-controls i { font-style: normal; }
 .document-controls .doc-narrow { display: none; }
 .annotation-bar .color-toggle { display: none; }
@@ -197,9 +195,7 @@
   .textbook-stage > .shared-participant-gallery { max-height: var(--tm-spacing-s96); }
   .textbook-stage .shared-participants .video-tile { height: var(--tm-spacing-s64); min-height: var(--tm-spacing-s64); }
   .stage-footer .document-controls button { min-height: var(--tm-spacing-s36); }
-  /* Phones: zoom and page groups in one row with short labels and arrow icons. */
-  .share-status-bar.is-textbook .share-save { display: block; }
-  .stage-footer .document-controls .share-save { display: none; }
+  /* Phones: zoom, page and capture controls stay grouped under the stage with short labels and arrow icons. */
   .stage-footer .document-controls .doc-wide { display: none; }
   .stage-footer .document-controls .doc-narrow { display: grid; place-items: center; }
   .stage-footer .document-controls, .stage-footer .document-controls > .control-group { gap: 2px; }

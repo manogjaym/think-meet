@@ -41,6 +41,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.min
 import androidx.compose.ui.unit.sp
 import com.woongjin.thinkmeet.ErrorCard
+import com.woongjin.thinkmeet.config.AppVersion
 import com.woongjin.thinkmeet.data.User
 import com.woongjin.thinkmeet.design.*
 import com.woongjin.thinkmeet.design.generated.DesignContent
@@ -69,10 +70,10 @@ internal data class ShellLayout(val rail: Boolean, val root: Boolean, val pageHe
 /** A teacher's finished or cancelled lesson opens as its record, which has its own head (web: App.tsx teacherRecord). */
 internal fun Route.isRecordDetail(): Boolean = this is Route.Detail && (lesson.status == "ENDED" || lesson.status == "CANCELLED")
 
-/** classroom.schedule: member list, schedule form and lesson change. */
-internal fun Route.isSchedule(): Boolean = this == Route.Create || this is Route.Schedule || this is Route.Edit
+/** classroom.schedule: member list, trial creation, schedule form and lesson change. */
+internal fun Route.isSchedule(): Boolean = this == Route.Create || this == Route.TrialCreate || this is Route.Schedule || this is Route.Edit
 /** The create action is current on the member list and the form it leads to (web: screen "form" without a lesson). */
-private fun Route.isCreating(): Boolean = this == Route.Create || (this is Route.Schedule && series == null)
+private fun Route.isCreating(): Boolean = this == Route.Create || this == Route.TrialCreate || (this is Route.Schedule && series == null)
 
 /** Teachers keep the navigation on every management screen; students have one root screen (web: App.tsx rail, TopBar isRoot). */
 internal fun shellLayout(route: Route, teacher: Boolean, notesEnabled: Boolean, attendanceEnabled: Boolean): ShellLayout {
@@ -154,6 +155,8 @@ internal fun StudentDrawer(open: Boolean, user: User, route: Route, notesEnabled
                     MenuItemRow("logout", DesignContent.MenuLogout, { loggingOut = true; actions.logout() }, quiet = true, enabled = !busy)
                     if (loggingOut && busy) Text("${DesignContent.MenuLogout}…", Modifier.padding(horizontal = 14.dp), style = designText(Type.Caption), color = Muted)
                     if (error != null) ErrorCard(error)
+                    Spacer(Modifier.weight(1f))
+                    Text("v${AppVersion.NAME}", Modifier.padding(horizontal = 14.dp, vertical = 6.dp), style = designText(12.sp, DesignWeight.Medium), color = Palette.DisabledText)
                 }
             }
         }
@@ -179,6 +182,8 @@ private fun ProfileMenu(user: User, busy: Boolean, onLogout: () -> Unit, modifie
             }
             HorizontalDivider(Modifier.padding(horizontal = 20.dp), color = Palette.Line)
             MenuItemRow("logout", DesignContent.MenuLogout, { open = false; onLogout() }, Modifier.padding(start = 12.dp, end = 12.dp, top = 6.dp, bottom = 4.dp), danger = true, enabled = !busy)
+            HorizontalDivider(Modifier.padding(horizontal = 20.dp), color = Palette.Line)
+            Text("v${AppVersion.NAME}", Modifier.padding(horizontal = 20.dp, vertical = 8.dp), style = designText(12.sp, DesignWeight.Medium), color = Palette.DisabledText)
         }
     }
 }

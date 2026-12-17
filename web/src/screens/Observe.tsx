@@ -4,6 +4,7 @@ import { ConnectionState, type AudioTrack, type Room } from "livekit-client"
 import { designContent } from "../generated/design-content"
 import type { ObservationLesson } from "../generated/contracts"
 import { call, colorFor, type User } from "../lib/api"
+import { APP_VERSION_LABEL } from "../lib/appVersion"
 import { formatDuration, friendlyError, type Command } from "../lib/meeting"
 import { useAudioPlaybackBlocked, useRemoteAudioTracks, useRoomParticipants } from "../lib/livekitMedia"
 import { observerFeature, useObservation, type ObservationEnd } from "../lib/observer"
@@ -99,6 +100,7 @@ export function ObserverHome({ user, notice, onWatch }: { user: User; notice?: s
       {section(designContent.observerLiveSection, live, designContent.observerEmptyLive)}
       {section(designContent.observerScheduledSection, scheduled, designContent.observerEmptyScheduled)}
     </>}
+    <p className="app-version">{APP_VERSION_LABEL}</p>
   </main>
 }
 

@@ -62,12 +62,13 @@ export class Gateway implements OnGatewayConnection, OnGatewayDisconnect, OnModu
     if (!this.server) return
     const sockets = [...this.server.sockets.sockets.values()].filter(socket => socket.id !== exceptSocketId && socket.rooms.has(`lesson:${id}`))
     if (!sockets.length) return
-    const sessions = new Map<string, ReturnType<Auth['userFromCookie']>>()
-    const userFor = (cookie = '') => { let user = sessions.get(cookie); if (!user) sessions.set(cookie, user = this.auth.userFromCookie(cookie)); return user }
+    const sessions = new Map<string, ReturnType<Gateway['sessionFromSocket']>>()
+    const sessionFor = (cookie = '') => { let session = sessions.get(cookie); if (!session) sessions.set(cookie, session = this.sessionFromSocket(cookie)); return session }
     let lesson: ReturnType<Lessons['get']> | undefined
     await Promise.all(sockets.map(async socket => {
       try {
-        const user = await userFor(socket.handshake.headers.cookie)
+        const { user, scopedLessonId } = await sessionFor(socket.handshake.headers.cookie)
+        this.assertScopedLesson(scopedLessonId, id)
         if (isObserver(user)) assertObserverAccess(await (lesson ??= this.lessons.get(id)), user, await this.lessons.childIds(user))
         else if (allowed) { if (!allowed.has(user.id)) throw new ApiError('ACCOUNT', '이 수업의 초대 대상이 아닙니다.', 403) }
         else assertLessonAccess(await (lesson ??= this.lessons.get(id)), user, true)
@@ -80,11 +81,21 @@ export class Gateway implements OnGatewayConnection, OnGatewayDisconnect, OnModu
       }
     }))
   }
+  private async sessionFromSocket(cookie = '') {
+    return typeof this.auth.sessionFromCookie === 'function'
+      ? this.auth.sessionFromCookie(cookie)
+      : { user: await this.auth.userFromCookie(cookie), scopedLessonId: null as string | null }
+  }
+  private assertScopedLesson(scopedLessonId: string | null, lessonId: string) {
+    if (scopedLessonId && scopedLessonId !== lessonId) throw new ApiError('FORBIDDEN', '무료체험 수업에서만 이용할 수 있어요.', 403)
+  }
   async handleConnection(socket: Socket) {
     try {
       const origin = socket.handshake.headers.origin
       if (origin && !this.allowedOrigin(origin)) throw new ApiError('FORBIDDEN', '허용되지 않은 접속 주소입니다.', 403)
-      socket.data.user = await this.auth.userFromCookie(socket.handshake.headers.cookie)
+      const session = await this.sessionFromSocket(socket.handshake.headers.cookie)
+      socket.data.user = session.user
+      socket.data.scopedLessonId = session.scopedLessonId
       socket.join(`user:${socket.data.user.id}`)
     } catch (error) { socket.emit(SOCKET_EVENTS.RoomError, socketError(error)); socket.disconnect(true) }
   }
@@ -137,9 +148,11 @@ export class Gateway implements OnGatewayConnection, OnGatewayDisconnect, OnModu
   async subscribe(@ConnectedSocket() socket: Socket, @MessageBody() input: any) {
     try {
       const { lessonId }: SubscribeInput = z.object({ lessonId: z.string().uuid() }).parse(input)
-      const user = await this.auth.userFromCookie(socket.handshake.headers.cookie)
+      const { user, scopedLessonId } = await this.sessionFromSocket(socket.handshake.headers.cookie)
+      this.assertScopedLesson(scopedLessonId, lessonId)
       this.features.assertEvent(SOCKET_EVENTS.Subscribe, input, socket.handshake.headers, socket.handshake.auth)
       socket.data.user = user
+      socket.data.scopedLessonId = scopedLessonId
       let snapshot = await this.lessons.snapshot(lessonId, user)
       const key = `${lessonId}:${user.id}`
       const previous = this.subscriptions.get(key)
@@ -159,7 +172,11 @@ export class Gateway implements OnGatewayConnection, OnGatewayDisconnect, OnModu
     try {
       this.rate(socket)
       const command: CommandEnvelope = commandSchema.parse(input)
-      const user = command.type.startsWith('assistance.') ? await this.assistanceUser(socket) : await this.auth.userFromCookie(socket.handshake.headers.cookie)
+      const session = command.type.startsWith('assistance.')
+        ? { user: await this.assistanceUser(socket), scopedLessonId: (socket.data.scopedLessonId ?? null) as string | null }
+        : await this.sessionFromSocket(socket.handshake.headers.cookie)
+      const user = session.user
+      this.assertScopedLesson(session.scopedLessonId, command.lessonId)
       if (isObserver(user)) throw new ApiError('FORBIDDEN', '참관 중에는 수업을 조작할 수 없어요.', 403)
       this.features.assertEvent(SOCKET_EVENTS.Command, command, socket.handshake.headers, socket.handshake.auth)
       if (command.type === 'lesson.start' || command.type === 'lesson.mode.set' || command.type === 'lesson.private.set' || command.type === 'document.open' || command.type === 'participant.control') this.assertLessonSocket(socket, command.lessonId, user.id)
@@ -217,7 +234,8 @@ export class Gateway implements OnGatewayConnection, OnGatewayDisconnect, OnModu
     try {
       this.rate(socket)
       const body: StrokePreview = z.object({ lessonId: z.string().uuid(), shareId: z.string().uuid(), page: z.number().int().min(1), tool: z.enum(['pen','highlighter']), color: z.string().regex(/^#[0-9a-fA-F]{6}$/), points: z.array(z.object({ x: z.number().min(0).max(1), y: z.number().min(0).max(1) })).max(1000) }).parse(input)
-      const user = await this.auth.userFromCookie(socket.handshake.headers.cookie)
+      const { user, scopedLessonId } = await this.sessionFromSocket(socket.handshake.headers.cookie)
+      this.assertScopedLesson(scopedLessonId, body.lessonId)
       this.features.assertEvent(SOCKET_EVENTS.StrokePreview, body, socket.handshake.headers, socket.handshake.auth)
       const lesson = await this.lessons.access(body.lessonId, user, true)
       const share = readShare(lesson.share)

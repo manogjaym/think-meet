@@ -1,0 +1,31 @@
+{
+  "id": "app-version-update",
+  "summary": "날짜 기반 배포 버전(version.json, YYYY.MM.DD.N / YYYYMMDDNN)과 선택형 강제 업데이트(forceUpdate, 기본 false)를 도입하고, 미러링 전송 설정을 15 fps / 1.5 Mbps / balanced로 조정했습니다. 서버 GET /api/v1/capabilities에 optional release 필드를 추가해 구버전 클라이언트와 호환을 유지하며, 앱 빌드 번호가 서버보다 낮으면 로그인·홈 등 일반 화면에서 업데이트 안내 팝업을 띄우고 Android는 기기 flavor에 맞는 APK 다운로드 링크를 엽니다. 웹과 앱의 로그인·메뉴·프로필·참관자 화면 하단에 버전을 작게 표시하고, 로컬 배포 시 artifacts/releases.jsonl에 배포 이력을 기록합니다.",
+  "scope": "shared",
+  "featureIds": [
+    "app.version-update",
+    "classroom.core"
+  ],
+  "platforms": {
+    "server": {
+      "status": "implemented"
+    },
+    "web": {
+      "status": "implemented"
+    },
+    "android": {
+      "status": "implemented"
+    },
+    "ios": {
+      "status": "implemented",
+      "reason": "Android와 같은 공통 Compose 코드(data/FeatureCapabilities.kt, ui/AppUpdateDialog.kt, App.kt, ui/AppShell.kt, ui/ObserverScreens.kt)와 IosPlatform.kt를 사용하며 NativeBridge.swift의 미러링 설정을 15 fps / 1.5 Mbps / balanced로 맞추고 Info.plist 버전을 동기화했습니다. Linux 환경이라 Kotlin/Native 컴파일(compileKotlinIosSimulatorArm64)까지만 확인했고 Xcode 빌드·실행은 수행하지 않았습니다."
+    }
+  },
+  "verification": [
+    "저장소 루트: npm run shared:generate, npm run shared:check, npm run verify 통과.",
+    "인프라 테스트: python3 -m unittest discover -s infra/local/tests -p test_local_stack.py -v 통과.",
+    "모바일: mobile/에서 :composeApp:testPlayStoreDebugUnitTest, :composeApp:compileKotlinIosSimulatorArm64, :composeApp:assemblePlayStoreRelease, :composeApp:assembleBookpadRelease 통과.",
+    "로컬 배포: infra/local/scripts/start.sh 및 infra/local/scripts/build-local-apks.sh 실행 후 /api/v1/capabilities release 응답 및 APK 다운로드 200 OK 확인.",
+    "미실행: Android 에뮬레이터 런타임 화면 비교, iOS Xcode 빌드 및 실기기 실행."
+  ]
+}

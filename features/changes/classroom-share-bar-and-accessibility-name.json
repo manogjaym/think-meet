@@ -1,0 +1,32 @@
+{
+  "id": "classroom-share-bar-and-accessibility-name",
+  "summary": "수업 중 학생 화면에서도 선생님과 동일하게 화면 확대·축소 및 페이지 도구 오른쪽에 '화면 저장' 버튼을 배치했습니다. 선생님·학생 모두 공유 중 띠배너를 제거하고 상단 타이틀바 영역에 더 작은 크기로 공유 상태와 공유 중지 버튼을 표시하도록 바꿨습니다. Android 원격 조작 접근성 서비스 이름과 안내 문구도 '웅진 Think Meet 원격 조작'으로 통일했습니다.",
+  "scope": "shared",
+  "featureIds": [
+    "classroom.notes",
+    "classroom.lesson-modes",
+    "meeting.remote-control"
+  ],
+  "platforms": {
+    "server": {
+      "status": "unchanged",
+      "reason": "화면 배치와 Android 접근성 서비스 표시 이름만 변경해 서버 API·Socket 변경이 없습니다."
+    },
+    "web": {
+      "status": "implemented"
+    },
+    "android": {
+      "status": "implemented"
+    },
+    "ios": {
+      "status": "implemented",
+      "reason": "화면 저장 버튼 위치와 타이틀바 공유 상태 표시는 공통 Compose 코드(Room.kt, MeetingChrome.kt, MeetingScreen.kt, ObserverMeetingScreen.kt, SharedStage.kt)에 함께 반영했습니다. 접근성 서비스 이름 변경은 Android 전용입니다. Linux 환경이라 iOS 빌드·실행은 수행하지 않았습니다."
+    }
+  },
+  "verification": [
+    "저장소 루트: node design/scripts/generate.mjs 후 npm run shared:check, node --test design/test/*.test.mjs (5/5), npm run shared:check -- --changed-files 통과.",
+    "웹: web/에서 npm run typecheck, npm run build, node --experimental-strip-types --test test/*.test.mjs (32/32) 통과.",
+    "Android 빌드·단위 테스트: mobile/에서 THINK_MEET_SERVER_ORIGIN=https://think-meet.local ./gradlew :composeApp:testPlayStoreDebugUnitTest :composeApp:compilePlayStoreDebugKotlinAndroid :composeApp:compileBookpadDebugKotlinAndroid 통과.",
+    "미실행: Android 실기기/에뮬레이터 런타임 화면 비교, iOS 빌드·실행, 원격 CI, 로컬 서버 재배포 및 릴리스 APK 빌드."
+  ]
+}

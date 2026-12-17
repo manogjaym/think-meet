@@ -228,9 +228,10 @@ internal fun SharedStage(
                 finally { readingFrame = false }
             }
         }, enabled = !readingFrame && canCapture,
-            color = if (lightStage) Palette.White else Palette.MeetingShareText, contentColor = if (lightStage) Palette.PrimaryPressed else Palette.MeetingShareInk, shape = if (lightStage) RoundedCornerShape(percent = 50) else RoundedCornerShape(Corner.R6)) {
-            Box(Modifier.heightIn(min = Space.S36).padding(horizontal = if (compact) Space.S8 else Space.S12), contentAlignment = Alignment.Center) {
-                Text(DesignContent.NotesCapture, style = MaterialTheme.typography.labelMedium.copy(fontSize = Type.Caption, lineHeight = Type.Caption * 1.5f))
+            modifier = Modifier.alpha(if (!readingFrame && canCapture) 1f else .4f),
+            color = if (lightStage) Palette.ControlActive else Palette.MeetingShareText, contentColor = if (lightStage) Palette.PrimaryPressed else Palette.MeetingShareInk, shape = if (lightStage) RoundedCornerShape(percent = 50) else RoundedCornerShape(Corner.R6)) {
+            Box(Modifier.heightIn(min = Space.S36).padding(horizontal = if (compact) Space.S10 else Space.S12), contentAlignment = Alignment.Center) {
+                Text(DesignContent.NotesCapture, style = MaterialTheme.typography.labelMedium.copy(fontSize = Type.Caption, lineHeight = Type.Caption * 1.5f), fontWeight = DesignWeight.Bold, maxLines = 1, softWrap = false)
             }
         }
     }
@@ -254,7 +255,7 @@ internal fun SharedStage(
                     Text("${share.page} / ${share.material?.pages ?: 1}쪽", Modifier.padding(horizontal = labelPadding), style = MaterialTheme.typography.bodySmall.copy(fontSize = Type.Caption, lineHeight = Type.Caption * 1.5f), color = if (LocalLightStage.current) Palette.Muted else Palette.MeetingMuted)
                     StageButton(if (compact) null else "다음", icon = if (compact) "chevron" else null, enabled = owner && !pending && share.page < (share.material?.pages ?: 1), description = "PDF 다음 페이지", minHeight = buttonHeight) { command(ContractProtocol.Commands.DocumentPage, DocumentPagePayload(share.page + 1)) }
                 }
-                if (textbookLayout && !compact) captureControl()
+                if (captureEnabled) captureControl()
             }
             }
         }
@@ -488,18 +489,6 @@ internal fun SharedStage(
         }
     }
     Column(modifier) {
-        Row(Modifier.fillMaxWidth().padding(bottom = Space.S12).heightIn(min = Space.S48).background(if (lightStage) Palette.ControlActive else Palette.MeetingShareBackground, if (lightStage) RoundedCornerShape(percent = 50) else RoundedCornerShape(Corner.R8))
-            .padding(horizontal = if (compact) Space.S8 else Space.S16, vertical = Space.S4), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.S8)) {
-            DesignIcon("screen", Modifier.size(Space.S17), if (lightStage) Palette.PrimaryPressed else Palette.MeetingShareText)
-            val ownerName = snapshot.participants.firstOrNull { it.user.id == share.ownerId }?.user?.name ?: "참여자"
-            Text(if (share.type == "screen") "$ownerName 님의 화면 공유 중" else "${share.material?.name ?: "수업 자료"} 공유 중", Modifier.weight(1f),
-                style = MaterialTheme.typography.bodySmall.copy(fontSize = Type.Caption, lineHeight = Type.Caption * 1.5f), color = if (lightStage) Palette.PrimaryPressed else Palette.MeetingShareText, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            if (!textbookLayout || compact) captureControl()
-            if (owner || share.ownerId == user.id) Surface(onClick = { onStopShare(share.id) },
-                enabled = !pending, color = if (lightStage) Palette.White else Palette.MeetingShareText, contentColor = if (lightStage) Palette.PrimaryPressed else Palette.MeetingShareInk, shape = if (lightStage) RoundedCornerShape(percent = 50) else RoundedCornerShape(Corner.R6)) {
-                Box(Modifier.heightIn(min = Space.S36).padding(horizontal = if (compact) Space.S8 else Space.S12), contentAlignment = Alignment.Center) { Text("공유 중지", style = MaterialTheme.typography.labelMedium.copy(fontSize = Type.Caption, lineHeight = Type.Caption * 1.5f)) }
-            }
-        }
         val renderStage: @Composable (Modifier) -> Unit = { stageModifier ->
             // Page or playback controls on the left and annotation tools on the right, always under the shared content (web: .stage-footer).
             Column(stageModifier, verticalArrangement = Arrangement.spacedBy(Space.S8)) {
@@ -511,6 +500,9 @@ internal fun SharedStage(
                     if (share.type == "document") documentControls(Modifier.align(Alignment.CenterVertically).then(if (canAnnotate) Modifier else Modifier.weight(1f)))
                     if (share.type == "media") Surface(Modifier.align(Alignment.CenterVertically), shape = stageBarShape(Corner.R8), color = stageBarColor(), border = stageBarBorder()) {
                         MediaTransport(share, snapshot.serverTime, owner, pending) { command(ContractProtocol.Commands.MediaUpdate, it) }
+                    }
+                    if (share.type != "document" && assistance == null && captureEnabled) Box(Modifier.align(Alignment.CenterVertically)) {
+                        captureControl()
                     }
                     // Fills the rest of its line so the tools stay right-aligned even after wrapping (web: margin-inline-start:auto).
                     // Phones give the control bar its own right-aligned line; wider screens keep its natural width so the annotation tools keep theirs.

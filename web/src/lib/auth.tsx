@@ -15,6 +15,7 @@ type AuthState = {
   error: string
   login: (username: string, password: string) => Promise<void>
   logout: () => Promise<void>
+  setSessionUser: (user: User | null) => void
   retry: () => void
   /** Re-checks the session in the background without replacing the current screen. */
   revalidate: () => void
@@ -74,6 +75,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     await call("authLogout")
     setUser(null)
   }
+  const setSessionUser = useCallback((next: User | null) => {
+    setUser(next)
+    setError("")
+    setLoading(false)
+  }, [])
   return (
     <AuthContext.Provider
       value={{
@@ -82,6 +88,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         error,
         login,
         logout,
+        setSessionUser,
         retry,
         revalidate,
       }}

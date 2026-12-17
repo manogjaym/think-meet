@@ -23,6 +23,7 @@ export function Detail({
   lesson,
   onCancel,
   onEdit,
+  onShareTrial,
   notesEnabled,
 }: {
   role: Role
@@ -31,6 +32,7 @@ export function Detail({
   lesson: Lesson
   onCancel?: (lesson: Lesson) => Promise<void>
   onEdit?: (lesson: Lesson) => void
+  onShareTrial?: () => void
 }) {
   const subjectsEnabled = useFeature(FEATURE_IDS.ClassroomSubjects)
   const recordingEnabled = useFeature(FEATURE_IDS.ClassroomRecording)
@@ -67,6 +69,7 @@ export function Detail({
               <Badge tone={isLive ? "live" : isUpcoming ? "blue" : "muted"}>
                 {lesson.state}
               </Badge>
+              {lesson.trial && <Badge tone="blue">{designContent.trialBadge}</Badge>}
               {isOpen && (
                 <span className="lesson-access-badge">
                   <Icon name="globe" size={14} />
@@ -206,7 +209,18 @@ export function Detail({
               </button>
             </>
           )}
-          {canJoin && (
+              {canJoin && lesson.trial && onShareTrial ? (
+                <>
+                  <div className="divider" />
+                  <button className="link-button" onClick={onShareTrial}>
+                    <Icon name="share" />
+                    {designContent.trialShareButton}
+                  </button>
+                  <p className="detail-link-note">
+                    {designContent.trialEntryGuideHead}
+                  </p>
+                </>
+              ) : canJoin && (
             <>
               <div className="divider" />
               <button

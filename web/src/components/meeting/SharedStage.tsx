@@ -370,7 +370,7 @@ export function SharedStage({ user, snapshot, room, command, previews, sendPrevi
 
     {!dockedParticipants && <SharedParticipants snapshot={snapshot} user={user} room={room} textbook={textbookLayout} />}
     {/* Page or playback controls on the left and annotation tools on the right, always under the shared content. */}
-    <div className="stage-footer">{share.type === "document" && documentControls}{share.type === "media" && mediaControls}{controlBar}{annotationControls}</div>
+    <div className="stage-footer">{share.type === "document" && documentControls}{share.type === "media" && mediaControls}{share.type !== "document" && !remoteActive && captureControl}{controlBar}{annotationControls}</div>
 
     <AnimatedPresence show={clearConfirm}><Confirm title={canControl ? "판서를 모두 지울까요?" : "내 판서를 지울까요?"} copy="현재 페이지의 판서를 삭제합니다. 이 작업은 되돌릴 수 없습니다." cancel={() => setClearConfirm(false)} confirm={() => { setClearConfirm(false); void execute("annotation.clear") }} confirmText="지우기" /></AnimatedPresence>
   </div>

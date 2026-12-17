@@ -23,6 +23,7 @@
 .login-card form input:focus-visible { border-color:var(--accent); background:var(--surface); }
 .login-card form .primary { height:62px; margin-top:8px; border-radius:var(--tm-radius-r18); font-size:21px; font-weight:var(--weight-bold); }
 .login-card .login-note { margin:14px 0 0; color:var(--tm-color-muted-alt); font-size:14.5px; text-align:center; }
+.app-version { margin:10px 0 0; color:var(--tm-color-disabled-text); font-size:12px; font-weight:var(--weight-medium); text-align:center; letter-spacing:.01em; }
 @media (max-width:design(layout.loginWide)) {
   .login-page { grid-template-columns:minmax(0, 1fr); grid-template-rows:auto 1fr; }
   .login-brand { justify-content:flex-start; gap:12px; padding:calc(28px + env(safe-area-inset-top)) 24px 52px; }

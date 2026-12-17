@@ -1,6 +1,9 @@
 package com.woongjin.thinkmeet.ui
 
 import com.woongjin.thinkmeet.data.Attendance
+import com.woongjin.thinkmeet.data.ClassNoteCapture
+import com.woongjin.thinkmeet.data.ClassNoteImage
+import com.woongjin.thinkmeet.data.ClassNoteLesson
 import com.woongjin.thinkmeet.data.Lesson
 import com.woongjin.thinkmeet.data.TeacherSubject
 import com.woongjin.thinkmeet.data.User
@@ -62,5 +65,27 @@ class LessonRecordsTest {
         val schedule = memberSchedules(lessons, "s", now).single()
         assertEquals(MemberSchedule("x", listOf(2, 5), "18:00", "18:40", "2030-01-22", "2030-01-29", 3), schedule)
         assertEquals("매주 화 · 금 18:00 ~ 18:40", scheduleLabel(schedule))
+    }
+
+    @Test fun studentRecordEntriesIncludeAttendedEndedLessonsEvenWithoutSavedCaptures() {
+        val captured = lesson("cap", startsAt = at(7, "07:00"), endedAt = at(7, "07:20"), subject = TeacherSubject("m", "바로셈"), attendance = listOf(stay("s", "07:00", "07:20")))
+        val switchedNoCapture = lesson("nocap", startsAt = at(7, "07:20"), endedAt = at(7, "07:40"), subject = TeacherSubject("k", "국어"), attendance = listOf(stay("s", "07:20", "07:40")))
+        val absent = lesson("absent", startsAt = at(8, "07:00"), endedAt = at(8, "07:40"), attendance = listOf(Attendance("t", at(8, "07:00"), at(8, "07:40"))))
+        val scheduled = lesson("sched", status = "SCHEDULED", startsAt = at(9, "07:00"))
+        val live = lesson("live", status = "LIVE", startsAt = at(10, "07:00"), attendance = listOf(Attendance("s", at(10, "07:00"), null)))
+        val cancelled = lesson("cancel", status = "CANCELLED", startsAt = at(11, "07:00"))
+        val capture = ClassNoteCapture(
+            lesson = ClassNoteLesson("cap", captured.title, captured.startsAt, teacher.name, captured.subject),
+            image = ClassNoteImage("img1", at(7, "07:10")),
+            source = "self",
+        )
+        val entries = studentRecordEntries("s", listOf(captured, switchedNoCapture, absent, scheduled, live, cancelled), listOf(capture))
+        assertEquals(
+            listOf(
+                listOf<Any?>("cap", "바로셈", at(7, "07:10"), "img1"),
+                listOf<Any?>("nocap", "국어", at(7, "07:40"), null),
+            ),
+            entries.map { listOf(it.lesson.id, it.lesson.subject?.name, it.time, it.capture?.image?.id) },
+        )
     }
 }

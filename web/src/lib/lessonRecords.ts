@@ -1,4 +1,4 @@
-import type { Lesson, User } from "../generated/contracts"
+import type { ClassNoteCapture, ClassNoteLesson, Lesson, User } from "../generated/contracts"
 
 /*
  * Lesson records and attendance views derived from the lesson list (no extra API): each lesson already carries
@@ -79,6 +79,33 @@ export function lessonRecord(sitting: Sitting, now: number): LessonRecord | null
 export function teacherRecords(lessons: Lesson[], teacherId: string, now: number): LessonRecord[] {
   return lessonSittings(lessons.filter(lesson => lesson.teacher.id === teacherId))
     .flatMap(sitting => lessonRecord(sitting, now) ?? []).sort((a, b) => b.scheduledStart - a.scheduledStart)
+}
+
+/** One entry in a student's 수업 기록 tab: either a saved screen capture or an attended ended lesson with no captures. */
+export type StudentRecordEntry = { lesson: ClassNoteLesson; time: string; capture?: ClassNoteCapture }
+
+/**
+ * Student's 수업 기록 entries: saved screen captures plus every attended ended lesson that has no capture yet,
+ * so completing a lesson always appears in the student's records and contributes its subject tags.
+ */
+export function studentRecordEntries(userId: string, lessons: Lesson[], captures: ClassNoteCapture[]): StudentRecordEntry[] {
+  const capturedLessons = new Set(captures.map(capture => capture.lesson.id))
+  const completedLessons: StudentRecordEntry[] = lessons
+    .filter(lesson => lesson.status === "ENDED" && !capturedLessons.has(lesson.id) && Boolean(lesson.attendance?.some(row => row.userId === userId)))
+    .map(lesson => ({
+      lesson: {
+        id: lesson.id,
+        title: lesson.title,
+        startsAt: lesson.startsAt,
+        teacherName: lesson.teacher.name,
+        ...(lesson.subject ? { subject: lesson.subject } : {}),
+      },
+      time: lesson.endedAt ?? lesson.startsAt,
+    }))
+  return [
+    ...captures.map(capture => ({ lesson: capture.lesson, time: capture.image.createdAt, capture })),
+    ...completedLessons,
+  ]
 }
 
 /** Asia/Seoul calendar parts of an instant. */

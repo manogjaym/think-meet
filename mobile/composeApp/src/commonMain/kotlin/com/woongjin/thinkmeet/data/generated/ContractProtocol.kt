@@ -6,7 +6,7 @@ class ContractCommand<P>(val type: String, val serializer: kotlinx.serialization
 data class ContractFeature(val id: String, val stage: String, val requiresRevision: Int, val defaultEnabled: Boolean, val platforms: Set<String>)
 
 object ContractProtocol {
-    const val Revision = 23
+    const val Revision = 25
     const val ApiBasePath = "/api/v1"
     const val SocketPath = "/socket.io"
     const val PlatformHeader = "X-ThinkMeet-Platform"
@@ -45,6 +45,8 @@ object ContractProtocol {
         const val ClassroomSchedule = "classroom.schedule"
         const val ClassroomHomework = "classroom.homework"
         const val ClassroomScheduleEdit = "classroom.schedule-edit"
+        const val AppVersionUpdate = "app.version-update"
+        const val ClassroomTrialLesson = "classroom.trial-lesson"
     }
     /** Server error codes from contracts/openapi.json ErrorCode; compare exact values, never substrings. */
     object ErrorCodes {
@@ -182,6 +184,11 @@ object ContractProtocol {
         ContractHttpOperation("saveHomeworkMarking", "PUT", "/api/v1/homework/pages/{id}/marking", "classroom.homework"),
         ContractHttpOperation("replaceLessonSchedule", "PUT", "/api/v1/lesson-schedules/{seriesId}", "classroom.schedule-edit"),
         ContractHttpOperation("cancelLessonSchedule", "DELETE", "/api/v1/lesson-schedules/{seriesId}", "classroom.schedule-edit"),
+        ContractHttpOperation("createTrialLesson", "POST", "/api/v1/trial-lessons", "classroom.trial-lesson"),
+        ContractHttpOperation("getTrialLessonLink", "GET", "/api/v1/lessons/{id}/trial-link", "classroom.trial-lesson"),
+        ContractHttpOperation("rotateTrialLessonLink", "POST", "/api/v1/lessons/{id}/trial-link/rotate", "classroom.trial-lesson"),
+        ContractHttpOperation("getTrialLesson", "GET", "/api/v1/trial/{token}", "classroom.trial-lesson"),
+        ContractHttpOperation("enterTrialLesson", "POST", "/api/v1/trial/{token}/enter", "classroom.trial-lesson"),
     )
     val Features = listOf(
         ContractFeature("classroom.core", "baseline", 0, true, setOf("web", "android", "ios")),
@@ -205,6 +212,8 @@ object ContractProtocol {
         ContractFeature("classroom.schedule", "in-progress", 21, true, setOf("web", "android", "ios")),
         ContractFeature("classroom.homework", "in-progress", 22, true, setOf("web", "android", "ios")),
         ContractFeature("classroom.schedule-edit", "in-progress", 23, true, setOf("web", "android", "ios")),
+        ContractFeature("app.version-update", "in-progress", 24, true, setOf("web", "android", "ios")),
+        ContractFeature("classroom.trial-lesson", "in-progress", 25, true, setOf("web", "android", "ios")),
     )
     private val commandFeatures: Map<String, String?> = mapOf(
         "lesson.start" to "classroom.lesson-modes",

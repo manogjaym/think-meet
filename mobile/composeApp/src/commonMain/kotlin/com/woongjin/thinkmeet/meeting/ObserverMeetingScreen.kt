@@ -113,10 +113,16 @@ fun ObserverMeetingScreen(api: ThinkMeetApi, lesson: Lesson, user: User, onExit:
         CompositionLocalProvider(LocalMeetingCompact provides compact, LocalMeetingViewportWidth provides width,
             LocalMeetingShort provides (maxHeight <= LayoutToken.MeetingShortHeight && !compact), LocalParticipantControls provides null) {
             Column(Modifier.fillMaxSize()) {
+                val activeShare = snapshot?.share
+                val shareLabel = activeShare?.let { share ->
+                    val ownerName = snapshot?.participants?.firstOrNull { it.user.id == share.ownerId }?.user?.name
+                        ?: people.firstOrNull { it.id == share.ownerId }?.name ?: "참여자"
+                    if (share.type == "screen") "$ownerName 님의 화면 공유 중" else "${share.material?.name ?: "수업 자료"} 공유 중"
+                }
                 MeetingHeader(currentLesson, mediaState, socketConnected, snapshot?.serverTime, true, compact, width,
                     instructionPhase = snapshot?.instruction?.phase, instructionStartedAt = snapshot?.instruction?.startedAt,
                     subjectName = currentLesson.subject?.name.takeIf { capabilities.supports(ContractProtocol.FeatureIds.ClassroomSubjects) },
-                    showLayout = false, observer = true, onLayout = {})
+                    showLayout = false, observer = true, shareLabel = shareLabel, onLayout = {})
                 if (privateLesson != null) {
                     val name = people.firstOrNull { it.id == privateLesson.studentId }?.name ?: "학생"
                     PrivateLessonStatus(DesignContent.MeetingPrivateActiveTeacher.replace("{name}", name), Modifier.fillMaxWidth().padding(start = Space.S14, end = Space.S14, bottom = Space.S8))

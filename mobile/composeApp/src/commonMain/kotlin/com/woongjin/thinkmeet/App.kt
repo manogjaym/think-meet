@@ -29,7 +29,10 @@ import androidx.compose.ui.unit.sp
 import com.woongjin.thinkmeet.data.ThinkMeetApi
 import com.woongjin.thinkmeet.data.ClassNoteLesson
 import com.woongjin.thinkmeet.data.TeacherSubject
+import com.woongjin.thinkmeet.data.resolveAppUpdatePrompt
+import com.woongjin.thinkmeet.config.AppVersion
 import com.woongjin.thinkmeet.config.ServerConfig
+import kotlinx.coroutines.launch
 import com.woongjin.thinkmeet.design.*
 import com.woongjin.thinkmeet.design.generated.DesignContent
 import com.woongjin.thinkmeet.design.generated.DesignTokens.Colors as Palette
@@ -55,6 +58,7 @@ fun App() {
         val notesEnabled = capabilities.supports(ContractProtocol.FeatureIds.ClassroomNotes)
         val prejoinEnabled = capabilities.supports(ContractProtocol.FeatureIds.ClassroomPrejoin)
         val scheduleEnabled = capabilities.supports(ContractProtocol.FeatureIds.ClassroomSchedule)
+        val trialEnabled = capabilities.supports(ContractProtocol.FeatureIds.ClassroomTrialLesson)
         val user = state.user
         val attendanceEnabled = user?.isTeacher == true && capabilities.supports(ContractProtocol.FeatureIds.ClassroomAttendance)
         val scheduleEditEnabled = scheduleEnabled && capabilities.supports(ContractProtocol.FeatureIds.ClassroomScheduleEdit)
@@ -64,16 +68,18 @@ fun App() {
         var worksheetStudent by rememberSaveable { mutableStateOf<String?>(null) }
         var worksheetLesson by rememberSaveable { mutableStateOf<String?>(null) }
         var worksheetLabel by rememberSaveable { mutableStateOf("") }
-        // classroom.homework: the multi-shot camera, with the subject the student chose (empty id: no subject).
+        // classroom.homework: the multi-shot camera, with the lesson and subject the student chose (empty id: none/default).
         var homeworkStudent by rememberSaveable { mutableStateOf<String?>(null) }
+        var homeworkLessonId by rememberSaveable { mutableStateOf("") }
         var homeworkSubjectId by rememberSaveable { mutableStateOf("") }
         var homeworkSubjectName by rememberSaveable { mutableStateOf("") }
         val inHomeworkCamera = (route == Route.Home || route is Route.Notes) && user != null && homeworkStudent == user.id
         val inWorksheetCamera = inHomeworkCamera || ((route == Route.Home || route is Route.Notes) && user != null && worksheetStudent == user.id && worksheetLesson != null)
         val worksheetLessons = remember(state.lessons) { state.lessons.map { Triple(it.id, it.status, it.startsAt) } }
         fun closeWorksheetCamera() { worksheetStudent = null; worksheetLesson = null; worksheetLabel = "" }
-        fun openHomeworkCamera(subject: TeacherSubject?) {
+        fun openHomeworkCamera(lesson: ClassNoteLesson?, subject: TeacherSubject?) {
             homeworkStudent = user?.id ?: return
+            homeworkLessonId = lesson?.id.orEmpty()
             homeworkSubjectId = subject?.id.orEmpty()
             homeworkSubjectName = subject?.name.orEmpty()
         }
@@ -83,6 +89,11 @@ fun App() {
             worksheetLabel = lesson.description()
         }
         val inMeeting = route is Route.Meeting || route is Route.Observe
+        val updatePrompt = remember(capabilities.release) {
+            resolveAppUpdatePrompt(AppVersion.NAME, AppVersion.BUILD, capabilities.release)
+        }
+        var dismissedUpdateBuild by rememberSaveable { mutableStateOf<Int?>(null) }
+        val updateDownloadUrl = remember { appUpdateDownloadPath()?.let { "${ServerConfig.ORIGIN}$it" } }
         val pendingLink = AppLinks.code.collectAsState().value
         val snackbar = remember { SnackbarHostState() }
         val savedScreens = rememberSaveableStateHolder()
@@ -106,6 +117,7 @@ fun App() {
         val goBack = {
             when {
                 route is Route.Prejoin && route.fromDetail -> controller.detail()
+                route is Route.TrialCreate -> controller.form()
                 route is Route.Schedule -> if (route.series != null) controller.studentAttendance(route.student) else controller.form()
                 route is Route.Attendance -> controller.attendanceStudents()
                 route is Route.Detail && route.back != null -> controller.back(route.back)
@@ -122,7 +134,7 @@ fun App() {
                     }
                 }
                 user == null -> LoginScreen(state.busy, state.error, controller::login)
-                inHomeworkCamera -> HomeworkCameraScreen(api, user.id, homeworkSubjectId.ifEmpty { null }, homeworkSubjectName.ifEmpty { null }, onClose = { homeworkStudent = null }) {
+                inHomeworkCamera -> HomeworkCameraScreen(api, user.id, homeworkSubjectId.ifEmpty { null }, homeworkSubjectName.ifEmpty { null }, homeworkLessonId.ifEmpty { null }, onClose = { homeworkStudent = null }) {
                     homeworkStudent = null
                     controller.notes(NotesTab.Worksheets)
                 }
@@ -188,7 +200,7 @@ fun App() {
                             Box(Modifier.fillMaxSize().padding(padding).then(if ((shell.rail && mobile) || route is Route.Waiting) Modifier else Modifier.navigationBarsPadding())) {
                                 when (route) {
                                     Route.Home -> savedScreens.SaveableStateProvider("home:${user.id}") { HomeScreen(state, controller, viewport, ::openWorksheetCamera, ::openHomeworkCamera) }
-                                    is Route.Notes -> if (notesEnabled) key(user.id) { ClassNotesScreen(api, route.tab, user.isTeacher, controller::notes, ::openWorksheetCamera, ::openHomeworkCamera) }
+                                    is Route.Notes -> if (notesEnabled) key(user.id) { ClassNotesScreen(api, route.tab, user.isTeacher, user.id, state.lessons, controller::notes, ::openWorksheetCamera, ::openHomeworkCamera) }
                                         else PageColumn { ErrorCard("수업 노트를 이용할 수 없어요.") }
                                     Route.Records -> if (user.isTeacher) key(user.id) { TeacherRecordsScreen(state, user) { controller.open(it, route) } }
                                         else PageColumn { ErrorCard("수업 기록을 이용할 수 없어요.") }
@@ -201,12 +213,14 @@ fun App() {
                                             onEditSchedule = if (scheduleEditEnabled) ({ schedule -> controller.schedule(route.student, schedule) }) else null,
                                             onMakeSchedule = if (scheduleEnabled) ({ controller.schedule(route.student) }) else null)
                                     } else PageColumn { ErrorCard(DesignContent.AttendanceUnavailable) }
-                                    // classroom.schedule: teachers choose a member, make the lessons, and change one scheduled lesson of their own.
-                                    Route.Create, is Route.Schedule, is Route.Edit -> when {
+                                    // classroom.schedule & classroom.trial-lesson: teachers choose a member, create a trial lesson, or change one scheduled lesson.
+                                    Route.Create, Route.TrialCreate, is Route.Schedule, is Route.Edit -> when {
                                         !scheduleEnabled || (!user.isTeacher && route !is Route.Edit) -> ScheduleUnavailableScreen(DesignContent.ScheduleUnavailable, shell.pageHeader)
+                                        route == Route.TrialCreate && !trialEnabled -> ScheduleUnavailableScreen(DesignContent.ScheduleUnavailable, shell.pageHeader)
+                                        route == Route.TrialCreate -> key(user.id) { TrialLessonCreateScreen(state, controller, viewport, goBack, controller::finishTrialCreate) }
                                         route is Route.Schedule && route.series != null && !scheduleEditEnabled -> ScheduleUnavailableScreen(DesignContent.ScheduleUnavailable, shell.pageHeader)
                                         route is Route.Schedule -> key(user.id, route.student.id, route.series?.seriesId) { ScheduleFormScreen(route.student, state, controller, viewport, goBack, route.series) }
-                                        route !is Route.Edit -> key(user.id) { ScheduleMembersScreen(state.students, viewport, goBack, controller::schedule) }
+                                        route !is Route.Edit -> key(user.id) { ScheduleMembersScreen(state.students, viewport, goBack, controller::schedule, if (trialEnabled) controller::trialCreate else null) }
                                         route.lesson.isOwner(user) && route.lesson.status == "SCHEDULED" ->
                                             key(route.lesson.id) { LessonChangeScreen(route.lesson, state, controller, viewport, goBack) }
                                         else -> ScheduleUnavailableScreen(DesignContent.ChangeUnavailable, shell.pageHeader)
@@ -227,6 +241,17 @@ fun App() {
                     }
                     if (!user.isTeacher) StudentDrawer(menuOpen && route == Route.Home, user, route, notesEnabled, mobile, viewport, state.busy, state.error, actions) { menuOpen = false }
                 }
+            }
+            if (updatePrompt != null && !state.loading && !inMeeting && !inWorksheetCamera &&
+                (updatePrompt.forceUpdate || dismissedUpdateBuild != updatePrompt.latestBuild)
+            ) {
+                AppUpdateDialog(
+                    prompt = updatePrompt,
+                    downloadUrl = updateDownloadUrl,
+                    onDownload = { url -> openExternalUrl(url) },
+                    onRetry = { scope.launch { api.refreshCapabilities() } },
+                    onDismiss = { dismissedUpdateBuild = updatePrompt.latestBuild },
+                )
             }
         }
     }
@@ -262,6 +287,8 @@ private fun LoginScreen(busy: Boolean, error: String?, login: (String, String) -
                 PillStyle(if (wide) 62.dp else 60.dp, Corner.R18, if (wide) 21.sp else 20.sp, 16.dp), enabled = canSubmit)
             Spacer(Modifier.height(14.dp))
             Text(DesignContent.LoginHelp, Modifier.fillMaxWidth(), style = designText(14.5.sp), color = Palette.MutedAlt, textAlign = TextAlign.Center)
+            Spacer(Modifier.height(10.dp))
+            Text("v${AppVersion.NAME}", Modifier.fillMaxWidth(), style = designText(12.sp, DesignWeight.Medium), color = Palette.DisabledText, textAlign = TextAlign.Center)
         }
         if (wide) Row(Modifier.fillMaxSize()) {
             Column(Modifier.width(LayoutToken.LoginBrandWidth).fillMaxHeight().background(gradient).statusBarsPadding().padding(horizontal = 64.dp),

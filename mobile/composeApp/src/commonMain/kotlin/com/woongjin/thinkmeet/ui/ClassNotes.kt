@@ -162,7 +162,7 @@ private fun ImagePlaceholder(content: @Composable () -> Unit) {
 /** The student home card "숙제 제출": submit a worksheet photo, open the lesson records, and the sent-homework archive (web: ClassNotesHome). */
 @Composable
 internal fun ClassNotesHome(api: ThinkMeetApi, refreshKey: Any, phone: Boolean, modifier: Modifier, onTab: (NotesTab) -> Unit, onCamera: (ClassNoteLesson) -> Unit,
-    onHomeworkCamera: (TeacherSubject?) -> Unit) {
+    onHomeworkCamera: (ClassNoteLesson?, TeacherSubject?) -> Unit) {
     var retry by remember { mutableIntStateOf(0) }
     // classroom.homework replaces the single photo with a homework of several photos and a chosen subject.
     val homeworkEnabled = api.capabilities.collectAsState().value.supports(ContractProtocol.FeatureIds.ClassroomHomework)
@@ -184,9 +184,10 @@ internal fun ClassNotesHome(api: ThinkMeetApi, refreshKey: Any, phone: Boolean, 
         Text(Copy.HomeworkBody, Modifier.padding(start = if (phone) 4.dp else 8.dp, end = if (phone) 4.dp else 8.dp, bottom = if (phone) 0.dp else 4.dp),
             style = designText(if (phone) 14.sp else 18.sp, DesignWeight.Medium), color = Palette.MutedAlt)
         val teacherName = if (homeworkEnabled) homework.target.value?.teacherName else lesson?.teacherName
+        val homeworkLesson = homework.target.value?.lesson
         val loadError = if (homeworkEnabled) homework.target.error else target.error
         val loaded = if (homeworkEnabled) homework.target.value != null else target.value != null
-        val targetText = teacherName?.let { Copy.HomeworkTargetTeacher.replace("{name}", it) } ?: loadError
+        val targetText = (if (homeworkEnabled && homeworkLesson != null) homeworkLessonSummary(homeworkLesson) else teacherName?.let { Copy.HomeworkTargetTeacher.replace("{name}", it) }) ?: loadError
             ?: if (!loaded) "제출할 수업을 확인하고 있어요." else if (homeworkEnabled) Copy.HomeworkNoTarget else Copy.NotesTargetEmpty
         gap()
         HomeworkRow("book", Palette.SubjectPaper, Copy.NotesSubmit, targetText, phone) {
@@ -296,8 +297,8 @@ private fun NotesSegment(tab: NotesTab, fill: Boolean, worksheets: String = Copy
 }
 
 @Composable
-internal fun ClassNotesScreen(api: ThinkMeetApi, tab: NotesTab, teacher: Boolean, onTab: (NotesTab) -> Unit, onCamera: (ClassNoteLesson) -> Unit,
-    onHomeworkCamera: (TeacherSubject?) -> Unit) {
+internal fun ClassNotesScreen(api: ThinkMeetApi, tab: NotesTab, teacher: Boolean, userId: String, lessons: List<Lesson>, onTab: (NotesTab) -> Unit, onCamera: (ClassNoteLesson) -> Unit,
+    onHomeworkCamera: (ClassNoteLesson?, TeacherSubject?) -> Unit) {
     var targetRetry by remember { mutableIntStateOf(0) }
     var submitInfo by remember { mutableStateOf(false) }
     val homeworkEnabled = api.capabilities.collectAsState().value.supports(ContractProtocol.FeatureIds.ClassroomHomework)
@@ -321,7 +322,7 @@ internal fun ClassNotesScreen(api: ThinkMeetApi, tab: NotesTab, teacher: Boolean
             NotesSegment(tab, false, worksheets, onTab)
             if (showSubmit) submit(Modifier)
         }
-        if (tab != NotesTab.Worksheets) CaptureArchive(api, teacher)
+        if (tab != NotesTab.Worksheets) CaptureArchive(api, teacher, userId, lessons)
         else if (!homeworkEnabled) WorksheetArchive(api, teacher)
         else if (teacher) TeacherHomework(api) else HomeworkArchive(api, homework.start)
     }
@@ -536,7 +537,7 @@ private fun WorksheetCorrection(api: ThinkMeetApi, row: ClassNoteWorksheet, onSa
 private class RecordEntry(val lesson: ClassNoteLesson, val time: String, val capture: ClassNoteCapture? = null, val recording: LessonRecording? = null)
 
 @Composable
-private fun CaptureArchive(api: ThinkMeetApi, teacher: Boolean) {
+private fun CaptureArchive(api: ThinkMeetApi, teacher: Boolean, userId: String, lessons: List<Lesson>) {
     var title by remember { mutableStateOf("") }
     var retry by remember { mutableIntStateOf(0) }
     var selected by remember { mutableStateOf<List<ClassNoteCapture>?>(null) }
@@ -549,7 +550,8 @@ private fun CaptureArchive(api: ThinkMeetApi, teacher: Boolean) {
     val recordingsEnabled = teacher && api.capabilities.collectAsState().value.supports(ContractProtocol.FeatureIds.ClassroomRecording)
     val recordings = loadNote("recordings:$recordingsEnabled", retry) { if (recordingsEnabled) api.recordings() else emptyList() }
     val entries = if (list.value == null || recordings.value == null) null else
-        list.value.map { RecordEntry(it.lesson, it.image.createdAt, capture = it) } +
+        (if (teacher) list.value.map { RecordEntry(it.lesson, it.image.createdAt, capture = it) }
+        else studentRecordEntries(userId, lessons, list.value).map { RecordEntry(it.lesson, it.time, capture = it.capture) }) +
             recordings.value.mapNotNull { recording -> recording.lesson?.takeIf { recording.status == "ready" }?.let { RecordEntry(it, recording.startedAt, recording = recording) } }
     val sources = if (teacher) listOf("self") else listOf("self", "teacher")
     // Newest first, so a lesson that only has a recording sorts like one with saved screens.
@@ -564,7 +566,7 @@ private fun CaptureArchive(api: ThinkMeetApi, teacher: Boolean) {
         val lessonVideos = rows.mapNotNull { it.recording }
         NotesCard(modifier, gap = Space.S12) {
             Text("${dateLabel(lesson.startsAt)} · ${if (teacher) lesson.title else Copy.NotesLessonOneToOne}", style = MaterialTheme.typography.bodyLarge, fontWeight = DesignWeight.Bold, color = Palette.Ink)
-            val subjects = rows.mapNotNull { it.lesson.subject?.name }.distinct()
+            val subjects = rows.sortedBy { runCatching { Instant.parse(it.lesson.startsAt) }.getOrNull() }.mapNotNull { it.lesson.subject?.name }.distinct()
             if (!teacher && subjects.isNotEmpty()) Row(horizontalArrangement = Arrangement.spacedBy(Space.S6)) {
                 subjects.forEach {
                     Text(it, Modifier.background(Palette.SubjectPendingSurface, RoundedCornerShape(Radius.R8)).padding(horizontal = Space.S10, vertical = Space.S2),

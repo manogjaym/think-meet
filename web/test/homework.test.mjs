@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import test from "node:test"
-import { filterHomework, homeworkSubjects, strokeNear } from "../src/lib/homeworkLogic.ts"
+import { filterHomework, homeworkDefaultLesson, homeworkSubjects, homeworkSubjectsForLesson, homeworkTargetLessons, strokeNear } from "../src/lib/homeworkLogic.ts"
 
 test("the eraser reaches a stroke between its sampled points, and a single dot", () => {
   // A fast stroke has few points: the middle of a long segment must still count.
@@ -21,4 +21,18 @@ test("homework is filtered by subject, with a separate bucket for homework witho
   assert.deepEqual(filterHomework(items, "").map(row => row.id), ["a", "b", "c", "d"])
   assert.deepEqual(filterHomework(items, "math").map(row => row.id), ["a", "d"])
   assert.deepEqual(filterHomework(items, "none").map(row => row.id), ["b"])
+})
+
+test("homework target defaults to the last lesson and resolves subjects when switching lessons", () => {
+  const math = { id: "math", name: "바로셈" }
+  const korean = { id: "korean", name: "국어" }
+  const english = { id: "english", name: "영어" }
+  const last = { id: "l2", title: "수업 2", startsAt: "2026-12-15T09:00:00Z", teacherName: "윤지아", subject: korean }
+  const earlier = { id: "l1", title: "수업 1", startsAt: "2026-12-12T09:00:00Z", teacherName: "윤지아", subject: math }
+  const other = { id: "l3", title: "영어 수업", startsAt: "2026-12-10T09:00:00Z", teacherName: "김영희", subject: english }
+  const target = { teacherName: "윤지아", subjects: [korean, math], lesson: last, lessons: [last, earlier, other] }
+  assert.equal(homeworkDefaultLesson(target)?.id, "l2")
+  assert.deepEqual(homeworkTargetLessons(target).map(item => item.id), ["l2", "l1", "l3"])
+  assert.deepEqual(homeworkSubjectsForLesson(target, earlier).map(item => item.id), ["math", "korean"])
+  assert.deepEqual(homeworkSubjectsForLesson(target, other).map(item => item.id), ["english"])
 })

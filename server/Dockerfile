@@ -6,6 +6,7 @@ RUN npm ci
 COPY prisma ./prisma
 RUN npx prisma generate
 COPY tsconfig*.json ./
+COPY version.json ./
 COPY src ./src
 RUN npm run build
 EXPOSE 3000

@@ -2,7 +2,7 @@ import 'reflect-metadata'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
-import { groupHomework, Homework, strokesInput } from '../src/homework'
+import { groupHomework, Homework, selectHomeworkLessons, strokesInput } from '../src/homework'
 
 const at = (minute: number) => new Date(Date.UTC(2026, 11, 12, 1, minute))
 function page(over: Record<string, unknown>) {
@@ -46,4 +46,25 @@ test('only the receiving teacher reaches a homework, and strokes are validated',
   assert.ok(strokesInput.safeParse([{ color: '#e5484d', width: 0.004, points: [0.1, 0.1, 0.2, 0.2] }]).success)
   assert.equal(strokesInput.safeParse([{ color: 'red', width: 0.004, points: [0.1, 0.1] }]).success, false)
   assert.equal(strokesInput.safeParse([{ color: '#e5484d', width: 0.004, points: [0.1] }]).success, false)
+})
+
+test('default homework lesson prefers the most recently completed attended lesson and keeps alternatives selectable', () => {
+  const now = new Date('2026-12-16T00:00:00Z')
+  const candidate = (id: string, status: string, startsAt: string, endedAt: string | null = null) =>
+    ({ id, status, startsAt: new Date(startsAt), startedAt: null, endedAt: endedAt ? new Date(endedAt) : null })
+  const olderEnded = candidate('older', 'ENDED', '2026-12-12T07:00:00Z', '2026-12-12T07:40:00Z')
+  const latestEnded = candidate('latest', 'ENDED', '2026-12-15T07:00:00Z', '2026-12-15T07:40:00Z')
+  const absentEnded = candidate('absent', 'ENDED', '2026-12-15T09:00:00Z', '2026-12-15T09:40:00Z')
+  const live = candidate('live', 'LIVE', '2026-12-16T00:00:00Z')
+  const nextScheduled = candidate('next', 'SCHEDULED', '2026-12-18T07:00:00Z')
+  const farScheduled = candidate('far', 'SCHEDULED', '2026-12-25T07:00:00Z')
+
+  const picked = selectHomeworkLessons([olderEnded, absentEnded, farScheduled, nextScheduled, live, latestEnded], new Set(['older', 'latest']), now)
+  assert.equal(picked.defaultLesson?.id, 'latest')
+  assert.deepEqual(picked.selectable.map(item => item.id), ['latest', 'older', 'absent', 'live', 'next'])
+
+  // When a student has not completed any lesson yet, fall back to upcoming scheduled.
+  const onlyScheduled = selectHomeworkLessons([farScheduled, nextScheduled], new Set(), now)
+  assert.equal(onlyScheduled.defaultLesson?.id, 'next')
+  assert.deepEqual(onlyScheduled.selectable.map(item => item.id), ['next'])
 })

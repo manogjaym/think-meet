@@ -12,7 +12,7 @@ import { CurrentUser } from './auth-guard'
 // AuthGuard runs before these interceptors, so an anonymous upload is rejected before the body is read.
 const upload = (fieldSize: number) => FileInterceptor('file', {
   storage: diskStorage({ destination: tmpdir(), filename: (_req, _file, callback) => callback(null, `think-meet-homework-${randomUUID()}`) }),
-  limits: { fileSize: CLASS_NOTE_IMAGE_LIMIT, files: 1, fields: 4, fieldSize, parts: 6 },
+  limits: { fileSize: CLASS_NOTE_IMAGE_LIMIT, files: 1, fields: 5, fieldSize, parts: 7 },
 })
 const PageUpload = upload(128)
 // The marking carries its pen strokes as JSON next to the flattened image.

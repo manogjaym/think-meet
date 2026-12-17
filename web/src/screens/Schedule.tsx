@@ -7,6 +7,7 @@ import { REPEAT_WEEKDAYS, shortDate, weekdayOf } from "../lib/lessonRepeat"
 import { LESSON_MINUTES, conflictOf, defaultPlan, endTimeOf, freeTimes, instantOf, planConflicts, planDates, planProblem, planUntil, scheduleInput, type SchedulePlan } from "../lib/lessonSchedule"
 import { dateLabel, koreaDate, monthGrid } from "../lib/schedule"
 import "../schedule.css"
+import "../trial.css"
 
 type Lesson = ReturnType<typeof displayLesson>
 const fill = (text: string, values: Record<string, string | number>) => text.replace(/\{(\w+)\}/g, (_, key: string) => String(values[key] ?? ""))
@@ -35,7 +36,7 @@ function PageHead({ title, onBack, children }: { title: string; onBack: () => vo
   )
 }
 
-export function ScheduleMembers({ students, onPick, onBack }: { students: User[]; onPick: (student: User) => void; onBack: () => void }) {
+export function ScheduleMembers({ students, onPick, onTrial, onBack }: { students: User[]; onPick: (student: User) => void; onTrial?: () => void; onBack: () => void }) {
   const [search, setSearch] = useState("")
   const [initial, setInitial] = useState("")
   const sorted = useMemo(() => [...students].sort(byMemberName), [students])
@@ -43,7 +44,14 @@ export function ScheduleMembers({ students, onPick, onBack }: { students: User[]
   const shown = sorted.filter(student => student.name.includes(search.trim()) && (!initial || initialOf(student.name) === initial))
   return (
     <main className="schedule-page">
-      <PageHead title={copy.scheduleMembersTitle} onBack={onBack} />
+      <PageHead title={copy.scheduleMembersTitle} onBack={onBack}>
+        {onTrial && (
+          <button type="button" className="trial-head-action" onClick={onTrial}>
+            <Icon name="plus" size={18} />
+            {copy.trialCreateAction}
+          </button>
+        )}
+      </PageHead>
       <p className="schedule-hint"><Icon name="users" size={18} />{copy.scheduleMembersHint}</p>
       <div className="member-filters">
         <label className="member-search">

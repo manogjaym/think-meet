@@ -14,6 +14,24 @@ internal const val CapabilityRefreshIntervalMillis = CapabilityRefreshMillis / 2
 /** Server capability data is advisory; every mutation still relies on server authorization. */
 enum class CapabilitySource { Baseline, Server, Unavailable }
 
+/** Update notice shown when this app's build number is lower than the server's latest release. */
+data class AppUpdatePrompt(
+    val currentVersion: String,
+    val latestVersion: String,
+    val latestBuild: Int,
+    val forceUpdate: Boolean,
+)
+
+internal fun resolveAppUpdatePrompt(currentVersion: String, currentBuild: Int, release: AppReleaseInfo?): AppUpdatePrompt? {
+    if (release == null || currentBuild >= release.build) return null
+    return AppUpdatePrompt(
+        currentVersion = currentVersion,
+        latestVersion = release.version,
+        latestBuild = release.build,
+        forceUpdate = release.forceUpdate,
+    )
+}
+
 @ConsistentCopyVisibility
 data class FeatureCapabilities internal constructor(
     val contractRevision: Int?,
@@ -22,6 +40,7 @@ data class FeatureCapabilities internal constructor(
     private val baselineFeatures: Set<String>,
     private val deniedBaselineFeatures: Set<String> = emptySet(),
     private val expiresAt: TimeMark? = null,
+    val release: AppReleaseInfo? = null,
 ) {
     fun supports(feature: String): Boolean =
         ContractProtocol.isKnownFeature(feature) && feature in
@@ -68,6 +87,7 @@ data class FeatureCapabilities internal constructor(
                 baselineFeatures = baseline - blocked,
                 deniedBaselineFeatures = blocked,
                 expiresAt = TimeSource.Monotonic.markNow() + CapabilityRefreshMillis.milliseconds,
+                release = response.release,
             )
         }
     }

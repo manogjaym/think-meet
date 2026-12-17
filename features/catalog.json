@@ -648,50 +648,134 @@
       "stage": "in-progress",
       "requiresRevision": 11,
       "defaultEnabled": true,
-      "platforms": ["web", "android", "ios"],
+      "platforms": [
+        "web",
+        "android",
+        "ios"
+      ],
       "spec": "classroom-textbook-picker.md",
       "contracts": {
         "operations": [],
         "events": [],
-        "commands": ["document.open"]
+        "commands": [
+          "document.open"
+        ]
       },
       "implementation": {
-        "server": {"status": "done", "files": ["server/src/lessons.ts", "server/src/gateway.ts"]},
-        "web": {"status": "done", "files": ["web/src/screens/Meeting.tsx", "web/src/components/meeting/TextbookPicker.tsx"]},
-        "android": {"status": "done", "files": ["mobile/composeApp/src/commonMain/kotlin/com/woongjin/thinkmeet/meeting/TextbookPicker.kt", "mobile/composeApp/src/androidMain/kotlin/com/woongjin/thinkmeet/platform/AndroidTextbookPreview.kt"]},
-        "ios": {"status": "done", "files": ["mobile/composeApp/src/commonMain/kotlin/com/woongjin/thinkmeet/meeting/TextbookPicker.kt", "mobile/composeApp/src/iosMain/kotlin/com/woongjin/thinkmeet/platform/IosTextbookPreview.kt"]}
+        "server": {
+          "status": "done",
+          "files": [
+            "server/src/lessons.ts",
+            "server/src/gateway.ts"
+          ]
+        },
+        "web": {
+          "status": "done",
+          "files": [
+            "web/src/screens/Meeting.tsx",
+            "web/src/components/meeting/TextbookPicker.tsx"
+          ]
+        },
+        "android": {
+          "status": "done",
+          "files": [
+            "mobile/composeApp/src/commonMain/kotlin/com/woongjin/thinkmeet/meeting/TextbookPicker.kt",
+            "mobile/composeApp/src/androidMain/kotlin/com/woongjin/thinkmeet/platform/AndroidTextbookPreview.kt"
+          ]
+        },
+        "ios": {
+          "status": "done",
+          "files": [
+            "mobile/composeApp/src/commonMain/kotlin/com/woongjin/thinkmeet/meeting/TextbookPicker.kt",
+            "mobile/composeApp/src/iosMain/kotlin/com/woongjin/thinkmeet/platform/IosTextbookPreview.kt"
+          ]
+        }
       },
       "verification": {
         "server": {
           "status": "passed",
-          "checks": ["server/test/remote-assistance.test.ts"],
-          "evidence": ["features/evidence/classroom-textbook-picker.md"]
+          "checks": [
+            "server/test/remote-assistance.test.ts"
+          ],
+          "evidence": [
+            "features/evidence/classroom-textbook-picker.md"
+          ]
         },
         "web": {
           "status": "passed",
-          "checks": ["web/e2e/meeting.spec.ts", "web/e2e/devices.spec.ts"],
-          "evidence": ["features/evidence/classroom-textbook-picker.md"],
+          "checks": [
+            "web/e2e/meeting.spec.ts",
+            "web/e2e/devices.spec.ts"
+          ],
+          "evidence": [
+            "features/evidence/classroom-textbook-picker.md"
+          ],
           "screens": {
-            "phone": {"status": "passed", "evidence": ["features/evidence/classroom-textbook-picker/web-phone-picker.png", "features/evidence/classroom-textbook-picker/web-phone-annotation.png"]},
-            "tablet": {"status": "passed", "evidence": ["features/evidence/classroom-textbook-picker/web-tablet-picker.png", "features/evidence/classroom-textbook-picker/web-tablet-annotation.png"]}
+            "phone": {
+              "status": "passed",
+              "evidence": [
+                "features/evidence/classroom-textbook-picker/web-phone-picker.png",
+                "features/evidence/classroom-textbook-picker/web-phone-annotation.png"
+              ]
+            },
+            "tablet": {
+              "status": "passed",
+              "evidence": [
+                "features/evidence/classroom-textbook-picker/web-tablet-picker.png",
+                "features/evidence/classroom-textbook-picker/web-tablet-annotation.png"
+              ]
+            }
           }
         },
         "android": {
           "status": "passed",
-          "checks": ["mobile/composeApp/src/androidInstrumentedTest/kotlin/com/woongjin/thinkmeet/NativeSmokeTest.kt"],
-          "evidence": ["features/evidence/classroom-textbook-picker.md"],
+          "checks": [
+            "mobile/composeApp/src/androidInstrumentedTest/kotlin/com/woongjin/thinkmeet/NativeSmokeTest.kt"
+          ],
+          "evidence": [
+            "features/evidence/classroom-textbook-picker.md"
+          ],
           "screens": {
-            "phone": {"status": "passed", "evidence": ["features/evidence/classroom-textbook-picker/android-phone-picker.png", "features/evidence/classroom-textbook-picker/android-phone-annotation.png"]},
-            "tablet": {"status": "passed", "evidence": ["features/evidence/classroom-textbook-picker/android-tablet-picker.png", "features/evidence/classroom-textbook-picker/android-tablet-annotation.png"]}
+            "phone": {
+              "status": "passed",
+              "evidence": [
+                "features/evidence/classroom-textbook-picker/android-phone-picker.png",
+                "features/evidence/classroom-textbook-picker/android-phone-annotation.png"
+              ]
+            },
+            "tablet": {
+              "status": "passed",
+              "evidence": [
+                "features/evidence/classroom-textbook-picker/android-tablet-picker.png",
+                "features/evidence/classroom-textbook-picker/android-tablet-annotation.png"
+              ]
+            }
           }
         },
         "ios": {
           "status": "passed",
-          "checks": ["mobile/iosApp/Tests/TextbookSmoke.swift", "features/classroom-textbook-picker.md"],
-          "evidence": ["features/evidence/classroom-textbook-picker.md"],
+          "checks": [
+            "mobile/iosApp/Tests/TextbookSmoke.swift",
+            "features/classroom-textbook-picker.md"
+          ],
+          "evidence": [
+            "features/evidence/classroom-textbook-picker.md"
+          ],
           "screens": {
-            "phone": {"status": "passed", "evidence": ["features/evidence/classroom-textbook-picker/ios-phone-picker.png", "features/evidence/classroom-textbook-picker/ios-phone-annotation.png"]},
-            "tablet": {"status": "passed", "evidence": ["features/evidence/classroom-textbook-picker/ios-tablet-picker.png", "features/evidence/classroom-textbook-picker/ios-tablet-annotation.png"]}
+            "phone": {
+              "status": "passed",
+              "evidence": [
+                "features/evidence/classroom-textbook-picker/ios-phone-picker.png",
+                "features/evidence/classroom-textbook-picker/ios-phone-annotation.png"
+              ]
+            },
+            "tablet": {
+              "status": "passed",
+              "evidence": [
+                "features/evidence/classroom-textbook-picker/ios-tablet-picker.png",
+                "features/evidence/classroom-textbook-picker/ios-tablet-annotation.png"
+              ]
+            }
           }
         }
       }
@@ -702,20 +786,89 @@
       "stage": "in-progress",
       "requiresRevision": 13,
       "defaultEnabled": true,
-      "platforms": ["web", "android", "ios"],
+      "platforms": [
+        "web",
+        "android",
+        "ios"
+      ],
       "spec": "meeting-participant-controls.md",
-      "contracts": {"operations": [], "events": ["participant.media"], "commands": ["participant.control"]},
+      "contracts": {
+        "operations": [],
+        "events": [
+          "participant.media"
+        ],
+        "commands": [
+          "participant.control"
+        ]
+      },
       "implementation": {
-        "server": {"status": "done", "files": ["server/src/lesson/commands.ts", "server/src/lesson/annotations.ts", "server/src/gateway.ts"]},
-        "web": {"status": "done", "files": ["web/src/components/meeting/ParticipantControls.tsx", "web/src/components/meeting/VideoTile.tsx", "web/src/lib/useMeeting.ts", "web/src/screens/Meeting.tsx"]},
-        "android": {"status": "done", "files": ["mobile/composeApp/src/commonMain/kotlin/com/woongjin/thinkmeet/meeting/ParticipantControls.kt", "mobile/composeApp/src/commonMain/kotlin/com/woongjin/thinkmeet/meeting/MeetingScreen.kt", "mobile/composeApp/src/commonMain/kotlin/com/woongjin/thinkmeet/data/MeetingRealtime.kt"]},
-        "ios": {"status": "done", "files": ["mobile/composeApp/src/commonMain/kotlin/com/woongjin/thinkmeet/meeting/ParticipantControls.kt", "mobile/composeApp/src/commonMain/kotlin/com/woongjin/thinkmeet/meeting/MeetingScreen.kt", "mobile/composeApp/src/commonMain/kotlin/com/woongjin/thinkmeet/data/MeetingRealtime.kt"]}
+        "server": {
+          "status": "done",
+          "files": [
+            "server/src/lesson/commands.ts",
+            "server/src/lesson/annotations.ts",
+            "server/src/gateway.ts"
+          ]
+        },
+        "web": {
+          "status": "done",
+          "files": [
+            "web/src/components/meeting/ParticipantControls.tsx",
+            "web/src/components/meeting/VideoTile.tsx",
+            "web/src/lib/useMeeting.ts",
+            "web/src/screens/Meeting.tsx"
+          ]
+        },
+        "android": {
+          "status": "done",
+          "files": [
+            "mobile/composeApp/src/commonMain/kotlin/com/woongjin/thinkmeet/meeting/ParticipantControls.kt",
+            "mobile/composeApp/src/commonMain/kotlin/com/woongjin/thinkmeet/meeting/MeetingScreen.kt",
+            "mobile/composeApp/src/commonMain/kotlin/com/woongjin/thinkmeet/data/MeetingRealtime.kt"
+          ]
+        },
+        "ios": {
+          "status": "done",
+          "files": [
+            "mobile/composeApp/src/commonMain/kotlin/com/woongjin/thinkmeet/meeting/ParticipantControls.kt",
+            "mobile/composeApp/src/commonMain/kotlin/com/woongjin/thinkmeet/meeting/MeetingScreen.kt",
+            "mobile/composeApp/src/commonMain/kotlin/com/woongjin/thinkmeet/data/MeetingRealtime.kt"
+          ]
+        }
       },
       "verification": {
-        "server": {"status": "passed", "checks": ["server/test/remote-assistance.test.ts"], "evidence": ["features/evidence/meeting-participant-controls.md"]},
-        "web": {"status": "pending", "checks": ["web/e2e/participant-controls.spec.ts"], "evidence": ["features/evidence/meeting-participant-controls.md"]},
-        "android": {"status": "pending", "checks": ["mobile/composeApp/src/androidInstrumentedTest/kotlin/com/woongjin/thinkmeet/ParticipantControlsTest.kt"], "evidence": ["features/evidence/meeting-participant-controls.md"]},
-        "ios": {"status": "pending", "checks": [], "evidence": []}
+        "server": {
+          "status": "passed",
+          "checks": [
+            "server/test/remote-assistance.test.ts"
+          ],
+          "evidence": [
+            "features/evidence/meeting-participant-controls.md"
+          ]
+        },
+        "web": {
+          "status": "pending",
+          "checks": [
+            "web/e2e/participant-controls.spec.ts"
+          ],
+          "evidence": [
+            "features/evidence/meeting-participant-controls.md"
+          ]
+        },
+        "android": {
+          "status": "pending",
+          "checks": [
+            "mobile/composeApp/src/androidInstrumentedTest/kotlin/com/woongjin/thinkmeet/ParticipantControlsTest.kt"
+          ],
+          "evidence": [
+            "features/evidence/meeting-participant-controls.md"
+          ]
+        },
+        "ios": {
+          "status": "pending",
+          "checks": [],
+          "evidence": []
+        }
       }
     },
     {
@@ -724,18 +877,55 @@
       "stage": "in-progress",
       "requiresRevision": 14,
       "defaultEnabled": true,
-      "platforms": ["web", "android", "ios"],
+      "platforms": [
+        "web",
+        "android",
+        "ios"
+      ],
       "spec": "classroom-recording.md",
       "contracts": {
-        "operations": ["createLessonRecording", "listLessonRecordings", "uploadLessonRecordingChunk", "getLessonRecordingContent"],
+        "operations": [
+          "createLessonRecording",
+          "listLessonRecordings",
+          "uploadLessonRecordingChunk",
+          "getLessonRecordingContent"
+        ],
         "events": [],
         "commands": []
       },
       "implementation": {
-        "server": {"status": "done", "files": ["server/src/recordings.ts", "server/src/http/recordings.controller.ts"]},
-        "web": {"status": "done", "files": ["web/src/lib/lessonRecording.ts", "web/src/lib/recordingUploads.ts", "web/src/components/LessonRecordings.tsx", "web/src/screens/Join.tsx", "web/src/screens/ClassNotes.tsx"]},
-        "android": {"status": "done", "files": ["mobile/composeApp/src/androidMain/kotlin/com/woongjin/thinkmeet/platform/AndroidRecording.kt", "mobile/composeApp/src/commonMain/kotlin/com/woongjin/thinkmeet/ui/RecordingUploads.kt", "mobile/composeApp/src/commonMain/kotlin/com/woongjin/thinkmeet/ui/ClassNotes.kt"]},
-        "ios": {"status": "done", "files": ["mobile/iosApp/ThinkMeet/LessonRecorder.swift", "mobile/composeApp/src/iosMain/kotlin/com/woongjin/thinkmeet/platform/IosRecording.kt"]}
+        "server": {
+          "status": "done",
+          "files": [
+            "server/src/recordings.ts",
+            "server/src/http/recordings.controller.ts"
+          ]
+        },
+        "web": {
+          "status": "done",
+          "files": [
+            "web/src/lib/lessonRecording.ts",
+            "web/src/lib/recordingUploads.ts",
+            "web/src/components/LessonRecordings.tsx",
+            "web/src/screens/Join.tsx",
+            "web/src/screens/ClassNotes.tsx"
+          ]
+        },
+        "android": {
+          "status": "done",
+          "files": [
+            "mobile/composeApp/src/androidMain/kotlin/com/woongjin/thinkmeet/platform/AndroidRecording.kt",
+            "mobile/composeApp/src/commonMain/kotlin/com/woongjin/thinkmeet/ui/RecordingUploads.kt",
+            "mobile/composeApp/src/commonMain/kotlin/com/woongjin/thinkmeet/ui/ClassNotes.kt"
+          ]
+        },
+        "ios": {
+          "status": "done",
+          "files": [
+            "mobile/iosApp/ThinkMeet/LessonRecorder.swift",
+            "mobile/composeApp/src/iosMain/kotlin/com/woongjin/thinkmeet/platform/IosRecording.kt"
+          ]
+        }
       },
       "verification": {}
     },
@@ -745,7 +935,11 @@
       "stage": "in-progress",
       "requiresRevision": 15,
       "defaultEnabled": true,
-      "platforms": ["web", "android", "ios"],
+      "platforms": [
+        "web",
+        "android",
+        "ios"
+      ],
       "spec": "lesson-subjects.md",
       "contracts": {
         "operations": [],
@@ -753,10 +947,39 @@
         "commands": []
       },
       "implementation": {
-        "server": {"status": "done", "files": ["server/src/lessons.ts", "server/src/materials.ts", "server/src/class-notes.ts", "server/src/http/materials.controller.ts"]},
-        "web": {"status": "done", "files": ["web/src/screens/Lessons.tsx", "web/src/components/meeting/SidePanel.tsx", "web/src/screens/ClassNotes.tsx"]},
-        "android": {"status": "done", "files": ["mobile/composeApp/src/commonMain/kotlin/com/woongjin/thinkmeet/ui/LessonScreens.kt", "mobile/composeApp/src/commonMain/kotlin/com/woongjin/thinkmeet/meeting/MeetingPanels.kt", "mobile/composeApp/src/commonMain/kotlin/com/woongjin/thinkmeet/ui/ClassNotes.kt"]},
-        "ios": {"status": "done", "files": ["mobile/composeApp/src/commonMain/kotlin/com/woongjin/thinkmeet/ui/LessonScreens.kt", "mobile/composeApp/src/commonMain/kotlin/com/woongjin/thinkmeet/meeting/MeetingPanels.kt", "mobile/composeApp/src/commonMain/kotlin/com/woongjin/thinkmeet/ui/ClassNotes.kt"]}
+        "server": {
+          "status": "done",
+          "files": [
+            "server/src/lessons.ts",
+            "server/src/materials.ts",
+            "server/src/class-notes.ts",
+            "server/src/http/materials.controller.ts"
+          ]
+        },
+        "web": {
+          "status": "done",
+          "files": [
+            "web/src/screens/Lessons.tsx",
+            "web/src/components/meeting/SidePanel.tsx",
+            "web/src/screens/ClassNotes.tsx"
+          ]
+        },
+        "android": {
+          "status": "done",
+          "files": [
+            "mobile/composeApp/src/commonMain/kotlin/com/woongjin/thinkmeet/ui/LessonScreens.kt",
+            "mobile/composeApp/src/commonMain/kotlin/com/woongjin/thinkmeet/meeting/MeetingPanels.kt",
+            "mobile/composeApp/src/commonMain/kotlin/com/woongjin/thinkmeet/ui/ClassNotes.kt"
+          ]
+        },
+        "ios": {
+          "status": "done",
+          "files": [
+            "mobile/composeApp/src/commonMain/kotlin/com/woongjin/thinkmeet/ui/LessonScreens.kt",
+            "mobile/composeApp/src/commonMain/kotlin/com/woongjin/thinkmeet/meeting/MeetingPanels.kt",
+            "mobile/composeApp/src/commonMain/kotlin/com/woongjin/thinkmeet/ui/ClassNotes.kt"
+          ]
+        }
       },
       "verification": {}
     },
@@ -766,7 +989,11 @@
       "stage": "in-progress",
       "requiresRevision": 16,
       "defaultEnabled": true,
-      "platforms": ["web", "android", "ios"],
+      "platforms": [
+        "web",
+        "android",
+        "ios"
+      ],
       "spec": "meeting-remote-annotation.md",
       "contracts": {
         "operations": [],
@@ -774,10 +1001,39 @@
         "commands": []
       },
       "implementation": {
-        "server": {"status": "done", "files": ["server/src/assistance.ts", "server/src/lesson/annotations.ts", "server/src/lesson/assistance-commands.ts", "server/src/gateway.ts"]},
-        "web": {"status": "done", "files": ["web/src/components/meeting/SharedStage.tsx", "web/src/lib/remoteAssistance.ts"]},
-        "android": {"status": "done", "files": ["mobile/composeApp/src/commonMain/kotlin/com/woongjin/thinkmeet/meeting/SharedStage.kt", "mobile/composeApp/src/commonMain/kotlin/com/woongjin/thinkmeet/meeting/RemoteAssistanceSession.kt", "mobile/composeApp/src/commonMain/kotlin/com/woongjin/thinkmeet/platform/StudentAnnotationToolbar.kt", "mobile/composeApp/src/androidMain/kotlin/com/woongjin/thinkmeet/platform/AndroidRemoteAssistance.kt", "mobile/composeApp/src/androidMain/kotlin/com/woongjin/thinkmeet/platform/AndroidPictureInPicture.kt"]},
-        "ios": {"status": "done", "files": ["mobile/composeApp/src/commonMain/kotlin/com/woongjin/thinkmeet/meeting/SharedStage.kt", "mobile/composeApp/src/commonMain/kotlin/com/woongjin/thinkmeet/meeting/RemoteAssistanceSession.kt"]}
+        "server": {
+          "status": "done",
+          "files": [
+            "server/src/assistance.ts",
+            "server/src/lesson/annotations.ts",
+            "server/src/lesson/assistance-commands.ts",
+            "server/src/gateway.ts"
+          ]
+        },
+        "web": {
+          "status": "done",
+          "files": [
+            "web/src/components/meeting/SharedStage.tsx",
+            "web/src/lib/remoteAssistance.ts"
+          ]
+        },
+        "android": {
+          "status": "done",
+          "files": [
+            "mobile/composeApp/src/commonMain/kotlin/com/woongjin/thinkmeet/meeting/SharedStage.kt",
+            "mobile/composeApp/src/commonMain/kotlin/com/woongjin/thinkmeet/meeting/RemoteAssistanceSession.kt",
+            "mobile/composeApp/src/commonMain/kotlin/com/woongjin/thinkmeet/platform/StudentAnnotationToolbar.kt",
+            "mobile/composeApp/src/androidMain/kotlin/com/woongjin/thinkmeet/platform/AndroidRemoteAssistance.kt",
+            "mobile/composeApp/src/androidMain/kotlin/com/woongjin/thinkmeet/platform/AndroidPictureInPicture.kt"
+          ]
+        },
+        "ios": {
+          "status": "done",
+          "files": [
+            "mobile/composeApp/src/commonMain/kotlin/com/woongjin/thinkmeet/meeting/SharedStage.kt",
+            "mobile/composeApp/src/commonMain/kotlin/com/woongjin/thinkmeet/meeting/RemoteAssistanceSession.kt"
+          ]
+        }
       },
       "verification": {}
     },
@@ -787,18 +1043,48 @@
       "stage": "in-progress",
       "requiresRevision": 16,
       "defaultEnabled": true,
-      "platforms": ["web", "android", "ios"],
+      "platforms": [
+        "web",
+        "android",
+        "ios"
+      ],
       "spec": "lesson-repeat-schedule.md",
       "contracts": {
-        "operations": ["createLessonSeries"],
+        "operations": [
+          "createLessonSeries"
+        ],
         "events": [],
         "commands": []
       },
       "implementation": {
-        "server": {"status": "done", "files": ["server/src/lesson-series.ts", "server/src/http/lessons.controller.ts"]},
-        "web": {"status": "done", "files": ["web/src/lib/lessonRepeat.ts", "web/src/screens/Lessons.tsx"]},
-        "android": {"status": "done", "files": ["mobile/composeApp/src/commonMain/kotlin/com/woongjin/thinkmeet/ui/LessonRepeat.kt", "mobile/composeApp/src/commonMain/kotlin/com/woongjin/thinkmeet/ui/LessonScreens.kt"]},
-        "ios": {"status": "done", "files": ["mobile/composeApp/src/commonMain/kotlin/com/woongjin/thinkmeet/ui/LessonRepeat.kt", "mobile/composeApp/src/commonMain/kotlin/com/woongjin/thinkmeet/ui/LessonScreens.kt"]}
+        "server": {
+          "status": "done",
+          "files": [
+            "server/src/lesson-series.ts",
+            "server/src/http/lessons.controller.ts"
+          ]
+        },
+        "web": {
+          "status": "done",
+          "files": [
+            "web/src/lib/lessonRepeat.ts",
+            "web/src/screens/Lessons.tsx"
+          ]
+        },
+        "android": {
+          "status": "done",
+          "files": [
+            "mobile/composeApp/src/commonMain/kotlin/com/woongjin/thinkmeet/ui/LessonRepeat.kt",
+            "mobile/composeApp/src/commonMain/kotlin/com/woongjin/thinkmeet/ui/LessonScreens.kt"
+          ]
+        },
+        "ios": {
+          "status": "done",
+          "files": [
+            "mobile/composeApp/src/commonMain/kotlin/com/woongjin/thinkmeet/ui/LessonRepeat.kt",
+            "mobile/composeApp/src/commonMain/kotlin/com/woongjin/thinkmeet/ui/LessonScreens.kt"
+          ]
+        }
       },
       "verification": {}
     },
@@ -808,18 +1094,57 @@
       "stage": "in-progress",
       "requiresRevision": 17,
       "defaultEnabled": true,
-      "platforms": ["web", "android", "ios"],
+      "platforms": [
+        "web",
+        "android",
+        "ios"
+      ],
       "spec": "lesson-subject-switch.md",
       "contracts": {
-        "operations": ["switchLessonSubject"],
+        "operations": [
+          "switchLessonSubject"
+        ],
         "events": [],
         "commands": []
       },
       "implementation": {
-        "server": {"status": "done", "files": ["server/src/lessons.ts", "server/src/http/lessons.controller.ts", "server/src/lesson/dto.ts"]},
-        "web": {"status": "done", "files": ["web/src/components/meeting/SubjectSwitch.tsx", "web/src/lib/useMeeting.ts", "web/src/screens/Meeting.tsx", "web/src/app/AppScreen.tsx", "web/src/lib/lessonRecording.ts"]},
-        "android": {"status": "done", "files": ["mobile/composeApp/src/commonMain/kotlin/com/woongjin/thinkmeet/meeting/MeetingScreen.kt", "mobile/composeApp/src/commonMain/kotlin/com/woongjin/thinkmeet/meeting/MeetingSession.kt", "mobile/composeApp/src/commonMain/kotlin/com/woongjin/thinkmeet/data/MeetingRealtime.kt", "mobile/composeApp/src/androidMain/kotlin/com/woongjin/thinkmeet/platform/AndroidRecording.kt"]},
-        "ios": {"status": "done", "files": ["mobile/composeApp/src/commonMain/kotlin/com/woongjin/thinkmeet/meeting/MeetingScreen.kt", "mobile/composeApp/src/commonMain/kotlin/com/woongjin/thinkmeet/meeting/MeetingSession.kt", "mobile/composeApp/src/commonMain/kotlin/com/woongjin/thinkmeet/data/MeetingRealtime.kt", "mobile/composeApp/src/iosMain/kotlin/com/woongjin/thinkmeet/platform/IosPlatform.kt", "mobile/iosApp/ThinkMeet/LessonRecorder.swift"]}
+        "server": {
+          "status": "done",
+          "files": [
+            "server/src/lessons.ts",
+            "server/src/http/lessons.controller.ts",
+            "server/src/lesson/dto.ts"
+          ]
+        },
+        "web": {
+          "status": "done",
+          "files": [
+            "web/src/components/meeting/SubjectSwitch.tsx",
+            "web/src/lib/useMeeting.ts",
+            "web/src/screens/Meeting.tsx",
+            "web/src/app/AppScreen.tsx",
+            "web/src/lib/lessonRecording.ts"
+          ]
+        },
+        "android": {
+          "status": "done",
+          "files": [
+            "mobile/composeApp/src/commonMain/kotlin/com/woongjin/thinkmeet/meeting/MeetingScreen.kt",
+            "mobile/composeApp/src/commonMain/kotlin/com/woongjin/thinkmeet/meeting/MeetingSession.kt",
+            "mobile/composeApp/src/commonMain/kotlin/com/woongjin/thinkmeet/data/MeetingRealtime.kt",
+            "mobile/composeApp/src/androidMain/kotlin/com/woongjin/thinkmeet/platform/AndroidRecording.kt"
+          ]
+        },
+        "ios": {
+          "status": "done",
+          "files": [
+            "mobile/composeApp/src/commonMain/kotlin/com/woongjin/thinkmeet/meeting/MeetingScreen.kt",
+            "mobile/composeApp/src/commonMain/kotlin/com/woongjin/thinkmeet/meeting/MeetingSession.kt",
+            "mobile/composeApp/src/commonMain/kotlin/com/woongjin/thinkmeet/data/MeetingRealtime.kt",
+            "mobile/composeApp/src/iosMain/kotlin/com/woongjin/thinkmeet/platform/IosPlatform.kt",
+            "mobile/iosApp/ThinkMeet/LessonRecorder.swift"
+          ]
+        }
       },
       "verification": {}
     },
@@ -829,32 +1154,119 @@
       "stage": "in-progress",
       "requiresRevision": 18,
       "defaultEnabled": true,
-      "platforms": ["web", "android", "ios"],
+      "platforms": [
+        "web",
+        "android",
+        "ios"
+      ],
       "spec": "meeting-private-lesson.md",
       "contracts": {
         "operations": [],
         "events": [],
-        "commands": ["lesson.private.set"]
+        "commands": [
+          "lesson.private.set"
+        ]
       },
       "implementation": {
-        "server": {"status": "done", "files": ["server/src/lesson/private-lesson.ts", "server/src/lesson/commands.ts", "server/src/lessons.ts", "server/src/gateway.ts"]},
-        "web": {"status": "done", "files": ["web/src/components/meeting/PrivateLesson.tsx", "web/src/lib/privateLesson.ts", "web/src/screens/Meeting.tsx"]},
-        "android": {"status": "done", "files": ["mobile/composeApp/src/commonMain/kotlin/com/woongjin/thinkmeet/meeting/PrivateLesson.kt", "mobile/composeApp/src/commonMain/kotlin/com/woongjin/thinkmeet/meeting/MeetingScreen.kt"]},
-        "ios": {"status": "done", "files": ["mobile/composeApp/src/commonMain/kotlin/com/woongjin/thinkmeet/meeting/PrivateLesson.kt", "mobile/composeApp/src/commonMain/kotlin/com/woongjin/thinkmeet/meeting/MeetingScreen.kt"]}
+        "server": {
+          "status": "done",
+          "files": [
+            "server/src/lesson/private-lesson.ts",
+            "server/src/lesson/commands.ts",
+            "server/src/lessons.ts",
+            "server/src/gateway.ts"
+          ]
+        },
+        "web": {
+          "status": "done",
+          "files": [
+            "web/src/components/meeting/PrivateLesson.tsx",
+            "web/src/lib/privateLesson.ts",
+            "web/src/screens/Meeting.tsx"
+          ]
+        },
+        "android": {
+          "status": "done",
+          "files": [
+            "mobile/composeApp/src/commonMain/kotlin/com/woongjin/thinkmeet/meeting/PrivateLesson.kt",
+            "mobile/composeApp/src/commonMain/kotlin/com/woongjin/thinkmeet/meeting/MeetingScreen.kt"
+          ]
+        },
+        "ios": {
+          "status": "done",
+          "files": [
+            "mobile/composeApp/src/commonMain/kotlin/com/woongjin/thinkmeet/meeting/PrivateLesson.kt",
+            "mobile/composeApp/src/commonMain/kotlin/com/woongjin/thinkmeet/meeting/MeetingScreen.kt"
+          ]
+        }
       },
       "verification": {
-        "server": {"status": "passed", "checks": ["server/test/private-lesson.test.ts"], "evidence": ["features/evidence/meeting-private-lesson.md"]},
-        "web": {"status": "passed", "checks": ["web/e2e/private-lesson.spec.ts"], "evidence": ["features/evidence/meeting-private-lesson.md"],
+        "server": {
+          "status": "passed",
+          "checks": [
+            "server/test/private-lesson.test.ts"
+          ],
+          "evidence": [
+            "features/evidence/meeting-private-lesson.md"
+          ]
+        },
+        "web": {
+          "status": "passed",
+          "checks": [
+            "web/e2e/private-lesson.spec.ts"
+          ],
+          "evidence": [
+            "features/evidence/meeting-private-lesson.md"
+          ],
           "screens": {
-            "phone": {"status": "passed", "evidence": ["features/evidence/meeting-private-lesson/web-teacher-phone-private.png", "features/evidence/meeting-private-lesson/web-student-phone-private.png", "features/evidence/meeting-private-lesson/web-student-phone-waiting.png"]},
-            "tablet": {"status": "passed", "evidence": ["features/evidence/meeting-private-lesson/web-teacher-tablet-private.png", "features/evidence/meeting-private-lesson/web-student-tablet-private.png", "features/evidence/meeting-private-lesson/web-student-tablet-waiting.png"]}
-          }},
-        "android": {"status": "passed", "checks": [], "evidence": ["features/evidence/meeting-private-lesson.md"],
+            "phone": {
+              "status": "passed",
+              "evidence": [
+                "features/evidence/meeting-private-lesson/web-teacher-phone-private.png",
+                "features/evidence/meeting-private-lesson/web-student-phone-private.png",
+                "features/evidence/meeting-private-lesson/web-student-phone-waiting.png"
+              ]
+            },
+            "tablet": {
+              "status": "passed",
+              "evidence": [
+                "features/evidence/meeting-private-lesson/web-teacher-tablet-private.png",
+                "features/evidence/meeting-private-lesson/web-student-tablet-private.png",
+                "features/evidence/meeting-private-lesson/web-student-tablet-waiting.png"
+              ]
+            }
+          }
+        },
+        "android": {
+          "status": "passed",
+          "checks": [],
+          "evidence": [
+            "features/evidence/meeting-private-lesson.md"
+          ],
           "screens": {
-            "phone": {"status": "passed", "evidence": ["features/evidence/meeting-private-lesson/android-teacher-phone-private.png", "features/evidence/meeting-private-lesson/android-student-phone-private.png", "features/evidence/meeting-private-lesson/android-student-phone-waiting.png"]},
-            "tablet": {"status": "passed", "evidence": ["features/evidence/meeting-private-lesson/android-teacher-tablet-private.png", "features/evidence/meeting-private-lesson/android-student-tablet-private.png", "features/evidence/meeting-private-lesson/android-student-tablet-waiting.png"]}
-          }},
-        "ios": {"status": "pending", "checks": [], "evidence": []}
+            "phone": {
+              "status": "passed",
+              "evidence": [
+                "features/evidence/meeting-private-lesson/android-teacher-phone-private.png",
+                "features/evidence/meeting-private-lesson/android-student-phone-private.png",
+                "features/evidence/meeting-private-lesson/android-student-phone-waiting.png"
+              ]
+            },
+            "tablet": {
+              "status": "passed",
+              "evidence": [
+                "features/evidence/meeting-private-lesson/android-teacher-tablet-private.png",
+                "features/evidence/meeting-private-lesson/android-student-tablet-private.png",
+                "features/evidence/meeting-private-lesson/android-student-tablet-waiting.png"
+              ]
+            }
+          }
+        },
+        "ios": {
+          "status": "pending",
+          "checks": [],
+          "evidence": []
+        }
       }
     },
     {
@@ -863,18 +1275,59 @@
       "stage": "in-progress",
       "requiresRevision": 19,
       "defaultEnabled": true,
-      "platforms": ["web", "android", "ios"],
+      "platforms": [
+        "web",
+        "android",
+        "ios"
+      ],
       "spec": "meeting-remote-control.md",
       "contracts": {
         "operations": [],
-        "events": ["assistance.input"],
-        "commands": ["assistance.control.request", "assistance.control.respond", "assistance.control.stop"]
+        "events": [
+          "assistance.input"
+        ],
+        "commands": [
+          "assistance.control.request",
+          "assistance.control.respond",
+          "assistance.control.stop"
+        ]
       },
       "implementation": {
-        "server": {"status": "done", "files": ["server/src/assistance.ts", "server/src/lesson/assistance-commands.ts", "server/src/gateway.ts"]},
-        "web": {"status": "done", "files": ["web/src/components/meeting/SharedStage.tsx", "web/src/lib/remoteAssistance.ts", "web/src/lib/useMeeting.ts", "web/src/lib/socket.ts"]},
-        "android": {"status": "done", "files": ["mobile/composeApp/src/androidMain/kotlin/com/woongjin/thinkmeet/platform/AndroidRemoteControl.kt", "mobile/composeApp/src/androidMain/kotlin/com/woongjin/thinkmeet/platform/AndroidRemoteAssistance.kt", "mobile/composeApp/src/commonMain/kotlin/com/woongjin/thinkmeet/platform/RemoteControlOverlay.kt", "mobile/composeApp/src/commonMain/kotlin/com/woongjin/thinkmeet/meeting/RemoteAssistanceSession.kt", "mobile/composeApp/src/commonMain/kotlin/com/woongjin/thinkmeet/meeting/SharedStage.kt", "mobile/composeApp/src/commonMain/kotlin/com/woongjin/thinkmeet/data/MeetingRealtime.kt"]},
-        "ios": {"status": "done", "files": ["mobile/composeApp/src/commonMain/kotlin/com/woongjin/thinkmeet/meeting/SharedStage.kt", "mobile/composeApp/src/commonMain/kotlin/com/woongjin/thinkmeet/data/MeetingRealtime.kt"]}
+        "server": {
+          "status": "done",
+          "files": [
+            "server/src/assistance.ts",
+            "server/src/lesson/assistance-commands.ts",
+            "server/src/gateway.ts"
+          ]
+        },
+        "web": {
+          "status": "done",
+          "files": [
+            "web/src/components/meeting/SharedStage.tsx",
+            "web/src/lib/remoteAssistance.ts",
+            "web/src/lib/useMeeting.ts",
+            "web/src/lib/socket.ts"
+          ]
+        },
+        "android": {
+          "status": "done",
+          "files": [
+            "mobile/composeApp/src/androidMain/kotlin/com/woongjin/thinkmeet/platform/AndroidRemoteControl.kt",
+            "mobile/composeApp/src/androidMain/kotlin/com/woongjin/thinkmeet/platform/AndroidRemoteAssistance.kt",
+            "mobile/composeApp/src/commonMain/kotlin/com/woongjin/thinkmeet/platform/RemoteControlOverlay.kt",
+            "mobile/composeApp/src/commonMain/kotlin/com/woongjin/thinkmeet/meeting/RemoteAssistanceSession.kt",
+            "mobile/composeApp/src/commonMain/kotlin/com/woongjin/thinkmeet/meeting/SharedStage.kt",
+            "mobile/composeApp/src/commonMain/kotlin/com/woongjin/thinkmeet/data/MeetingRealtime.kt"
+          ]
+        },
+        "ios": {
+          "status": "done",
+          "files": [
+            "mobile/composeApp/src/commonMain/kotlin/com/woongjin/thinkmeet/meeting/SharedStage.kt",
+            "mobile/composeApp/src/commonMain/kotlin/com/woongjin/thinkmeet/data/MeetingRealtime.kt"
+          ]
+        }
       },
       "verification": {}
     },
@@ -884,32 +1337,129 @@
       "stage": "in-progress",
       "requiresRevision": 20,
       "defaultEnabled": true,
-      "platforms": ["web", "android", "ios"],
+      "platforms": [
+        "web",
+        "android",
+        "ios"
+      ],
       "spec": "meeting-observer.md",
       "contracts": {
-        "operations": ["listObservations", "observeLesson"],
+        "operations": [
+          "listObservations",
+          "observeLesson"
+        ],
         "events": [],
         "commands": []
       },
       "implementation": {
-        "server": {"status": "done", "files": ["server/src/lesson/access.ts", "server/src/lessons.ts", "server/src/gateway.ts", "server/src/lesson/livekit.ts", "server/src/lesson/private-lesson.ts", "server/src/http/lessons.controller.ts", "server/src/cli.ts"]},
-        "web": {"status": "done", "files": ["web/src/screens/Observe.tsx", "web/src/lib/observer.ts", "web/src/App.tsx", "web/src/components/meeting/SharedStage.tsx"]},
-        "android": {"status": "done", "files": ["mobile/composeApp/src/commonMain/kotlin/com/woongjin/thinkmeet/ui/ObserverScreens.kt", "mobile/composeApp/src/commonMain/kotlin/com/woongjin/thinkmeet/meeting/ObserverMeetingScreen.kt", "mobile/composeApp/src/commonMain/kotlin/com/woongjin/thinkmeet/ui/AppState.kt", "mobile/composeApp/src/commonMain/kotlin/com/woongjin/thinkmeet/App.kt"]},
-        "ios": {"status": "done", "files": ["mobile/composeApp/src/commonMain/kotlin/com/woongjin/thinkmeet/ui/ObserverScreens.kt", "mobile/composeApp/src/commonMain/kotlin/com/woongjin/thinkmeet/meeting/ObserverMeetingScreen.kt", "mobile/composeApp/src/commonMain/kotlin/com/woongjin/thinkmeet/ui/AppState.kt", "mobile/composeApp/src/commonMain/kotlin/com/woongjin/thinkmeet/App.kt"]}
+        "server": {
+          "status": "done",
+          "files": [
+            "server/src/lesson/access.ts",
+            "server/src/lessons.ts",
+            "server/src/gateway.ts",
+            "server/src/lesson/livekit.ts",
+            "server/src/lesson/private-lesson.ts",
+            "server/src/http/lessons.controller.ts",
+            "server/src/cli.ts"
+          ]
+        },
+        "web": {
+          "status": "done",
+          "files": [
+            "web/src/screens/Observe.tsx",
+            "web/src/lib/observer.ts",
+            "web/src/App.tsx",
+            "web/src/components/meeting/SharedStage.tsx"
+          ]
+        },
+        "android": {
+          "status": "done",
+          "files": [
+            "mobile/composeApp/src/commonMain/kotlin/com/woongjin/thinkmeet/ui/ObserverScreens.kt",
+            "mobile/composeApp/src/commonMain/kotlin/com/woongjin/thinkmeet/meeting/ObserverMeetingScreen.kt",
+            "mobile/composeApp/src/commonMain/kotlin/com/woongjin/thinkmeet/ui/AppState.kt",
+            "mobile/composeApp/src/commonMain/kotlin/com/woongjin/thinkmeet/App.kt"
+          ]
+        },
+        "ios": {
+          "status": "done",
+          "files": [
+            "mobile/composeApp/src/commonMain/kotlin/com/woongjin/thinkmeet/ui/ObserverScreens.kt",
+            "mobile/composeApp/src/commonMain/kotlin/com/woongjin/thinkmeet/meeting/ObserverMeetingScreen.kt",
+            "mobile/composeApp/src/commonMain/kotlin/com/woongjin/thinkmeet/ui/AppState.kt",
+            "mobile/composeApp/src/commonMain/kotlin/com/woongjin/thinkmeet/App.kt"
+          ]
+        }
       },
       "verification": {
-        "server": {"status": "passed", "checks": ["server/test/observer.test.ts"], "evidence": ["features/evidence/meeting-observer.md"]},
-        "web": {"status": "passed", "checks": ["web/test/routes.test.mjs"], "evidence": ["features/evidence/meeting-observer.md"],
+        "server": {
+          "status": "passed",
+          "checks": [
+            "server/test/observer.test.ts"
+          ],
+          "evidence": [
+            "features/evidence/meeting-observer.md"
+          ]
+        },
+        "web": {
+          "status": "passed",
+          "checks": [
+            "web/test/routes.test.mjs"
+          ],
+          "evidence": [
+            "features/evidence/meeting-observer.md"
+          ],
           "screens": {
-            "phone": {"status": "passed", "evidence": ["features/evidence/meeting-observer/web-admin-phone-home.png", "features/evidence/meeting-observer/web-admin-phone-meeting.png", "features/evidence/meeting-observer/web-admin-phone-chat.png"]},
-            "tablet": {"status": "passed", "evidence": ["features/evidence/meeting-observer/web-parent-tablet-home.png", "features/evidence/meeting-observer/web-parent-tablet-meeting.png", "features/evidence/meeting-observer/web-parent-tablet-private-chat.png"]}
-          }},
-        "android": {"status": "passed", "checks": ["mobile/composeApp/src/commonTest/kotlin/com/woongjin/thinkmeet/meeting/ObserverTest.kt"], "evidence": ["features/evidence/meeting-observer.md"],
+            "phone": {
+              "status": "passed",
+              "evidence": [
+                "features/evidence/meeting-observer/web-admin-phone-home.png",
+                "features/evidence/meeting-observer/web-admin-phone-meeting.png",
+                "features/evidence/meeting-observer/web-admin-phone-chat.png"
+              ]
+            },
+            "tablet": {
+              "status": "passed",
+              "evidence": [
+                "features/evidence/meeting-observer/web-parent-tablet-home.png",
+                "features/evidence/meeting-observer/web-parent-tablet-meeting.png",
+                "features/evidence/meeting-observer/web-parent-tablet-private-chat.png"
+              ]
+            }
+          }
+        },
+        "android": {
+          "status": "passed",
+          "checks": [
+            "mobile/composeApp/src/commonTest/kotlin/com/woongjin/thinkmeet/meeting/ObserverTest.kt"
+          ],
+          "evidence": [
+            "features/evidence/meeting-observer.md"
+          ],
           "screens": {
-            "phone": {"status": "passed", "evidence": ["features/evidence/meeting-observer/android-parent-phone-home.png", "features/evidence/meeting-observer/android-parent-phone-meeting.png", "features/evidence/meeting-observer/android-parent-phone-chat.png"]},
-            "tablet": {"status": "passed", "evidence": ["features/evidence/meeting-observer/android-parent-tablet-private.png", "features/evidence/meeting-observer/android-parent-tablet-ended.png"]}
-          }},
-        "ios": {"status": "pending", "checks": [], "evidence": []}
+            "phone": {
+              "status": "passed",
+              "evidence": [
+                "features/evidence/meeting-observer/android-parent-phone-home.png",
+                "features/evidence/meeting-observer/android-parent-phone-meeting.png",
+                "features/evidence/meeting-observer/android-parent-phone-chat.png"
+              ]
+            },
+            "tablet": {
+              "status": "passed",
+              "evidence": [
+                "features/evidence/meeting-observer/android-parent-tablet-private.png",
+                "features/evidence/meeting-observer/android-parent-tablet-ended.png"
+              ]
+            }
+          }
+        },
+        "ios": {
+          "status": "pending",
+          "checks": [],
+          "evidence": []
+        }
       }
     },
     {
@@ -918,18 +1468,50 @@
       "stage": "in-progress",
       "requiresRevision": 21,
       "defaultEnabled": true,
-      "platforms": ["web", "android", "ios"],
+      "platforms": [
+        "web",
+        "android",
+        "ios"
+      ],
       "spec": "classroom-schedule.md",
       "contracts": {
-        "operations": ["createLessonSchedule", "rescheduleLesson"],
+        "operations": [
+          "createLessonSchedule",
+          "rescheduleLesson"
+        ],
         "events": [],
         "commands": []
       },
       "implementation": {
-        "server": {"status": "done", "files": ["server/src/lesson-schedule.ts", "server/src/lessons.ts", "server/src/http/lessons.controller.ts"]},
-        "web": {"status": "done", "files": ["web/src/lib/lessonSchedule.ts", "web/src/screens/Schedule.tsx"]},
-        "android": {"status": "done", "files": ["mobile/composeApp/src/commonMain/kotlin/com/woongjin/thinkmeet/ui/LessonSchedule.kt", "mobile/composeApp/src/commonMain/kotlin/com/woongjin/thinkmeet/ui/ScheduleScreens.kt"]},
-        "ios": {"status": "done", "files": ["mobile/composeApp/src/commonMain/kotlin/com/woongjin/thinkmeet/ui/LessonSchedule.kt", "mobile/composeApp/src/commonMain/kotlin/com/woongjin/thinkmeet/ui/ScheduleScreens.kt"]}
+        "server": {
+          "status": "done",
+          "files": [
+            "server/src/lesson-schedule.ts",
+            "server/src/lessons.ts",
+            "server/src/http/lessons.controller.ts"
+          ]
+        },
+        "web": {
+          "status": "done",
+          "files": [
+            "web/src/lib/lessonSchedule.ts",
+            "web/src/screens/Schedule.tsx"
+          ]
+        },
+        "android": {
+          "status": "done",
+          "files": [
+            "mobile/composeApp/src/commonMain/kotlin/com/woongjin/thinkmeet/ui/LessonSchedule.kt",
+            "mobile/composeApp/src/commonMain/kotlin/com/woongjin/thinkmeet/ui/ScheduleScreens.kt"
+          ]
+        },
+        "ios": {
+          "status": "done",
+          "files": [
+            "mobile/composeApp/src/commonMain/kotlin/com/woongjin/thinkmeet/ui/LessonSchedule.kt",
+            "mobile/composeApp/src/commonMain/kotlin/com/woongjin/thinkmeet/ui/ScheduleScreens.kt"
+          ]
+        }
       },
       "verification": {}
     },
@@ -1042,6 +1624,133 @@
             "mobile/composeApp/src/commonMain/kotlin/com/woongjin/thinkmeet/ui/ScheduleScreens.kt",
             "mobile/composeApp/src/commonMain/kotlin/com/woongjin/thinkmeet/ui/Records.kt",
             "mobile/composeApp/src/commonMain/kotlin/com/woongjin/thinkmeet/ui/LessonRecords.kt"
+          ]
+        }
+      },
+      "verification": {}
+    },
+    {
+      "id": "app.version-update",
+      "title": "배포 버전 표시 및 앱 업데이트 안내",
+      "stage": "in-progress",
+      "requiresRevision": 24,
+      "defaultEnabled": true,
+      "platforms": [
+        "web",
+        "android",
+        "ios"
+      ],
+      "spec": "app-version-update.md",
+      "contracts": {
+        "operations": [],
+        "events": [],
+        "commands": []
+      },
+      "implementation": {
+        "server": {
+          "status": "done",
+          "files": [
+            "server/src/release.ts",
+            "server/src/features.ts"
+          ]
+        },
+        "web": {
+          "status": "done",
+          "files": [
+            "web/src/lib/appVersion.ts",
+            "web/src/screens/Login.tsx",
+            "web/src/components/shell/Shell.tsx",
+            "web/src/screens/Observe.tsx"
+          ]
+        },
+        "android": {
+          "status": "done",
+          "files": [
+            "mobile/composeApp/src/commonMain/kotlin/com/woongjin/thinkmeet/data/FeatureCapabilities.kt",
+            "mobile/composeApp/src/commonMain/kotlin/com/woongjin/thinkmeet/ui/AppUpdateDialog.kt",
+            "mobile/composeApp/src/commonMain/kotlin/com/woongjin/thinkmeet/App.kt",
+            "mobile/composeApp/src/androidMain/kotlin/com/woongjin/thinkmeet/platform/AndroidPlatform.kt"
+          ]
+        },
+        "ios": {
+          "status": "done",
+          "files": [
+            "mobile/composeApp/src/commonMain/kotlin/com/woongjin/thinkmeet/data/FeatureCapabilities.kt",
+            "mobile/composeApp/src/commonMain/kotlin/com/woongjin/thinkmeet/ui/AppUpdateDialog.kt",
+            "mobile/composeApp/src/commonMain/kotlin/com/woongjin/thinkmeet/App.kt",
+            "mobile/composeApp/src/iosMain/kotlin/com/woongjin/thinkmeet/platform/IosPlatform.kt"
+          ]
+        }
+      },
+      "verification": {}
+    },
+    {
+      "id": "classroom.trial-lesson",
+      "title": "무료체험 고객 수업 및 URL 입장",
+      "stage": "in-progress",
+      "requiresRevision": 25,
+      "defaultEnabled": true,
+      "platforms": [
+        "web",
+        "android",
+        "ios"
+      ],
+      "spec": "classroom-trial-lesson.md",
+      "contracts": {
+        "operations": [
+          "createTrialLesson",
+          "getTrialLessonLink",
+          "rotateTrialLessonLink",
+          "getTrialLesson",
+          "enterTrialLesson"
+        ],
+        "events": [],
+        "commands": []
+      },
+      "implementation": {
+        "server": {
+          "status": "done",
+          "files": [
+            "server/src/trial-lessons.ts",
+            "server/src/http/trial-lessons.controller.ts",
+            "server/src/http/auth-guard.ts",
+            "server/src/auth.ts",
+            "server/src/lessons.ts",
+            "server/src/gateway.ts"
+          ]
+        },
+        "web": {
+          "status": "done",
+          "files": [
+            "web/src/lib/trial.ts",
+            "web/src/screens/Trial.tsx",
+            "web/src/routes.ts",
+            "web/src/App.tsx",
+            "web/src/app/AppScreen.tsx",
+            "web/src/screens/Schedule.tsx",
+            "web/src/screens/Home.tsx"
+          ]
+        },
+        "android": {
+          "status": "done",
+          "files": [
+            "mobile/composeApp/src/commonMain/kotlin/com/woongjin/thinkmeet/ui/TrialScreens.kt",
+            "mobile/composeApp/src/commonMain/kotlin/com/woongjin/thinkmeet/data/ThinkMeetApi.kt",
+            "mobile/composeApp/src/commonMain/kotlin/com/woongjin/thinkmeet/ui/AppState.kt",
+            "mobile/composeApp/src/commonMain/kotlin/com/woongjin/thinkmeet/ui/ScheduleScreens.kt",
+            "mobile/composeApp/src/commonMain/kotlin/com/woongjin/thinkmeet/ui/HomeScreen.kt",
+            "mobile/composeApp/src/commonMain/kotlin/com/woongjin/thinkmeet/App.kt"
+          ]
+        },
+        "ios": {
+          "status": "done",
+          "files": [
+            "mobile/composeApp/src/commonMain/kotlin/com/woongjin/thinkmeet/ui/TrialScreens.kt",
+            "mobile/composeApp/src/commonMain/kotlin/com/woongjin/thinkmeet/data/ThinkMeetApi.kt",
+            "mobile/composeApp/src/commonMain/kotlin/com/woongjin/thinkmeet/ui/AppState.kt",
+            "mobile/composeApp/src/commonMain/kotlin/com/woongjin/thinkmeet/ui/ScheduleScreens.kt",
+            "mobile/composeApp/src/commonMain/kotlin/com/woongjin/thinkmeet/ui/HomeScreen.kt",
+            "mobile/composeApp/src/commonMain/kotlin/com/woongjin/thinkmeet/App.kt"
           ]
         }
       },

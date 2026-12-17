@@ -14,6 +14,8 @@ sealed interface Route {
     data object Home : Route
     /** classroom.schedule: the member list that starts a new schedule. */
     data object Create : Route
+    /** classroom.trial-lesson: one-off trial lesson creation for a non-member guest. */
+    data object TrialCreate : Route
     /** classroom.schedule: the schedule form of one member. */
     data class Schedule(val student: User, /** classroom.schedule-edit: the member's weekly schedule being changed. */ val series: MemberSchedule? = null) : Route
     data class Notes(val tab: NotesTab) : Route
@@ -175,8 +177,8 @@ class AppState(val api: ThinkMeetApi, private val scope: CoroutineScope) {
         sessionJob = scope.launch {
             state.map { state ->
                 val visible = when (state.route) {
-                    // Records and member screens are read from the lesson list, so they follow it too.
-                    Route.Home, is Route.Detail, Route.Records, Route.Students, is Route.Attendance -> true
+                    // Records, notes and member screens are read from the lesson list, so they follow it too.
+                    Route.Home, is Route.Detail, is Route.Notes, Route.Records, Route.Students, is Route.Attendance -> true
                     else -> false
                 }
                 state.user?.id to visible
@@ -268,12 +270,20 @@ class AppState(val api: ThinkMeetApi, private val scope: CoroutineScope) {
         currentCoroutineContext().ensureActive()
         mutable.update { it.copy(route = destination(fetched)) }
     }
-    internal fun notes(tab: NotesTab) = show(Route.Notes(tab))
+    internal fun notes(tab: NotesTab) {
+        show(Route.Notes(tab))
+        if (tab == NotesTab.Records) reload()
+    }
     internal fun records() { show(Route.Records); reload() }
     internal fun attendanceStudents() { show(Route.Students); reload() }
     internal fun studentAttendance(student: User, tab: MemberTab = MemberTab.Attendance) = show(Route.Attendance(student, tab))
     /** classroom.schedule: choose the member of a new schedule, then make it, or change one lesson. */
     fun form() = show(Route.Create)
+    fun trialCreate() = show(Route.TrialCreate)
+    fun finishTrialCreate(notice: String) = work {
+        refresh()
+        mutable.update { it.copy(route = Route.Home, notice = notice, error = null) }
+    }
     fun schedule(student: User, series: MemberSchedule? = null) = show(Route.Schedule(student, series))
     fun edit(lesson: Lesson) = show(Route.Edit(lesson))
 
@@ -500,7 +510,10 @@ class AppState(val api: ThinkMeetApi, private val scope: CoroutineScope) {
         val endedRoute = Route.Ended(exitedLesson)
         val version = sessionVersion
         mutable.update { old ->
-            val updatedLessons = if (ended) old.lessons.map { if (it.id == exitedLesson.id) exitedLesson else it } else old.lessons
+            val updatedLessons = if (ended) {
+                if (old.lessons.any { it.id == exitedLesson.id }) old.lessons.map { if (it.id == exitedLesson.id) exitedLesson else it }
+                else old.lessons + exitedLesson
+            } else old.lessons
             old.copy(route = endedRoute, lessons = updatedLessons, recordLesson = false, recordPrompt = false)
         }
         postMeetingJob?.cancel()
@@ -510,7 +523,8 @@ class AppState(val api: ThinkMeetApi, private val scope: CoroutineScope) {
                 currentCoroutineContext().ensureActive()
                 mutable.update { old ->
                     if (version == sessionVersion && old.user?.id == user.id && !closed) {
-                        val updatedLessons = old.lessons.map { if (it.id == lesson.id) lesson else it }
+                        val updatedLessons = if (old.lessons.any { it.id == lesson.id }) old.lessons.map { if (it.id == lesson.id) lesson else it }
+                        else old.lessons + lesson
                         // The summary belongs to this visit to Ended, even if the user rejoins the same lesson.
                         val updatedRoute = if (old.route === endedRoute) Route.Ended(lesson) else old.route
                         old.copy(route = updatedRoute, lessons = updatedLessons)

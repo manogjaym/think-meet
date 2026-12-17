@@ -36,10 +36,14 @@ Docker Desktop과 Python 3를 준비한 뒤 실행합니다. PostgreSQL·MinIO�
 
 ```sh
 cd /Users/pang/Project/woongjin/think-meet/infra/local
-./scripts/start.sh                       # 저장된 주소 사용
+./scripts/start.sh                       # 저장된 주소 사용 (현재 버전 유지)
+./scripts/start.sh --bump                # 날짜 기반 버전 증가 (기본: 일반 업데이트)
+./scripts/start.sh --bump --force-update # 버전 증가 + 강제 업데이트
 ./scripts/start.sh --lan                 # 현재 Mac의 LAN IPv4 사용
 ./scripts/start.sh --lan-ip 192.168.0.64  # 사용할 LAN IPv4 지정
 ```
+
+배포 버전은 루트 `version.json`(`YYYY.MM.DD.N` / 정수 `build`, `forceUpdate`)에서 관리하며, 시작할 때마다 `artifacts/releases.jsonl`에 배포 이력을 기록합니다. 강제 업데이트 여부만 바꾸려면 `--force-update` 또는 `--no-force-update`를 지정해 다시 실행합니다.
 
 HTTPS 포트는 `31000`입니다(`https://<LAN_IP>:31000`). 다른 포트를 쓰려면 최초 실행에 `HTTPS_PORT=8443 ./scripts/start.sh`처럼 지정합니다. `443`을 지정하면 주소에서 포트를 생략합니다. 이미 만든 `.env`는 저장된 `HTTPS_PORT`를 그대로 사용하므로 아래 [주소 변경](#다른-pc태블릿에서-접속) 절차로 바꿉니다.
 
@@ -118,9 +122,8 @@ IP가 바뀐 환경에서 잠시 실행하려면 `./scripts/start.sh --lan`을 �
 | `think-meet-bookpad.apk` | `assembleBookpadRelease` | 북패드 기기(앱 ID `com.woongjin.thinkmeet.bookpad`) |
 
 ```sh
-# 저장소 루트에서, release APK를 빌드·서명한 뒤
-cp mobile/composeApp/build/outputs/apk/playStore/release/<서명된 APK> infra/local/artifacts/downloads/think-meet.apk
-cp mobile/composeApp/build/outputs/apk/bookpad/release/<서명된 북패드 APK> infra/local/artifacts/downloads/think-meet-bookpad.apk
+# infra/local/에서, 현재 서버 주소·Caddy CA·version.json을 반영해 일반·북패드 APK를 빌드·서명·복사
+./scripts/build-local-apks.sh
 ```
 
 배포용 APK에는 `THINK_MEET_SERVER_ORIGIN`과 현재 Caddy CA를 포함해야 합니다. CA가 없으면 앱이 "서버에 연결하지 못했어요"를 표시하고, CA 볼륨을 새로 만들면 APK도 다시 빌드해야 합니다. 휴대폰에서는 출처를 알 수 없는 앱 설치를 허용해야 합니다.

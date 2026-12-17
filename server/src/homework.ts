@@ -7,7 +7,7 @@ import { z } from 'zod'
 import { Database } from './auth'
 import { image, normalizeClassNoteImage, worksheetMonth } from './class-notes'
 import { ApiError } from './errors'
-import type { ClassNoteImage, Homework as HomeworkDto, HomeworkMarking, HomeworkStudent, HomeworkTarget } from './generated/contracts'
+import type { ClassNoteImage, ClassNoteLesson, Homework as HomeworkDto, HomeworkMarking, HomeworkStudent, HomeworkTarget } from './generated/contracts'
 import { Lessons } from './lessons'
 import { subjectSelect } from './lesson/dto'
 import { Materials } from './materials'
@@ -17,7 +17,7 @@ import type { PublicUser } from './types'
 export const HOMEWORK_PAGE_LIMIT = 10
 const uuid = z.string().uuid()
 const notFound = () => new ApiError('NOT_FOUND', '숙제를 찾을 수 없어요.', 404)
-const pageInput = z.object({ requestId: uuid, page: z.coerce.number().int().min(1).max(HOMEWORK_PAGE_LIMIT), subjectId: uuid.optional() })
+const pageInput = z.object({ requestId: uuid, page: z.coerce.number().int().min(1).max(HOMEWORK_PAGE_LIMIT), subjectId: uuid.optional(), lessonId: uuid.optional() })
 const stroke = z.object({ color: z.string().regex(/^#[0-9a-fA-F]{6}$/), width: z.number().positive().max(0.1), points: z.array(z.number().min(-0.5).max(1.5)).min(2).max(20_000) })
 export const strokesInput = z.array(stroke).max(2_000)
 const markingInput = z.object({ requestId: uuid, draft: z.enum(['true', 'false']).transform(value => value === 'true'), strokes: z.string().max(2_000_000).optional() })
@@ -46,6 +46,39 @@ export function groupHomework(rows: Row[], names: Map<string, string>, forStuden
   }).sort((a, b) => b.submittedAt.localeCompare(a.submittedAt))
 }
 
+export type HomeworkLessonCandidate = {
+  id: string
+  status: string
+  startsAt: Date
+  startedAt: Date | null
+  endedAt: Date | null
+}
+
+/**
+ * Picks the student's default homework lesson (most recently completed lesson first, preferring attended ones,
+ * then falling back to live or scheduled lessons) and builds the selectable lesson list in priority order.
+ */
+export function selectHomeworkLessons<T extends HomeworkLessonCandidate>(lessons: T[], attendedIds: ReadonlySet<string>, now = new Date()) {
+  const endedTime = (row: T) => (row.endedAt ?? row.startsAt).getTime()
+  const byEndedDesc = (a: T, b: T) => endedTime(b) - endedTime(a) || b.startsAt.getTime() - a.startsAt.getTime() || b.id.localeCompare(a.id)
+  const byStartedDesc = (a: T, b: T) => (b.startedAt ?? b.startsAt).getTime() - (a.startedAt ?? a.startsAt).getTime() || b.startsAt.getTime() - a.startsAt.getTime() || b.id.localeCompare(a.id)
+  const byStartAsc = (a: T, b: T) => a.startsAt.getTime() - b.startsAt.getTime() || a.id.localeCompare(b.id)
+  const byStartDesc = (a: T, b: T) => b.startsAt.getTime() - a.startsAt.getTime() || b.id.localeCompare(a.id)
+  const endedAttended = lessons.filter(row => row.status === 'ENDED' && attendedIds.has(row.id)).sort(byEndedDesc)
+  const endedOther = lessons.filter(row => row.status === 'ENDED' && !attendedIds.has(row.id)).sort(byEndedDesc)
+  const live = lessons.filter(row => row.status === 'LIVE').sort(byStartedDesc)
+  const upcomingScheduled = lessons.filter(row => row.status === 'SCHEDULED' && row.startsAt.getTime() >= now.getTime()).sort(byStartAsc)
+  const pastScheduled = lessons.filter(row => row.status === 'SCHEDULED' && row.startsAt.getTime() < now.getTime()).sort(byStartDesc)
+  const ended = [...endedAttended, ...endedOther].slice(0, 20)
+  const selectable = [
+    ...ended,
+    ...live,
+    ...(upcomingScheduled[0] ? [upcomingScheduled[0]] : []),
+    ...(!ended.length && !live.length && !upcomingScheduled.length && pastScheduled[0] ? [pastScheduled[0]] : []),
+  ]
+  return { defaultLesson: selectable[0] ?? null, selectable }
+}
+
 @Injectable()
 export class Homework {
   constructor(private readonly db: Database, private readonly lessons: Lessons, private readonly materials: Materials) {}
@@ -54,15 +87,19 @@ export class Homework {
     if (user.role !== 'student') throw new ApiError('FORBIDDEN', '학생 계정에서 이용할 수 있어요.', 403)
   }
 
-  /** The lesson whose teacher receives homework now: live, then the next one, then the most recent one. */
-  private async targetLesson(userId: string) {
-    const find = (where: Prisma.LessonWhereInput, direction: 'asc' | 'desc') => this.db.lesson.findFirst({
-      where: { accessMode: 'INVITE_ONLY', members: { some: { userId, banned: false } }, ...where },
-      orderBy: [{ startsAt: direction }, { id: 'asc' }],
+  private async studentLessons(userId: string) {
+    const rows = await this.db.lesson.findMany({
+      where: { accessMode: 'INVITE_ONLY', status: { in: ['ENDED', 'LIVE', 'SCHEDULED'] }, members: { some: { userId, banned: false } } },
+      include: { subject: { select: subjectSelect }, attendance: { where: { userId }, select: { id: true }, take: 1 } },
+      orderBy: [{ startsAt: 'desc' }, { id: 'desc' }],
+      take: 200,
     })
-    return await find({ status: 'LIVE' }, 'asc')
-      ?? await find({ status: 'SCHEDULED', startsAt: { gte: new Date() } }, 'asc')
-      ?? await find({ status: { in: ['ENDED', 'SCHEDULED'] } }, 'desc')
+    return selectHomeworkLessons(rows, new Set(rows.filter(row => row.attendance.length > 0).map(row => row.id)))
+  }
+
+  /** The default receiving lesson: the student's most recently completed lesson, falling back to live or scheduled. */
+  private async targetLesson(userId: string) {
+    return (await this.studentLessons(userId)).defaultLesson
   }
 
   private async names(ids: string[]) {
@@ -72,15 +109,27 @@ export class Homework {
 
   async target(user: PublicUser): Promise<HomeworkTarget> {
     this.student(user)
-    const lesson = await this.targetLesson(user.id)
+    const { defaultLesson: lesson, selectable } = await this.studentLessons(user.id)
     if (!lesson) return { teacherName: null, subjects: [] }
-    // Subjects of this teacher that the student has had a lesson in, most recent first.
+    // Subjects of this teacher that the student has had a lesson in, most recent first (default lesson's subject first).
     const learned = await this.db.lesson.findMany({
       where: { teacherId: lesson.teacherId, subjectId: { not: null }, status: { in: ['LIVE', 'ENDED'] }, members: { some: { userId: user.id } } },
-      select: { subject: { select: subjectSelect } }, orderBy: { startsAt: 'desc' }, take: 200,
+      select: { subject: { select: subjectSelect } }, orderBy: [{ endedAt: 'desc' }, { startsAt: 'desc' }], take: 200,
     })
-    const subjects = new Map(learned.flatMap(row => row.subject ? [[row.subject.id, { id: row.subject.id, name: row.subject.name }] as const] : []))
-    return { teacherName: (await this.names([lesson.teacherId])).get(lesson.teacherId) ?? '선생님', subjects: [...subjects.values()] }
+    const subjects = new Map<string, { id: string; name: string }>()
+    if (lesson.subject) subjects.set(lesson.subject.id, { id: lesson.subject.id, name: lesson.subject.name })
+    for (const row of learned) if (row.subject && !subjects.has(row.subject.id)) subjects.set(row.subject.id, { id: row.subject.id, name: row.subject.name })
+    const names = await this.names([lesson.teacherId, ...selectable.map(row => row.teacherId)])
+    const toLessonDto = (row: typeof lesson): ClassNoteLesson => ({
+      id: row.id, title: row.title, startsAt: row.startsAt.toISOString(), teacherName: names.get(row.teacherId) ?? '선생님',
+      ...(row.subject ? { subject: { id: row.subject.id, name: row.subject.name } } : {}),
+    })
+    return {
+      teacherName: names.get(lesson.teacherId) ?? '선생님',
+      subjects: [...subjects.values()],
+      lesson: toLessonDto(lesson),
+      lessons: selectable.map(toLessonDto),
+    }
   }
 
   async list(user: PublicUser, month: unknown, studentId: unknown): Promise<HomeworkDto[]> {
@@ -129,8 +178,15 @@ export class Homework {
       if (pages.some(row => row.page === input.page)) throw new ApiError('CONFLICT', '이미 올린 장이에요.', 409)
       if (pages.length >= HOMEWORK_PAGE_LIMIT) throw new ApiError('VALIDATION', `숙제는 한 번에 ${HOMEWORK_PAGE_LIMIT}장까지 낼 수 있어요.`)
       if (pages.length) return { lessonId: pages[0].lessonId, subjectId: pages[0].subjectId }
-      const lesson = await this.targetLesson(user.id)
-      if (!lesson) throw new ApiError('CONFLICT', '숙제를 받을 선생님이 아직 없어요. 수업이 잡히면 낼 수 있어요.', 409)
+      const lesson = input.lessonId
+        ? await this.db.lesson.findFirst({
+          where: { id: input.lessonId, accessMode: 'INVITE_ONLY', status: { in: ['ENDED', 'LIVE', 'SCHEDULED'] }, members: { some: { userId: user.id, banned: false } } },
+        })
+        : await this.targetLesson(user.id)
+      if (!lesson) {
+        if (input.lessonId) throw new ApiError('VALIDATION', '제출할 수업을 다시 골라 주세요.')
+        throw new ApiError('CONFLICT', '숙제를 받을 선생님이 아직 없어요. 수업이 잡히면 낼 수 있어요.', 409)
+      }
       if (input.subjectId && !(await this.db.teacherSubject.findFirst({ where: { id: input.subjectId, teacherId: lesson.teacherId } }))) {
         throw new ApiError('VALIDATION', '과목을 다시 골라 주세요.')
       }

@@ -1,5 +1,5 @@
 // Generated from features/catalog.json and contracts/. Do not edit.
-export const CONTRACT_REVISION = 23 as const;
+export const CONTRACT_REVISION = 25 as const;
 export const CAPABILITY_HEADERS = {"platform":"X-ThinkMeet-Platform","revision":"X-ThinkMeet-Contract-Revision"} as const;
 export type ClientPlatform = "web" | "android" | "ios";
 export type FeatureDefinition = { readonly id: string; readonly stage: "baseline" | "planned" | "in-progress" | "ready"; readonly requiresRevision: number; readonly defaultEnabled: boolean; readonly platforms: readonly ClientPlatform[] };
@@ -233,6 +233,28 @@ export const FEATURE_DEFINITIONS = [
       "android",
       "ios"
     ]
+  },
+  {
+    "id": "app.version-update",
+    "stage": "in-progress",
+    "requiresRevision": 24,
+    "defaultEnabled": true,
+    "platforms": [
+      "web",
+      "android",
+      "ios"
+    ]
+  },
+  {
+    "id": "classroom.trial-lesson",
+    "stage": "in-progress",
+    "requiresRevision": 25,
+    "defaultEnabled": true,
+    "platforms": [
+      "web",
+      "android",
+      "ios"
+    ]
   }
 ] as const satisfies readonly FeatureDefinition[];
 export type FeatureId = typeof FEATURE_DEFINITIONS[number]["id"];
@@ -257,7 +279,9 @@ export const FEATURE_IDS = {
   "MeetingObserver": "meeting.observer",
   "ClassroomSchedule": "classroom.schedule",
   "ClassroomHomework": "classroom.homework",
-  "ClassroomScheduleEdit": "classroom.schedule-edit"
+  "ClassroomScheduleEdit": "classroom.schedule-edit",
+  "AppVersionUpdate": "app.version-update",
+  "ClassroomTrialLesson": "classroom.trial-lesson"
 } as const satisfies Record<string, FeatureId>;
 export const HTTP_OPERATIONS: readonly { id: string; method: string; path: string; feature?: string; cleanup?: boolean }[] = [
   {
@@ -595,6 +619,36 @@ export const HTTP_OPERATIONS: readonly { id: string; method: string; path: strin
     "method": "DELETE",
     "path": "/api/v1/lesson-schedules/{seriesId}",
     "feature": "classroom.schedule-edit"
+  },
+  {
+    "id": "createTrialLesson",
+    "method": "POST",
+    "path": "/api/v1/trial-lessons",
+    "feature": "classroom.trial-lesson"
+  },
+  {
+    "id": "getTrialLessonLink",
+    "method": "GET",
+    "path": "/api/v1/lessons/{id}/trial-link",
+    "feature": "classroom.trial-lesson"
+  },
+  {
+    "id": "rotateTrialLessonLink",
+    "method": "POST",
+    "path": "/api/v1/lessons/{id}/trial-link/rotate",
+    "feature": "classroom.trial-lesson"
+  },
+  {
+    "id": "getTrialLesson",
+    "method": "GET",
+    "path": "/api/v1/trial/{token}",
+    "feature": "classroom.trial-lesson"
+  },
+  {
+    "id": "enterTrialLesson",
+    "method": "POST",
+    "path": "/api/v1/trial/{token}/enter",
+    "feature": "classroom.trial-lesson"
   }
 ];
 const COMMAND_FEATURES: Record<string, string | undefined> = {"lesson.start":"classroom.lesson-modes","lesson.mode.set":"classroom.lesson-modes","lesson.private.set":"meeting.private-lesson","chat.send":"classroom.core","hand.set":"classroom.core","share.start":"classroom.core","share.stop":undefined,"media.update":"classroom.core","document.page":"classroom.core","document.open":"classroom.textbook-picker","stroke.add":"classroom.core","stroke.erase":"classroom.core","annotation.undo":"classroom.core","annotation.redo":"classroom.core","annotation.clear":"classroom.core","assistance.request":"meeting.remote-assistance","assistance.respond":"meeting.remote-assistance","assistance.start":"meeting.remote-assistance","assistance.geometry":"meeting.remote-assistance","assistance.stop":undefined,"assistance.control.request":"meeting.remote-control","assistance.control.respond":"meeting.remote-control","assistance.control.stop":undefined,"participant.control":"meeting.participant-controls"};

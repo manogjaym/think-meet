@@ -2,7 +2,7 @@ import type { HomeworkStroke } from "../generated/contracts"
 import { FEATURE_IDS } from "../generated/feature-policy"
 import { call } from "./api"
 
-export { filterHomework, homeworkSubjects, strokeNear } from "./homeworkLogic"
+export { filterHomework, homeworkDefaultLesson, homeworkSubjects, homeworkSubjectsForLesson, homeworkTargetLessons, strokeNear } from "./homeworkLogic"
 
 /** classroom.homework: photos submitted together, the teacher's pen marking per page, and showing them in a lesson. */
 export const homeworkFeature = FEATURE_IDS.ClassroomHomework
@@ -16,12 +16,13 @@ export const homeworkList = (query: { month?: string; studentId?: string }, sign
 export const homeworkStudents = (signal?: AbortSignal) => call("listHomeworkStudents", { signal })
 export const homeworkMarking = (pageId: string, signal?: AbortSignal) => call("getHomeworkMarking", { params: { id: pageId }, signal })
 
-export function submitHomeworkPage(homeworkId: string, page: number, file: Blob, requestId: string, subjectId: string | undefined, signal?: AbortSignal) {
+export function submitHomeworkPage(homeworkId: string, page: number, file: Blob, requestId: string, subjectId: string | undefined, signal?: AbortSignal, lessonId?: string) {
   const body = new FormData()
   body.append("file", file, file.type === "image/png" ? "image.png" : "image.jpg")
   body.append("requestId", requestId)
   body.append("page", String(page))
   if (subjectId) body.append("subjectId", subjectId)
+  if (lessonId) body.append("lessonId", lessonId)
   return call("submitHomeworkPage", { params: { id: homeworkId }, body, signal })
 }
 

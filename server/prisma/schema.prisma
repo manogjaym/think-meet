@@ -10,9 +10,11 @@ model User {
   username String @unique
   name String
   role UserRole
+  isGuest Boolean @default(false)
   passwordHash String
   createdAt DateTime @default(now())
   sessions LoginSession[]
+  trialInvite TrialLessonInvite?
   teacherLinks TeacherStudent[] @relation("teacher")
   studentLinks TeacherStudent[] @relation("student")
   attendanceOverrides StudentAttendanceOverride[]
@@ -67,9 +69,12 @@ model LoginSession {
   id String @id
   userId String @db.Uuid
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// classroom.trial-lesson: when set, this guest session can access only this one lesson.
+  scopedLessonId String? @db.Uuid
   expiresAt DateTime
   createdAt DateTime @default(now())
   @@index([userId])
+  @@index([scopedLessonId])
 }
 model TeacherStudent {
   teacherId String @db.Uuid
@@ -123,6 +128,8 @@ model Lesson {
   title String
   description String @default("")
   accessMode LessonAccessMode @default(INVITE_ONLY)
+  /// classroom.trial-lesson: one-off 1:1 lesson for a non-member guest joining by share link.
+  isTrial Boolean @default(false)
   startsAt DateTime
   endsAt DateTime?
   status LessonStatus @default(SCHEDULED)
@@ -153,6 +160,7 @@ model Lesson {
   noteImages ClassNoteImage[]
   recordings LessonRecording[]
   annotationOperations AnnotationOperation[]
+  trialInvite TrialLessonInvite?
   @@index([teacherId, startsAt])
   @@index([subjectId])
   @@index([accessMode, status, startsAt])
@@ -344,5 +352,22 @@ model LessonRecording {
   @@unique([teacherId, requestId])
   @@index([teacherId, expiresAt])
   @@index([lessonId])
+  @@index([expiresAt])
+}
+
+
+/// classroom.trial-lesson: shareable link and dedicated guest account for one trial lesson.
+model TrialLessonInvite {
+  lessonId String @id @db.Uuid
+  lesson Lesson @relation(fields: [lessonId], references: [id], onDelete: Cascade)
+  guestUserId String @unique @db.Uuid
+  guestUser User @relation(fields: [guestUserId], references: [id], onDelete: Restrict)
+  guestName String
+  tokenHash String @unique
+  tokenCiphertext String
+  expiresAt DateTime
+  revokedAt DateTime?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
   @@index([expiresAt])
 }

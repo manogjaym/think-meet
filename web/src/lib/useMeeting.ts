@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react"
-import { Room, RoomEvent, ConnectionState, DisconnectReason } from "livekit-client"
+import { Room, RoomEvent, ConnectionState, DisconnectReason, Track, VideoPreset, VideoQuality, type RemoteTrackPublication } from "livekit-client"
 import type { Socket } from "socket.io-client"
 import { createAppSocket, emitOrdered, emitVolatile, requestSocket } from "./socket"
 import type { CommandAck as Ack, StrokePreview, RealtimeError, AssistancePointer, AssistanceInput, ParticipantMediaRequest } from "../generated/contracts"
@@ -13,6 +13,12 @@ import { activeAssistance, matchesAssistancePointer, REMOTE_POINTER_INTERVAL_MS,
 import { ScreenShareSession } from "./screenShare"
 import { FEATURE_IDS } from "../generated/feature-policy"
 import { designContent } from "../generated/design-content"
+
+const CAMERA_CAPTURE_RESOLUTION = { width: 960, height: 540, frameRate: 15 } as const
+const CAMERA_SIMULCAST_LAYERS = [
+  new VideoPreset(320, 180, 120_000, 12),
+  new VideoPreset(640, 360, 300_000, 15),
+]
 
 /**
  * One admission to a LiveKit room. classroom.subject-switch moves the room to the lesson that continues this one:
@@ -153,7 +159,7 @@ export function useMeeting({ lesson, user, initialDevices, admission, onEnded, o
         messages.push(request.microphone ? designContent.participantNoticeMicOn : designContent.participantNoticeMicOff)
       }
       if (request.camera !== undefined) {
-        changes.push(target.setCameraEnabled(request.camera, { deviceId: preferences.cameraId || undefined }))
+        changes.push(target.setCameraEnabled(request.camera, { deviceId: preferences.cameraId || undefined, resolution: CAMERA_CAPTURE_RESOLUTION }))
         messages.push(request.camera ? designContent.participantNoticeCameraOn : designContent.participantNoticeCameraOff)
       }
       showNotice(messages.join(" "))
@@ -175,8 +181,14 @@ export function useMeeting({ lesson, user, initialDevices, admission, onEnded, o
         const devices = options.current.initialDevices
         const nextRoom = new Room({ adaptiveStream: true, dynacast: true, disconnectOnPageLeave: true,
           audioCaptureDefaults: { deviceId: devices.microphoneId || undefined, noiseSuppression: devices.noise ?? true, echoCancellation: true },
-          videoCaptureDefaults: { deviceId: devices.cameraId || undefined, resolution: { width: 1280, height: 720 } },
-          publishDefaults: { screenShareEncoding: { maxBitrate: 2_000_000, maxFramerate: 24 }, screenShareSimulcastLayers: [], degradationPreference: "maintain-framerate" },
+          videoCaptureDefaults: { deviceId: devices.cameraId || undefined, resolution: CAMERA_CAPTURE_RESOLUTION },
+          publishDefaults: {
+            videoEncoding: { maxBitrate: 600_000, maxFramerate: 15 },
+            videoSimulcastLayers: CAMERA_SIMULCAST_LAYERS,
+            screenShareEncoding: { maxBitrate: 1_500_000, maxFramerate: 15 },
+            screenShareSimulcastLayers: [],
+            degradationPreference: "balanced",
+          },
           audioOutput: devices.speakerId && devices.speakerId !== "muted" ? { deviceId: devices.speakerId } : undefined,
         })
         connectedRoom = nextRoom
@@ -244,11 +256,27 @@ export function useMeeting({ lesson, user, initialDevices, admission, onEnded, o
 
   useEffect(() => { if (!assistanceEnabled) clearRemotePointer() }, [assistanceEnabled, clearRemotePointer])
 
+  // Cap remote camera subscriptions to the 180p / 12 fps / 120 kbps layer while mirroring is on stage.
+  const screenShareActive = snapshot?.share?.type === "screen"
+  useEffect(() => {
+    if (!room) return
+    const targetQuality = screenShareActive ? VideoQuality.LOW : VideoQuality.HIGH
+    const apply = (publication: RemoteTrackPublication) => {
+      if (publication.source === Track.Source.Camera && publication.isSubscribed) publication.setVideoQuality(targetQuality)
+    }
+    for (const participant of room.remoteParticipants.values()) {
+      for (const publication of participant.videoTrackPublications.values()) apply(publication)
+    }
+    const onSubscribed = (_track: unknown, publication: RemoteTrackPublication) => apply(publication)
+    room.on(RoomEvent.TrackSubscribed, onSubscribed)
+    return () => { room.off(RoomEvent.TrackSubscribed, onSubscribed) }
+  }, [room, screenShareActive])
+
   const setMic = useCallback(async (enabled: boolean) => {
     try { await room?.localParticipant.setMicrophoneEnabled(enabled, { deviceId: readDevicePreferences().microphoneId || undefined, noiseSuppression: readDevicePreferences().noise ?? true, echoCancellation: true }) } catch(e) { setError(friendlyError(e)) }
   }, [room])
   const setCam = useCallback(async (enabled: boolean) => {
-    try { await room?.localParticipant.setCameraEnabled(enabled, { deviceId: readDevicePreferences().cameraId || undefined }) } catch(e) { setError(friendlyError(e)) }
+    try { await room?.localParticipant.setCameraEnabled(enabled, { deviceId: readDevicePreferences().cameraId || undefined, resolution: CAMERA_CAPTURE_RESOLUTION }) } catch(e) { setError(friendlyError(e)) }
   }, [room])
   const startScreen = async (target: "browser" | "screen") => {
     if (!room || room.state !== ConnectionState.Connected) { setError("수업 연결 후 화면을 공유해 주세요."); return }

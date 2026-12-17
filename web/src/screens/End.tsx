@@ -67,7 +67,7 @@ export function Ended({
 }) {
   const ended = lesson.status === "ENDED"
   const subjectsEnabled = useFeature(FEATURE_IDS.ClassroomSubjects)
-  const notesEnabled = useFeature(notesFeature)
+  const notesEnabled = useFeature(notesFeature) && !user.guest
   const chain = lessonChain(lesson, lessons)
   const parts = chain.map(item => ({ lesson: item, minutes: lessonMinutes(item, user, role, subjectsEnabled) }))
   const measured = parts.filter(part => part.minutes !== null)
@@ -86,7 +86,8 @@ export function Ended({
         <div className="ended-check">
           <Icon name="check" size={36} />
         </div>
-        <h1 id="ended-title">{ended ? content.endedTitle : content.endedLeftTitle}</h1>
+        <h1 id="ended-title">{user.guest ? content.trialEndedTitle : ended ? content.endedTitle : content.endedLeftTitle}</h1>
+        {user.guest && <p className="ended-meta">{content.trialEndedCopy}</p>}
         {host && ended && student && startedAt && endedAt && <p className="ended-meta">
           {content.endedLessonMeta.replace("{name}", student.name).replace("{time}", `${clock(startedAt)} ~ ${clock(endedAt, false)}`)}
         </p>}
@@ -119,14 +120,18 @@ export function Ended({
         </section>}
         {host && ended && <p className="ended-saved"><Icon name="check" size={18} />{content.endedSavedNotice}</p>}
         {host && <EndedRecordingUploads lessonId={lesson.id} />}
-        <div className="ended-actions">
-          <button className={host ? "outline" : "primary"} onClick={() => notesEnabled ? onRecords() : setScreen("detail")}>
-            {content.endedViewRecords}
-          </button>
-          <button className={host ? "primary" : "outline"} onClick={() => setScreen("home")}>
-            {content.endedHome}
-          </button>
-        </div>
+        {user.guest ? (
+          <p className="ended-meta">{content.trialEndedNote}</p>
+        ) : (
+          <div className="ended-actions">
+            <button className={host ? "outline" : "primary"} onClick={() => notesEnabled ? onRecords() : setScreen("detail")}>
+              {content.endedViewRecords}
+            </button>
+            <button className={host ? "primary" : "outline"} onClick={() => setScreen("home")}>
+              {content.endedHome}
+            </button>
+          </div>
+        )}
         {!ended && (
           <button className="ghost ended-rejoin" onClick={() => setScreen("prejoin")}>
             {content.endedRejoin}
@@ -169,11 +174,13 @@ export function Exception({
   setScreen,
   type = "failed",
   message,
+  guest = false,
   onLogout,
 }: {
   setScreen: (s: Screen) => void
   type?: ExceptionType
   message?: string
+  guest?: boolean
   onLogout?: () => void
 }) {
   return (
@@ -184,13 +191,15 @@ export function Exception({
         </div>
         <h1>{copy[type][0]}</h1>
         <p>{message || copy[type][1]}</p>
-        <button
-          className="primary full"
-          onClick={() => setScreen(type === "failed" ? "prejoin" : "home")}
-        >
-          {type === "failed" ? "다시 시도" : "홈으로 돌아가기"}
-        </button>
-        {type === "account" && onLogout && (
+        {!guest && (
+          <button
+            className="primary full"
+            onClick={() => setScreen(type === "failed" ? "prejoin" : "home")}
+          >
+            {type === "failed" ? "다시 시도" : "홈으로 돌아가기"}
+          </button>
+        )}
+        {!guest && type === "account" && onLogout && (
           <button className="ghost full" onClick={onLogout}>
             다른 계정으로 로그인
           </button>

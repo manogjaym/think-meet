@@ -18,6 +18,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import com.woongjin.thinkmeet.ErrorCard
+import com.woongjin.thinkmeet.config.AppVersion
 import com.woongjin.thinkmeet.data.Lesson
 import com.woongjin.thinkmeet.data.ObservationLesson
 import com.woongjin.thinkmeet.data.User
@@ -92,6 +93,9 @@ fun ObserverHomeScreen(state: AppUiState, controller: AppState) {
                     item(key = "scheduled-heading") { Spacer(Modifier.height(Space.S16)); ObserverSectionTitle(DesignContent.ObserverScheduledSection, scheduled.size) }
                     if (scheduled.isEmpty()) item(key = "scheduled-empty") { ObserverEmpty(DesignContent.ObserverEmptyScheduled) }
                     items(scheduled, key = { "scheduled:${it.lesson.id}" }) { ObserverLessonCard(it, parent, compact, controller::observe) }
+                }
+                item(key = "app-version") {
+                    Text("v${AppVersion.NAME}", Modifier.fillMaxWidth().padding(top = Space.S12), style = designText(12.sp, DesignWeight.Medium), color = Palette.DisabledText, textAlign = TextAlign.Center)
                 }
             }
         }

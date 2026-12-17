@@ -1,4 +1,4 @@
-import type { Homework, HomeworkStroke } from "../generated/contracts"
+import type { ClassNoteLesson, Homework, HomeworkStroke, HomeworkTarget, TeacherSubject } from "../generated/contracts"
 
 /* classroom.homework: logic without browser or network dependencies (unit tested). */
 
@@ -12,6 +12,31 @@ export function homeworkSubjects(items: Homework[]) {
 /** `""` keeps everything, `"none"` keeps homework without a subject. */
 export const filterHomework = (items: Homework[], subject: string) =>
   subject === "" ? items : items.filter(item => subject === "none" ? !item.subject : item.subject?.id === subject)
+
+/** Selectable lessons from a homework target, with the default (most recently completed) lesson first. */
+export function homeworkTargetLessons(target: HomeworkTarget | undefined): ClassNoteLesson[] {
+  if (!target) return []
+  if (target.lessons?.length) return target.lessons
+  return target.lesson ? [target.lesson] : []
+}
+
+/** Default target lesson for homework submission (most recently completed lesson first). */
+export function homeworkDefaultLesson(target: HomeworkTarget | undefined): ClassNoteLesson | undefined {
+  return target?.lesson ?? target?.lessons?.[0]
+}
+
+/** Subjects available when submitting for `selectedLesson`, with that lesson's subject first. */
+export function homeworkSubjectsForLesson(target: HomeworkTarget | undefined, selectedLesson: ClassNoteLesson | undefined): TeacherSubject[] {
+  if (!target) return []
+  const map = new Map<string, TeacherSubject>()
+  if (selectedLesson?.subject) map.set(selectedLesson.subject.id, selectedLesson.subject)
+  const sameTeacher = !selectedLesson || !target.lesson || selectedLesson.teacherName === target.lesson.teacherName
+  const pool = sameTeacher
+    ? target.subjects
+    : homeworkTargetLessons(target).filter(item => item.teacherName === selectedLesson.teacherName).flatMap(item => item.subject ? [item.subject] : [])
+  for (const subject of pool) if (!map.has(subject.id)) map.set(subject.id, subject)
+  return [...map.values()]
+}
 
 /** True when the point is within `reach` (page fraction) of any segment of the stroke; used by the eraser. */
 export function strokeNear(stroke: HomeworkStroke, x: number, y: number, reach: number) {

@@ -136,13 +136,20 @@ export class Lessons implements OnModuleInit, OnModuleDestroy {
     this.teacher(user)
     if (studentId !== undefined && studentId !== '') {
       const parsedStudentId = z.string().uuid('학생 정보를 확인해 주세요.').parse(studentId)
-      await this.validateRoster(user.id, [parsedStudentId])
-      const enrolled = await this.db.studentSubject.findMany({
-        where: { studentId: parsedStudentId, subject: { teacherId: user.id } },
-        select: { subject: { select: subjectSelect } },
-        orderBy: { subject: { name: 'asc' } },
+      // classroom.trial-lesson: guest students have no enrolled subjects, so teachers may pick from all their subjects.
+      const guestInTeacherLesson = await this.db.lessonMember?.findFirst?.({
+        where: { userId: parsedStudentId, user: { isGuest: true }, lesson: { teacherId: user.id } },
+        select: { userId: true },
       })
-      if (enrolled.length > 0) return enrolled.map(row => row.subject)
+      if (!guestInTeacherLesson) {
+        await this.validateRoster(user.id, [parsedStudentId])
+        const enrolled = await this.db.studentSubject.findMany({
+          where: { studentId: parsedStudentId, subject: { teacherId: user.id } },
+          select: { subject: { select: subjectSelect } },
+          orderBy: { subject: { name: 'asc' } },
+        })
+        if (enrolled.length > 0) return enrolled.map(row => row.subject)
+      }
     }
     return this.db.teacherSubject.findMany({ where: { teacherId: user.id }, select: subjectSelect, orderBy: { name: 'asc' } })
   }
@@ -157,7 +164,7 @@ export class Lessons implements OnModuleInit, OnModuleDestroy {
     }
   }
   /** `requireSubject` applies to classroom.subject-storage clients; older clients may still omit or clear the subject. */
-  private async validateSubject(teacherId: string, subjectId: string | null | undefined, requireSubject: boolean, savedSubjectId?: string | null) {
+  async validateSubject(teacherId: string, subjectId: string | null | undefined, requireSubject: boolean, savedSubjectId?: string | null) {
     if (requireSubject && (subjectId === null || (subjectId === undefined && !savedSubjectId))) throw new ApiError('VALIDATION', '과목을 선택해 주세요.')
     if (!subjectId) return
     const subject = await this.db.teacherSubject.findFirst({ where: { id: subjectId, teacherId }, select: { id: true } })
@@ -270,7 +277,7 @@ export class Lessons implements OnModuleInit, OnModuleDestroy {
     return { lessons: await Promise.all(lessons.map(lesson => this.dto(lesson))) }
   }
   /** classroom.schedule: the teacher's lessons that occupy time between `from` and `to`, except `excludeIds`. */
-  private async busyLessons(teacherId: string, from: Date, to: Date, excludeIds: string[] = []): Promise<BusyLesson[]> {
+  async busyLessons(teacherId: string, from: Date, to: Date, excludeIds: string[] = []): Promise<BusyLesson[]> {
     // A day of margin covers lessons that started earlier and are still running at `from`.
     return this.db.lesson.findMany({
       where: { teacherId, status: { in: ['SCHEDULED', 'LIVE'] }, id: { notIn: excludeIds }, startsAt: { gte: new Date(from.getTime() - 86_400_000), lt: to } },
@@ -429,6 +436,7 @@ export class Lessons implements OnModuleInit, OnModuleDestroy {
       this.assistance.remove(id)
       await this.livekit.deleteRoom(lesson.roomName).catch(() => {})
       await this.broadcast(id)
+      await this.db.loginSession.deleteMany({ where: { scopedLessonId: id } })
       if (lesson.accessMode === 'OPEN') this.notifyAllUsers()
       return this.dto(await this.get(id))
     })
@@ -598,6 +606,7 @@ export class Lessons implements OnModuleInit, OnModuleDestroy {
       }
       this.assistance.remove(id)
       await this.broadcast(id)
+      await this.db.loginSession.deleteMany({ where: { scopedLessonId: id } })
       await this.livekit.deleteRoom(lesson.roomName).catch(() => {})
       if (lesson.accessMode === 'OPEN') this.notifyAllUsers()
       return this.dto(await this.get(id))
@@ -637,7 +646,7 @@ export class Lessons implements OnModuleInit, OnModuleDestroy {
         const { count } = await tx.lesson.updateMany({ where: { id, status: 'LIVE', nextLessonId: null }, data: { status: 'ENDED', endedAt: now, share: Prisma.DbNull, roomName: `ended-${randomUUID()}` } })
         if (!count) throw new ApiError('CONFLICT', '진행 중인 수업에서만 과목을 바꿀 수 있어요.', 409)
         const created = await tx.lesson.create({ data: {
-          teacherId: lesson.teacherId, title: lesson.title, description: lesson.description, accessMode: lesson.accessMode, subjectId,
+          teacherId: lesson.teacherId, title: lesson.title, description: lesson.description, accessMode: lesson.accessMode, isTrial: lesson.isTrial, subjectId,
           startsAt: now, endsAt: lesson.endsAt && lesson.endsAt > now ? lesson.endsAt : null,
           status: 'LIVE', startedAt: now, instructionPhase: phase, instructionStartedAt: phase && phase !== 'preparing' ? now : null,
           // A private lesson continues: the room keeps its LiveKit permissions and subscriptions.
@@ -649,6 +658,7 @@ export class Lessons implements OnModuleInit, OnModuleDestroy {
           })) },
         } })
         await tx.lesson.update({ where: { id }, data: { nextLessonId: created.id } })
+        await tx.loginSession.updateMany({ where: { scopedLessonId: id }, data: { scopedLessonId: created.id } })
         await tx.lessonMember.updateMany({ where: { lessonId: id }, data: { online: false, raised: false, admissionId: null } })
         // Open attendance moves with its LiveKit participant (livekitSid is unique), so presence keeps working.
         const open = await tx.attendance.findMany({ where: { lessonId: id, leftAt: null } })
@@ -678,6 +688,7 @@ export class Lessons implements OnModuleInit, OnModuleDestroy {
         this.clearShareOwnedBy(id, userId),
       ])
       this.disconnectUser(id, userId, 'KICKED')
+      await this.db.loginSession.deleteMany({ where: { scopedLessonId: id, userId } })
       await this.livekit.removeParticipant(lesson.roomName, userId).catch(() => {})
       await this.endPrivateFor(id, userId)
       await this.broadcast(id)

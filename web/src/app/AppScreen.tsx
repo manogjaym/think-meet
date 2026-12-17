@@ -1,6 +1,7 @@
-import { lazy, useRef, type ReactElement } from "react"
+import { lazy, useRef, useState, type ReactElement } from "react"
 import type { Location, NavigateFunction } from "react-router-dom"
 import { designContent } from "../generated/design-content"
+import type { TrialLessonLink } from "../generated/contracts"
 import { call, displayLesson, type ApiLesson, type JoinResult, type User } from "../lib/api"
 import type { Screen } from "../models"
 import { exceptionType, type Route } from "../routes"
@@ -9,6 +10,7 @@ import { Home, type HomeView } from "../screens/Home"
 import type { JoinDevices } from "../screens/Join"
 import { Detail } from "../screens/Lessons"
 import { LessonChange, ScheduleForm, ScheduleMembers } from "../screens/Schedule"
+import { TrialLessonForm, TrialShareModal } from "../screens/Trial"
 import { MemberDetail, MemberList, RecordDetail, TeacherRecords } from "../screens/Records"
 import { memberSchedules } from "../lib/lessonRecords"
 import { useFeature } from "../lib/useFeature"
@@ -29,7 +31,7 @@ export type AppScreenProps = {
   setScreen: (next: Screen) => void
   rememberScroll: () => void
   onLogout: () => void
-  features: { notes: boolean; attendance: boolean; prejoin: boolean; schedule: boolean }
+  features: { notes: boolean; attendance: boolean; prejoin: boolean; schedule: boolean; trial: boolean }
   directory: { lessons: ApiLesson[]; students: User[]; loading: boolean; error: string; refresh: () => Promise<void> | void }
   detail: { selected: ApiLesson | null; setSelected: (lesson: ApiLesson) => void; detailLoading: boolean; detailError: unknown }
   homeView: HomeView
@@ -62,31 +64,46 @@ export function AppScreen(props: AppScreenProps) {
   const lesson = selected ?? (currentMeetingKey && shownMeeting.current?.key === currentMeetingKey ? shownMeeting.current.lesson : null)
   const lessonRole = lesson?.teacher.id === user.id ? "teacher" : "student"
   const scheduleEdit = useFeature(FEATURE_IDS.ClassroomScheduleEdit)
+  const [trialLink, setTrialLink] = useState<TrialLessonLink | null>(null)
+  const openTrialShare = async (target: ApiLesson) => {
+    try {
+      setTrialLink(await call("getTrialLessonLink", { params: { id: target.id } }))
+    } catch { /* ignore when link is unavailable */ }
+  }
+  const shareModal = trialLink ? (
+    <TrialShareModal link={trialLink} onRotated={setTrialLink} onClose={() => setTrialLink(null)} />
+  ) : null
   const directoryGate = (ready: () => ReactElement) => loading ? <Status /> : error ? <Status error={error} retry={() => void refresh()} /> : ready()
   /** classroom.schedule: back to the schedule with a short notice of what was saved. */
   const scheduleDone = (notice: string) => { void refresh(); navigate("/", { state: { notice } }) }
   if (route.page !== "screen") return <Status />
   if (screen === "exception")
-    return <Exception setScreen={setScreen} type={route.exception} message={(location.state as { message?: string } | null)?.message} onLogout={props.onLogout} />
+    return <Exception setScreen={setScreen} guest={Boolean(user.guest)} type={route.exception} message={(location.state as { message?: string } | null)?.message} onLogout={props.onLogout} />
+  if (user.guest && !lessonId)
+    return <Exception setScreen={setScreen} guest type="ended" message={designContent.trialEndedCopy} />
   if (screen === "home")
     return directoryGate(() => (
-      <Home
-        role={user.role}
-        user={user}
-        onNotes={features.notes && user.role === "student" ? tab => { rememberScroll(); navigate(`/class-notes?tab=${tab}`) } : undefined}
-        lessons={lessons.map(displayLesson)}
-        view={props.homeView}
-        onViewChange={props.setHomeView}
-        setScreen={setScreen}
-        onOpen={(item) => { rememberScroll(); navigate(`/lessons/${item.id}`) }}
-        onJoin={(item) => { if (item) { rememberScroll(); navigate(`/lessons/${item.id}/prejoin`, { state: { from: "/" } }) } }}
-        onEdit={(item) => { rememberScroll(); navigate(`/lessons/${item.id}/edit`) }}
-        members={user.role === "teacher" ? students.length : undefined}
-        onMembers={features.attendance ? () => setScreen("students") : undefined}
-      />
+      <>
+        <Home
+          role={user.role}
+          user={user}
+          onNotes={features.notes && user.role === "student" ? tab => { rememberScroll(); navigate(`/class-notes?tab=${tab}`) } : undefined}
+          lessons={lessons.map(displayLesson)}
+          view={props.homeView}
+          onViewChange={props.setHomeView}
+          setScreen={setScreen}
+          onOpen={(item) => { rememberScroll(); navigate(`/lessons/${item.id}`) }}
+          onJoin={(item) => { if (item) { rememberScroll(); navigate(`/lessons/${item.id}/prejoin`, { state: { from: "/" } }) } }}
+          onEdit={(item) => { rememberScroll(); navigate(`/lessons/${item.id}/edit`) }}
+          onShareTrial={features.trial && user.role === "teacher" ? (item) => void openTrialShare(item) : undefined}
+          members={user.role === "teacher" ? students.length : undefined}
+          onMembers={features.attendance ? () => setScreen("students") : undefined}
+        />
+        {shareModal}
+      </>
     ))
   if (screen === "class-notes")
-    return features.notes ? <ClassNotes key={user.id} role={user.role} tab={route.notesTab} onTab={tab => navigate(`/class-notes?tab=${tab}`, { replace: true })} /> : <Status error="수업 노트를 이용할 수 없어요." />
+    return features.notes ? <ClassNotes key={user.id} role={user.role} userId={user.id} lessons={lessons} lessonsLoading={loading} lessonsError={error} onRefreshLessons={refresh} tab={route.notesTab} onTab={tab => navigate(`/class-notes?tab=${tab}`, { replace: true })} /> : <Status error="수업 노트를 이용할 수 없어요." />
   const openRecord = (id: string) => { rememberScroll(); navigate(`/lessons/${id}`) }
   const makeSchedule = (studentId: string) => { rememberScroll(); navigate(`/lessons/new/${studentId}`) }
   if (screen === "records")
@@ -121,9 +138,16 @@ export function AppScreen(props: AppScreenProps) {
           lessons={lessons.filter(item => !(item.seriesId === schedule.seriesId && item.status === "SCHEDULED")).map(displayLesson)}
           onBack={() => navigate(back)} onDone={notice => { void refresh(); navigate(back, { state: { notice } }) }} />
       }
+      if (route.trial) {
+        if (!features.trial) return <Status error={designContent.scheduleUnavailable} />
+        return <TrialLessonForm lessons={lessons.map(displayLesson)} onBack={() => navigate("/lessons/new")}
+          onCreated={() => scheduleDone("무료체험 수업을 만들었어요")} />
+      }
       return member
         ? <ScheduleForm key={member.id} student={member} lessons={lessons.map(displayLesson)} onBack={() => navigate("/lessons/new")} onDone={scheduleDone} />
-        : <ScheduleMembers students={students} onBack={() => setScreen("home")} onPick={student => { rememberScroll(); navigate(`/lessons/new/${student.id}`) }} />
+        : <ScheduleMembers students={students} onBack={() => setScreen("home")}
+            onTrial={features.trial ? () => { rememberScroll(); navigate("/lessons/new/trial") } : undefined}
+            onPick={student => { rememberScroll(); navigate(`/lessons/new/${student.id}`) }} />
     })
   if (detail.detailLoading && !lesson) return <Status />
   if (detail.detailError)
@@ -136,17 +160,21 @@ export function AppScreen(props: AppScreenProps) {
         return directoryGate(() => <main className="page rec-page"><RecordDetail lesson={lesson} lessons={lessons} user={user}
           onBack={() => navigate(-1)} onMember={features.attendance ? id => navigate(`/students/${encodeURIComponent(id)}/attendance?tab=records`) : undefined} /></main>)
       return (
-        <Detail
-          lesson={lesson}
-          role={lessonRole}
-          notesEnabled={features.notes}
-          setScreen={setScreen}
-          onEdit={() => navigate(`/lessons/${lesson.id}/edit`)}
-          onCancel={async () => {
-            await call("cancelLesson", { params: { id: lesson.id } })
-            await refresh()
-          }}
-        />
+        <>
+          <Detail
+            lesson={lesson}
+            role={lessonRole}
+            notesEnabled={features.notes}
+            setScreen={setScreen}
+            onEdit={() => navigate(`/lessons/${lesson.id}/edit`)}
+            onShareTrial={features.trial && lessonRole === "teacher" && lesson.trial ? () => void openTrialShare(lesson) : undefined}
+            onCancel={async () => {
+              await call("cancelLesson", { params: { id: lesson.id } })
+              await refresh()
+            }}
+          />
+          {shareModal}
+        </>
       )
     case "form":
       return directoryGate(() => lesson.teacher.id === user.id && lesson.status === "SCHEDULED"

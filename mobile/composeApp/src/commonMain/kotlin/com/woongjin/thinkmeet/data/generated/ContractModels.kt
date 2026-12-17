@@ -16,6 +16,8 @@ data class User(
     val username: String,
     val name: String,
     val role: Role,
+    @EncodeDefault(EncodeDefault.Mode.NEVER)
+    val guest: Boolean? = null,
 ) {
     val isTeacher: Boolean get() = role == "teacher"
     /** meeting.observer: admin and parent accounts only watch lessons. */
@@ -65,6 +67,8 @@ data class Lesson(
     val attendance: List<Attendance> = emptyList(),
     @EncodeDefault(EncodeDefault.Mode.NEVER)
     val seriesId: String? = null,
+    @EncodeDefault(EncodeDefault.Mode.NEVER)
+    val trial: Boolean? = null,
 ) {
     val canJoin: Boolean get() = status == "SCHEDULED" || status == "LIVE"
     val isOpen: Boolean get() = accessMode == "OPEN"
@@ -268,9 +272,18 @@ data class ErrorAck(
 typealias CommandAck = JsonObject
 
 @Serializable
+data class AppReleaseInfo(
+    val version: String,
+    val build: Int,
+    val forceUpdate: Boolean,
+)
+
+@Serializable
 data class CapabilitiesResponse(
     val contractRevision: Int,
     val features: Map<String, Boolean>,
+    @EncodeDefault(EncodeDefault.Mode.NEVER)
+    val release: AppReleaseInfo? = null,
 )
 
 @Serializable
@@ -663,6 +676,10 @@ data class LessonReschedule(
 data class HomeworkTarget(
     val teacherName: String?,
     val subjects: List<TeacherSubject>,
+    @EncodeDefault(EncodeDefault.Mode.NEVER)
+    val lesson: ClassNoteLesson? = null,
+    @EncodeDefault(EncodeDefault.Mode.NEVER)
+    val lessons: List<ClassNoteLesson>? = null,
 )
 
 @Serializable
@@ -709,4 +726,38 @@ data class HomeworkMarking(
 @Serializable
 data class HomeworkSubjectInput(
     val subjectId: String,
+)
+
+@Serializable
+data class TrialLessonInput(
+    val guestName: String,
+    val startsAt: String,
+    val endsAt: String? = null,
+    val subjectId: String? = null,
+)
+
+@Serializable
+data class TrialLessonLink(
+    val lesson: Lesson,
+    val sharePath: String,
+    val expiresAt: String,
+)
+
+@Serializable
+data class TrialLessonInfo(
+    val lessonId: String,
+    val status: String,
+    val title: String,
+    val guestName: String,
+    val teacherName: String,
+    val startsAt: String,
+    val endsAt: String?,
+    @EncodeDefault(EncodeDefault.Mode.NEVER)
+    val subject: TeacherSubject? = null,
+)
+
+@Serializable
+data class TrialEnterResult(
+    val user: User,
+    val lesson: Lesson,
 )

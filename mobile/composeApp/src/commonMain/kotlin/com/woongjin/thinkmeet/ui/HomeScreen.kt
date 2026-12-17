@@ -43,7 +43,9 @@ import androidx.compose.ui.unit.min
 import androidx.compose.ui.unit.sp
 import com.woongjin.thinkmeet.data.ClassNoteLesson
 import com.woongjin.thinkmeet.data.TeacherSubject
+import com.woongjin.thinkmeet.data.TrialLessonLink
 import com.woongjin.thinkmeet.data.ContractProtocol
+import kotlinx.coroutines.launch
 import com.woongjin.thinkmeet.data.Lesson
 import com.woongjin.thinkmeet.data.User
 import com.woongjin.thinkmeet.design.*
@@ -79,7 +81,7 @@ private fun clockLabel(value: String): String = localDateTime(value)?.let { cloc
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun HomeScreen(state: AppUiState, controller: AppState, viewport: Dp, onWorksheetCamera: (ClassNoteLesson) -> Unit, onHomeworkCamera: (TeacherSubject?) -> Unit = {}) {
+fun HomeScreen(state: AppUiState, controller: AppState, viewport: Dp, onWorksheetCamera: (ClassNoteLesson) -> Unit, onHomeworkCamera: (ClassNoteLesson?, TeacherSubject?) -> Unit = { _, _ -> }) {
     val user = state.user ?: return
     val now by produceState(Clock.System.now()) { while (true) { delay(30_000); value = Clock.System.now() } }
     val foreground = prejoinInForeground()
@@ -109,7 +111,7 @@ internal fun HomeCard(modifier: Modifier, phone: Boolean, padding: PaddingValues
 
 @Composable
 private fun StudentHome(state: AppUiState, controller: AppState, user: User, now: Instant, viewport: Dp, height: Dp, onWorksheetCamera: (ClassNoteLesson) -> Unit,
-    onHomeworkCamera: (TeacherSubject?) -> Unit) {
+    onHomeworkCamera: (ClassNoteLesson?, TeacherSubject?) -> Unit) {
     val capabilities = controller.capabilities.collectAsState().value
     val notesEnabled = capabilities.supports(ContractProtocol.FeatureIds.ClassroomNotes)
     val subjectsEnabled = capabilities.supports(ContractProtocol.FeatureIds.ClassroomSubjects)
@@ -290,7 +292,7 @@ private fun TeacherHome(state: AppUiState, controller: AppState, user: User, now
     val today = koreaDate(now)
     val todays = remember(lessons, today) { lessonsOn(lessons, today) }
     val done = todays.count { it.status == "ENDED" }
-    val scheduled = remember(lessons) { lessons.filter { it.canJoin }.flatMap { lesson -> lesson.students.map { it.id } }.toSet().size }
+    val scheduled = remember(lessons) { lessons.filter { it.canJoin }.flatMap { lesson -> lesson.students.filter { it.guest != true }.map { it.id } }.toSet().size }
     val summary = when {
         todays.isEmpty() -> DesignContent.TeacherTodayNone
         done > 0 -> DesignContent.TeacherTodayDone.fill("count" to todays.size, "done" to done)
@@ -305,6 +307,13 @@ private fun TeacherHome(state: AppUiState, controller: AppState, user: User, now
         ScheduleView.Month -> "${grid.year}년 ${grid.month}월"
     }
     val openLesson = { lesson: Lesson -> when (lesson.status) { "LIVE" -> controller.prejoin(lesson); else -> controller.open(lesson) } }
+    val capabilities = controller.capabilities.collectAsState().value
+    val trialEnabled = capabilities.supports(ContractProtocol.FeatureIds.ClassroomTrialLesson)
+    val scope = rememberCoroutineScope()
+    var trialShareLink by remember { mutableStateOf<TrialLessonLink?>(null) }
+    val openTrialShare: ((Lesson) -> Unit)? = if (trialEnabled) ({ lesson ->
+        scope.launch { runCatching { controller.api.trialLessonLink(lesson.id) }.onSuccess { trialShareLink = it } }
+    }) else null
     Column(Modifier.fillMaxWidth().padding(start = if (phone) 16.dp else 28.dp, end = if (phone) 16.dp else 28.dp, top = if (phone) 14.dp else 20.dp, bottom = if (phone) 24.dp else 40.dp)) {
         val greeting: @Composable (Modifier) -> Unit = { modifier ->
             Column(modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -339,7 +348,7 @@ private fun TeacherHome(state: AppUiState, controller: AppState, user: User, now
             when {
                 !hasSchedule -> ScheduleEmpty(DesignContent.ScheduleEmptyTitle, DesignContent.ScheduleEmptyBody, phone, fill, controller::form)
                 view == ScheduleView.Today -> if (todays.isEmpty()) ScheduleEmpty(DesignContent.ScheduleTodayNoneTitle, DesignContent.ScheduleTodayNoneBody, phone, fill)
-                    else TodayList(todays, phone, !state.busy, controller::open, controller::edit, controller::prejoin)
+                    else TodayList(todays, phone, !state.busy, controller::open, controller::edit, controller::prejoin, openTrialShare)
                 view == ScheduleView.Week -> WeekBoard(week, lessons, today, viewport, fill, openLesson)
                 else -> MonthBoard(grid, lessons, today, viewport, openLesson) { dayDialog = it }
             }
@@ -356,10 +365,19 @@ private fun TeacherHome(state: AppUiState, controller: AppState, user: User, now
                     TodayList(dayItems, phone = true, enabled = !state.busy,
                         onOpen = { dayDialog = null; controller.open(it) },
                         onEdit = { dayDialog = null; controller.edit(it) },
-                        onJoin = { dayDialog = null; controller.prejoin(it) })
+                        onJoin = { dayDialog = null; controller.prejoin(it) },
+                        onShareTrial = openTrialShare?.let { share -> { dayDialog = null; share(it) } })
                 }
             },
             confirmButton = { TextButton({ dayDialog = null }) { LessonText("닫기", color = Brand, fontWeight = DesignWeight.SemiBold) } },
+        )
+    }
+    trialShareLink?.let { link ->
+        TrialShareDialog(
+            link = link,
+            origin = controller.api.origin,
+            onRotate = { controller.api.rotateTrialLessonLink(link.lesson.id) },
+            onDismiss = { trialShareLink = null },
         )
     }
 }
@@ -412,7 +430,7 @@ private val RowEditStyle = PillStyle(44.dp, Corner.R14, 15.sp, 14.dp, icon = 18.
 
 /** Today's lessons in time order. The lesson to enter now is highlighted; finished lessons stay in place, greyed. */
 @Composable
-private fun TodayList(lessons: List<Lesson>, phone: Boolean, enabled: Boolean, onOpen: (Lesson) -> Unit, onEdit: (Lesson) -> Unit, onJoin: (Lesson) -> Unit) {
+private fun TodayList(lessons: List<Lesson>, phone: Boolean, enabled: Boolean, onOpen: (Lesson) -> Unit, onEdit: (Lesson) -> Unit, onJoin: (Lesson) -> Unit, onShareTrial: ((Lesson) -> Unit)? = null) {
     val current = lessons.firstOrNull { it.status == "LIVE" } ?: lessons.firstOrNull { it.status == "SCHEDULED" }
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         lessons.forEach { lesson ->
@@ -432,15 +450,34 @@ private fun TodayList(lessons: List<Lesson>, phone: Boolean, enabled: Boolean, o
                     else Column(modifier, verticalArrangement = Arrangement.spacedBy(2.dp)) { start(); until() }
                 }
                 val who: @Composable (Modifier) -> Unit = { modifier ->
-                    Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text(people, Modifier.weight(1f, fill = false), style = designText(if (phone) 19.sp else 24.sp, DesignWeight.Bold), color = if (ended) Palette.RowDoneText else Ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        if (live) DesignChip(DesignContent.RowLive, ChipTone.Accent, size = ChipSize.Small)
-                        if (ended) DesignChip(DesignContent.RowDone, ChipTone.Success, size = ChipSize.Small, icon = "check")
+                    Column(modifier, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text(people, Modifier.weight(1f, fill = false), style = designText(if (phone) 19.sp else 24.sp, DesignWeight.Bold), color = if (ended) Palette.RowDoneText else Ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            if (lesson.trial == true) {
+                                Text(
+                                    DesignContent.TrialBadge,
+                                    Modifier.background(Palette.SubjectPendingSurface, RoundedCornerShape(Corner.R8)).padding(horizontal = 8.dp, vertical = 3.dp),
+                                    style = designText(13.sp, DesignWeight.Bold),
+                                    color = Palette.SubjectPendingText,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                )
+                            }
+                            if (live) DesignChip(DesignContent.RowLive, ChipTone.Accent, size = ChipSize.Small)
+                            if (ended) DesignChip(DesignContent.RowDone, ChipTone.Success, size = ChipSize.Small, icon = "check")
+                        }
+                        if (lesson.trial == true) {
+                            Text(DesignContent.TrialRowSummary, style = designText(if (phone) 12.sp else 13.5.sp, DesignWeight.Bold), color = Palette.MutedAlt, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
                     }
                 }
                 val actions: @Composable () -> Unit = {
                     if (ended) PillButton(DesignContent.RowCheck, { onOpen(lesson) }, style = rowButton(phone, wide = true), outline = true, enabled = enabled)
                     else {
+                        if (lesson.trial == true && onShareTrial != null) PillButton(DesignContent.TrialShareButton, { onShareTrial(lesson) },
+                            style = PillStyle(44.dp, Corner.R14, 15.sp, 16.dp),
+                            description = "$people ${DesignContent.TrialShareButton}",
+                            container = Palette.Surface, content = Ink, border = BorderStroke(1.5.dp, Palette.Line))
                         if (!live) PillButton(DesignContent.RowChange, { onEdit(lesson) }, style = RowEditStyle, icon = "pen", description = "$people ${DesignContent.RowChange}",
                             container = Palette.Surface, content = Palette.TextSecondary, border = BorderStroke(1.5.dp, Palette.Line))
                         PillButton(DesignContent.RowEnter, { onJoin(lesson) }, Modifier.width(if (phone) 96.dp else 140.dp), rowButton(phone), outline = !isCurrent, enabled = enabled,

@@ -21,6 +21,7 @@
 .drawer-profile span { color:var(--tm-color-muted-alt); font-size:14px; }
 .drawer-rule { height:1px; margin:8px; background:var(--line); }
 .drawer-note { padding:0 14px; color:var(--muted); font-size:var(--type-caption); }
+.shell-version { margin:12px 0 0; padding:0 14px; color:var(--tm-color-disabled-text); font-size:12px; font-weight:var(--weight-medium); }
 .menu-item { display:flex; align-items:center; gap:14px; width:100%; min-height:48px; padding:12px 14px; border:0; border-radius:var(--tm-radius-r12); background:transparent; color:var(--text); font-size:16px; font-weight:var(--weight-medium); text-align:left; }
 .menu-item:hover { background:var(--surface-3); }
 .menu-item.is-active { background:var(--accent-subdued); color:var(--accent); font-weight:var(--weight-bold); }
@@ -57,6 +58,7 @@
 .profile-popover-head { display:flex; align-items:center; gap:10px; margin-bottom:6px; padding:8px 8px 14px; border-bottom:1px solid var(--line); }
 .profile-popover-head b { display:block; font-size:17px; font-weight:var(--weight-bold); }
 .profile-popover-head small { color:var(--tm-color-muted-alt); font-size:13px; font-weight:var(--weight-bold); }
+.profile-popover-version { margin:4px 0 0; padding:6px 14px 2px; border-top:1px solid var(--line); color:var(--tm-color-disabled-text); font-size:12px; font-weight:var(--weight-medium); }
 .teacher-phone-head,.nav-rail-label-phone { display:none; }
 
 .nav-rail.is-collapsed { align-items:center; width:var(--tm-layout-nav-rail-compact-width); padding-inline:12px; }

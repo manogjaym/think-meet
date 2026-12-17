@@ -1,9 +1,11 @@
 package com.woongjin.thinkmeet.ui
 
 import com.woongjin.thinkmeet.data.ClassNoteImage
+import com.woongjin.thinkmeet.data.ClassNoteLesson
 import com.woongjin.thinkmeet.data.Homework
 import com.woongjin.thinkmeet.data.HomeworkPage
 import com.woongjin.thinkmeet.data.HomeworkStroke
+import com.woongjin.thinkmeet.data.HomeworkTarget
 import com.woongjin.thinkmeet.data.TeacherSubject
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -46,5 +48,19 @@ class HomeworkTest {
         assertFalse(bakedMarking(page("p", marked = true), listOf(stroke)))
         assertFalse(bakedMarking(page("p"), emptyList()))
         assertEquals("p-marked", page("p", marked = true).shownImageId())
+    }
+
+    @Test fun homeworkTargetDefaultsToLastLessonAndResolvesSubjectsWhenSwitching() {
+        val english = TeacherSubject("english", "영어")
+        val last = ClassNoteLesson("l2", "수업 2", "2026-12-15T09:00:00Z", "윤지아", korean)
+        val earlier = ClassNoteLesson("l1", "수업 1", "2026-12-12T09:00:00Z", "윤지아", math)
+        val other = ClassNoteLesson("l3", "영어 수업", "2026-12-10T09:00:00Z", "김영희", english)
+        val target = HomeworkTarget("윤지아", listOf(korean, math), last, listOf(last, earlier, other))
+        assertEquals("l2", homeworkDefaultLesson(target)?.id)
+        assertEquals(listOf("l2", "l1", "l3"), homeworkTargetLessons(target).map { it.id })
+        assertEquals(listOf("math", "korean"), homeworkSubjectsForLesson(target, earlier).map { it.id })
+        assertEquals(listOf("english"), homeworkSubjectsForLesson(target, other).map { it.id })
+        assertEquals("12월 15일 (화) · 국어 · 윤지아 선생님", homeworkLessonSummary(last))
+        assertEquals("12월 15일 (화) 18:00 · 국어 · 윤지아 선생님", homeworkLessonOption(last))
     }
 }

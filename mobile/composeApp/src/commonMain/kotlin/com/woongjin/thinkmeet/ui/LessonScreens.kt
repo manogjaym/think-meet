@@ -64,16 +64,19 @@ internal val LocalLessonWidth = staticCompositionLocalOf { LayoutToken.PageMaxWi
 @Composable fun LessonDetail(lesson: Lesson, state: AppUiState, controller: AppState, origin: String) {
     var cancelling by remember(lesson.id) { mutableStateOf(false) }
     var copied by remember(lesson.id) { mutableStateOf(false) }
+    var trialLink by remember(lesson.id) { mutableStateOf<TrialLessonLink?>(null) }
+    val scope = rememberCoroutineScope()
     val owner = lesson.teacher.id == state.user?.id
     val capabilities = controller.capabilities.collectAsState().value
     val notesEnabled = capabilities.supports(ContractProtocol.FeatureIds.ClassroomNotes)
+    val trialEnabled = capabilities.supports(ContractProtocol.FeatureIds.ClassroomTrialLesson)
     val link = "$origin/join/${lesson.code}"
     PageColumn {
         val width = LocalLessonWidth.current
         val phone = width <= LayoutToken.RootNavigationMobile
         val main: @Composable (Modifier) -> Unit = { modifier ->
             LessonCard(modifier, if (phone) Space.S20 else ComponentToken.CardPadding) {
-                Row(horizontalArrangement = Arrangement.spacedBy(Space.S8), verticalAlignment = Alignment.CenterVertically) { StatusBadge(lesson.status); if (lesson.isOpen) AccessBadge() }
+                Row(horizontalArrangement = Arrangement.spacedBy(Space.S8), verticalAlignment = Alignment.CenterVertically) { StatusBadge(lesson.status); if (lesson.trial == true) DesignChip(DesignContent.TrialBadge, ChipTone.Accent, size = ChipSize.Small); if (lesson.isOpen) AccessBadge() }
                 Spacer(Modifier.height(Space.S12))
                 LessonText(lesson.title, fontSize = if (phone) Type.Title else Type.Display, lineHeight = if (phone) Type.Title * 1.3462f else Type.Display * 1.3333f, fontWeight = DesignWeight.Bold)
                 Spacer(Modifier.height(Space.S8))
@@ -161,8 +164,17 @@ internal val LocalLessonWidth = staticCompositionLocalOf { LayoutToken.PageMaxWi
                 }
                 if (lesson.canJoin) {
                     Spacer(Modifier.height(Space.S24)); HorizontalDivider(color = Palette.Line)
-                    CopyLinkAction(if (copied) "참여 링크 복사 완료" else "참여 링크 복사", copied, link) { copied = true }
-                    if (lesson.isOpen) LessonText("로그인한 누구나 이 링크로 참여할 수 있어요.", color = Muted, fontSize = Type.Caption, lineHeight = Type.Caption * 1.7f)
+                    if (owner && lesson.trial == true && trialEnabled) {
+                        Spacer(Modifier.height(Space.S12))
+                        DesignButton(DesignContent.TrialShareButton, {
+                            scope.launch { runCatching { controller.api.trialLessonLink(lesson.id) }.onSuccess { trialLink = it } }
+                        }, Modifier.fillMaxWidth(), secondary = true, icon = { DesignIcon("share", Modifier.size(Space.S18), tint = Brand) })
+                        Spacer(Modifier.height(Space.S6))
+                        LessonText(DesignContent.TrialEntryGuideHead, color = Muted, fontSize = Type.Caption, lineHeight = Type.Caption * 1.7f)
+                    } else {
+                        CopyLinkAction(if (copied) "참여 링크 복사 완료" else "참여 링크 복사", copied, link) { copied = true }
+                        if (lesson.isOpen) LessonText("로그인한 누구나 이 링크로 참여할 수 있어요.", color = Muted, fontSize = Type.Caption, lineHeight = Type.Caption * 1.7f)
+                    }
                 }
             }
         }
@@ -173,6 +185,14 @@ internal val LocalLessonWidth = staticCompositionLocalOf { LayoutToken.PageMaxWi
         state.error?.let { ErrorCard(it) }
     }
     if (cancelling) CancelLessonDialog(onConfirm = { cancelling = false; controller.cancel() }, onDismiss = { cancelling = false })
+    trialLink?.let { current ->
+        TrialShareDialog(
+            link = current,
+            origin = origin,
+            onRotate = { controller.api.rotateTrialLessonLink(lesson.id) },
+            onDismiss = { trialLink = null },
+        )
+    }
 }
 
 /** Confirmation before a scheduled lesson is cancelled; the change screen passes its own copy. */

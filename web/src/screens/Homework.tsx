@@ -1,12 +1,13 @@
 import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react"
-import type { Homework, HomeworkPage, HomeworkStroke, HomeworkTarget, TeacherSubject } from "../generated/contracts"
+import type { ClassNoteLesson, Homework, HomeworkPage, HomeworkStroke, HomeworkTarget, TeacherSubject } from "../generated/contracts"
 import { designContent as copy } from "../generated/design-content"
 import { call } from "../lib/api"
 import { currentNoteMonth, noteDateLabel, noteImage, notesImageTypes, shiftNoteMonth, validateNoteFile } from "../lib/classNotes"
 import {
-  filterHomework, flattenMarking, HOMEWORK_PAGE_LIMIT, homeworkList, homeworkMarking, homeworkStudents, homeworkSubjects, homeworkTarget,
-  MARKING_COLORS, MARKING_WIDTH, saveHomeworkMarking, strokeNear, submitHomeworkPage,
+  filterHomework, flattenMarking, HOMEWORK_PAGE_LIMIT, homeworkDefaultLesson, homeworkList, homeworkMarking, homeworkStudents, homeworkSubjects,
+  homeworkSubjectsForLesson, homeworkTarget, homeworkTargetLessons, MARKING_COLORS, MARKING_WIDTH, saveHomeworkMarking, strokeNear, submitHomeworkPage,
 } from "../lib/homework"
+import { seoulClock } from "../lib/lessonRecords"
 import { Confirm, Icon } from "../components/ui"
 import { Empty, ListStatus, message, NoteDialog, useNotesList, useObjectUrl } from "./ClassNotes"
 import "../homework.css"
@@ -58,12 +59,24 @@ function SubjectChips({ items, value, onChange }: { items: Homework[]; value: st
 
 type Photo = { file: File; requestId: string; url: string }
 
-/** Student submission: choose the subject, pick the photos, send them as one homework. */
-export function useHomeworkSubmission(onSubmitted: () => void, enabled = true) {
+/** Compact label for the student home row: "12월 15일 (화) · 국어 · 윤지아 선생님". */
+export function homeworkLessonSummary(lesson: ClassNoteLesson) {
+  return [noteDateLabel(lesson.startsAt), lesson.subject?.name, `${lesson.teacherName} 선생님`].filter(Boolean).join(" · ")
+}
+
+/** Detailed option label in the lesson switcher: "12월 15일 (화) 18:00 · 국어 · 윤지아 선생님". */
+function homeworkLessonOption(lesson: ClassNoteLesson) {
+  const day = `${noteDateLabel(lesson.startsAt)} ${seoulClock(Date.parse(lesson.startsAt))}`
+  return [day, lesson.subject?.name, `${lesson.teacherName} 선생님`].filter(Boolean).join(" · ")
+}
+
+/** Student submission: defaults to the most recently completed lesson (changeable), choose the subject, pick photos, send. */
+export function useHomeworkSubmission(onSubmitted: () => void, enabled = true, refreshKey = "") {
   const [target, setTarget] = useState<HomeworkTarget>()
   const [targetError, setTargetError] = useState("")
   const [reload, setReload] = useState(0)
   const [step, setStep] = useState<"subject" | "photos" | null>(null)
+  const [lessonId, setLessonId] = useState<string>()
   const [subjectId, setSubjectId] = useState<string>()
   const [photos, setPhotos] = useState<Photo[]>([])
   const [homeworkId, setHomeworkId] = useState("")
@@ -78,11 +91,27 @@ export function useHomeworkSubmission(onSubmitted: () => void, enabled = true) {
     setTargetError("")
     void homeworkTarget(request.signal).then(setTarget).catch(failure => { if (!request.signal.aborted) setTargetError(message(failure)) })
     return () => request.abort()
-  }, [reload, enabled])
+  }, [reload, enabled, refreshKey])
   useEffect(() => () => upload.current?.abort(), [])
+  const selectableLessons = homeworkTargetLessons(target)
+  const defaultLesson = homeworkDefaultLesson(target)
+  const selectedLesson = selectableLessons.find(item => item.id === lessonId) ?? defaultLesson
+  const availableSubjects = homeworkSubjectsForLesson(target, selectedLesson)
   const clear = (list: Photo[]) => list.forEach(photo => URL.revokeObjectURL(photo.url))
   const close = () => { clear(photos); setPhotos([]); setStep(null); setError(""); setSent(0) }
-  const start = () => { setSubjectId(target?.subjects[0]?.id); setHomeworkId(crypto.randomUUID()); setSent(0); setError(""); setStep("subject") }
+  const start = () => {
+    const initialLesson = homeworkDefaultLesson(target)
+    const initialSubjects = homeworkSubjectsForLesson(target, initialLesson)
+    setLessonId(initialLesson?.id)
+    setSubjectId(initialLesson?.subject?.id ?? initialSubjects[0]?.id)
+    setHomeworkId(crypto.randomUUID()); setSent(0); setError(""); setStep("subject")
+  }
+  const selectLesson = (nextId: string) => {
+    const nextLesson = selectableLessons.find(item => item.id === nextId)
+    const nextSubjects = homeworkSubjectsForLesson(target, nextLesson)
+    setLessonId(nextLesson?.id)
+    setSubjectId(current => nextLesson?.subject?.id ?? (current && nextSubjects.some(subject => subject.id === current) ? current : nextSubjects[0]?.id))
+  }
   const add = (files: FileList | null) => {
     const chosen = [...(files ?? [])]
     const invalid = chosen.map(validateNoteFile).find(Boolean)
@@ -100,23 +129,34 @@ export function useHomeworkSubmission(onSubmitted: () => void, enabled = true) {
     try {
       // Pages go up in order; a retry continues after the last page that arrived (request ids make repeats harmless).
       for (let index = sent; index < photos.length; index++) {
-        await submitHomeworkPage(homeworkId, index + 1, photos[index].file, photos[index].requestId, subjectId, request.signal)
+        await submitHomeworkPage(homeworkId, index + 1, photos[index].file, photos[index].requestId, subjectId, request.signal, selectedLesson?.id)
         setSent(index + 1)
       }
       close(); onSubmitted()
     } catch (failure) { if (!request.signal.aborted) setError(message(failure)) }
     finally { upload.current = null; if (!request.signal.aborted) setBusy(false) }
   }
-  const subjectName = target?.subjects.find(subject => subject.id === subjectId)?.name
+  const subjectName = availableSubjects.find(subject => subject.id === subjectId)?.name
+  const receiverName = selectedLesson?.teacherName ?? target?.teacherName ?? ""
   const picker = <input ref={input} type="file" hidden multiple accept={notesImageTypes} aria-label={copy.homeworkPickPhotos}
     onChange={event => { add(event.currentTarget.files); event.currentTarget.value = "" }} />
   const dialog = step && <NoteDialog title={step === "subject" ? copy.homeworkSubjectTitle : copy.homeworkUploadPhoto} onClose={close} busy={busy}>
     {picker}
     {!target?.teacherName ? <p role={targetError ? "alert" : "status"}>{targetError || (target ? copy.homeworkNoTarget : copy.homeworkTargetLoading)}</p>
       : step === "subject" ? <>
-        <p className="hw-dialog-hint">{target.subjects.length ? copy.homeworkSubjectHint : fill(copy.homeworkTo, { name: target.teacherName })}</p>
+        {selectedLesson && <div className="hw-lesson-field">
+          <label htmlFor="hw-lesson-select">제출할 수업</label>
+          {selectableLessons.length > 1 ? (
+            <select id="hw-lesson-select" aria-label="제출할 수업" value={selectedLesson.id} onChange={event => selectLesson(event.target.value)}>
+              {selectableLessons.map(item => <option key={item.id} value={item.id}>{homeworkLessonOption(item)}</option>)}
+            </select>
+          ) : (
+            <p className="hw-lesson-fixed">{homeworkLessonOption(selectedLesson)}</p>
+          )}
+        </div>}
+        <p className="hw-dialog-hint">{availableSubjects.length ? copy.homeworkSubjectHint : fill(copy.homeworkTo, { name: receiverName })}</p>
         <div className="hw-subject-options" role="radiogroup" aria-label={copy.homeworkSubjectTitle}>
-          {target.subjects.map(subject => <button key={subject.id} role="radio" aria-checked={subjectId === subject.id} onClick={() => setSubjectId(subject.id)}>
+          {availableSubjects.map(subject => <button key={subject.id} role="radio" aria-checked={subjectId === subject.id} onClick={() => setSubjectId(subject.id)}>
             {subject.name}{subjectId === subject.id && <Icon name="check" size={18} />}
           </button>)}
           <button role="radio" className="none" aria-checked={subjectId === undefined} onClick={() => setSubjectId(undefined)}>
@@ -126,7 +166,11 @@ export function useHomeworkSubmission(onSubmitted: () => void, enabled = true) {
         {error && <p role="alert">{error}</p>}
         <button className="primary hw-wide" onClick={() => input.current?.click()}><Icon name="camera" size={20} />{copy.homeworkPickPhotos}</button>
       </> : <>
-        <p className="hw-dialog-hint"><span className={`hw-subject ${subjectName ? "" : "none"}`}>{subjectName ?? copy.homeworkNoSubjectTag}</span> {fill(copy.homeworkTo, { name: target.teacherName })}</p>
+        <p className="hw-dialog-hint">
+          <span className={`hw-subject ${subjectName ? "" : "none"}`}>{subjectName ?? copy.homeworkNoSubjectTag}</span>{" "}
+          {selectedLesson ? homeworkLessonSummary(selectedLesson) : fill(copy.homeworkTo, { name: receiverName })}
+          {!busy && sent === 0 && <button type="button" className="hw-change-target" onClick={() => setStep("subject")}>수업 변경</button>}
+        </p>
         <ol className="hw-photo-grid">
           {photos.map((photo, index) => <li key={photo.requestId}>
             <img src={photo.url} alt={`${pageLabel(index)} 사진`} />

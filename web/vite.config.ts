@@ -10,11 +10,25 @@ import { resolveResponsiveCss } from "../design/scripts/responsive.mjs"
 import siteConfiguration from "./site.config.json"
 
 // Vite config — https://vitejs.dev/config/
+function readAppRelease() {
+  try {
+    const raw = JSON.parse(fs.readFileSync(path.resolve(__dirname, "../version.json"), "utf8")) as { version?: string; build?: number }
+    return { version: raw.version || "dev", build: Number.isInteger(raw.build) ? raw.build : 0 }
+  } catch {
+    return { version: "dev", build: 0 }
+  }
+}
+
 export default defineConfig(({ mode }) => {
   // .figma/make/deploy-preview passes `--mode development` for cached-preview builds.
   const emitSourcemaps = mode === "development"
+  const release = readAppRelease()
 
   return {
+    define: {
+      __APP_VERSION__: JSON.stringify(release.version),
+      __APP_BUILD__: JSON.stringify(release.build),
+    },
     base: process.env.FIGMA_PUBLIC_URL
       ? `${process.env.FIGMA_PUBLIC_URL}/`
       : "/",

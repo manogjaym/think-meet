@@ -178,6 +178,13 @@ class ThinkMeetApi(internal val client: HttpClient, origin: String) {
     /** classroom.schedule: moves this scheduled lesson, or it and the following lessons of its repeat schedule. */
     suspend fun rescheduleLesson(id: String, input: LessonRescheduleInput): LessonReschedule =
         json("rescheduleLesson", mapOf("id" to id), ThinkMeetJson.encodeToString(input))
+    /** classroom.trial-lesson: creates a one-off trial lesson for a non-member guest and returns its share link. */
+    suspend fun createTrialLesson(input: TrialLessonInput): TrialLessonLink =
+        json("createTrialLesson", body = ThinkMeetJson.encodeToString(input))
+    suspend fun trialLessonLink(id: String): TrialLessonLink =
+        json("getTrialLessonLink", mapOf("id" to id))
+    suspend fun rotateTrialLessonLink(id: String): TrialLessonLink =
+        json("rotateTrialLessonLink", mapOf("id" to id))
     /** classroom.subject-switch: ends this live lesson and returns the new live lesson in [subjectId]. */
     suspend fun switchSubject(id: String, subjectId: String): Lesson =
         json("switchLessonSubject", mapOf("id" to id), ThinkMeetJson.encodeToString(LessonSubjectSwitchInput(subjectId)))
@@ -277,9 +284,9 @@ class ThinkMeetApi(internal val client: HttpClient, origin: String) {
         return ThinkMeetJson.decodeFromString(response(apiPath("listHomework") + if (query.isEmpty()) "" else "?$query").bodyAsText())
     }
     suspend fun homeworkStudents(): List<HomeworkStudent> = json("listHomeworkStudents")
-    /** Adds one photo to the homework [id] (a client-made UUID); the first page fixes the subject. */
-    suspend fun submitHomeworkPage(id: String, page: Int, image: ByteArray, requestId: String, subjectId: String?): ClassNoteImage =
-        uploadNote("submitHomeworkPage", id, image, requestId, listOfNotNull("page" to page.toString(), subjectId?.let { "subjectId" to it }).toMap())
+    /** Adds one photo to the homework [id] (a client-made UUID); the first page fixes the lesson and subject. */
+    suspend fun submitHomeworkPage(id: String, page: Int, image: ByteArray, requestId: String, subjectId: String?, lessonId: String? = null): ClassNoteImage =
+        uploadNote("submitHomeworkPage", id, image, requestId, listOfNotNull("page" to page.toString(), subjectId?.let { "subjectId" to it }, lessonId?.let { "lessonId" to it }).toMap())
     suspend fun setHomeworkSubject(id: String, subjectId: String): Homework =
         json("setHomeworkSubject", mapOf("id" to id), ThinkMeetJson.encodeToString(HomeworkSubjectInput(subjectId)))
     suspend fun openHomeworkMaterial(id: String): Material = json("openHomeworkMaterial", mapOf("id" to id))

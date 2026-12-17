@@ -17,7 +17,8 @@ export function activeAssistance(snapshot: MeetingSnapshot | null, now = Date.no
 /** The geometry already describes the captured orientation, so never rotate these coordinates again. */
 export function geometryMatchesVideo(geometry: AssistanceGeometry | undefined, videoWidth: number, videoHeight: number): boolean {
   if (!geometry || !Number.isFinite(videoWidth) || !Number.isFinite(videoHeight) || videoWidth <= 0 || videoHeight <= 0 || geometry.width <= 0 || geometry.height <= 0) return false
-  return Math.abs(videoWidth / videoHeight / (geometry.width / geometry.height) - 1) < .01
+  // Allow 2% drift (matching the mobile teacher) for hardware H.264 macroblock alignment and scaling.
+  return Math.abs(videoWidth / videoHeight / (geometry.width / geometry.height) - 1) < .02
 }
 
 /** Reject letterbox margins instead of mapping them to the student's screen edge. */

@@ -18,6 +18,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.woongjin.thinkmeet.data.Lesson
 import com.woongjin.thinkmeet.data.ChatMessage
 import com.woongjin.thinkmeet.design.*
@@ -72,7 +73,7 @@ internal fun MeetingHeader(
     lesson: Lesson, state: MediaState, socketConnected: Boolean, serverTime: String?, grid: Boolean,
     compact: Boolean, width: Dp, instructionPhase: String? = null, instructionStartedAt: String? = null, subjectName: String? = null, showLayout: Boolean = true, recording: Boolean = false,
     /** meeting.observer: the "참관 중" badge of the read-only lesson. */
-    observer: Boolean = false, onLayout: () -> Unit,
+    observer: Boolean = false, shareLabel: String? = null, onStopShare: (() -> Unit)? = null, onLayout: () -> Unit,
 ) {
     val short = LocalMeetingShort.current
     val height = if (short) 62.dp else if (compact) LayoutToken.MeetingHeaderCompact else if (width <= LayoutToken.MeetingOverlayBreakpoint) LayoutToken.MeetingHeaderMedium else LayoutToken.MeetingHeader
@@ -83,9 +84,21 @@ internal fun MeetingHeader(
         Column(Modifier.weight(1f)) {
             Text(lesson.title, style = MaterialTheme.typography.titleMedium.copy(fontSize = Type.Heading, lineHeight = Type.Heading * 1.45f),
                 fontWeight = DesignWeight.SemiBold, color = Palette.MeetingSubtle, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            val subtitle = subjectName?.let { "$it · ${lesson.teacher.name} 선생님" } ?: "${lesson.teacher.name} 선생님과 함께하는 화상 수업"
-            if (!short) Text(subtitle, style = MaterialTheme.typography.bodySmall.copy(fontSize = Type.Caption, lineHeight = Type.Caption * 1.5f),
-                color = Palette.MeetingDim, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (shareLabel != null) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.S6)) {
+                    DesignIcon("screen", Modifier.size(12.dp), Palette.MeetingShareText)
+                    Text(shareLabel, Modifier.weight(1f, fill = false), color = Palette.MeetingShareText, fontSize = 11.sp, lineHeight = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    if (onStopShare != null) Surface(onClick = onStopShare, shape = RoundedCornerShape(Corner.R6), color = Palette.MeetingShareText) {
+                        Box(Modifier.height(22.dp).padding(horizontal = Space.S6), contentAlignment = Alignment.Center) {
+                            Text("공유 중지", color = Palette.MeetingShareInk, fontSize = 10.5.sp, lineHeight = 13.sp, fontWeight = DesignWeight.Bold, maxLines = 1, softWrap = false)
+                        }
+                    }
+                }
+            } else {
+                val subtitle = subjectName?.let { "$it · ${lesson.teacher.name} 선생님" } ?: "${lesson.teacher.name} 선생님과 함께하는 화상 수업"
+                if (!short) Text(subtitle, style = MaterialTheme.typography.bodySmall.copy(fontSize = Type.Caption, lineHeight = Type.Caption * 1.5f),
+                    color = Palette.MeetingDim, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
         }
         if (width > LayoutToken.MeetingOverlayBreakpoint) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.S6)) {

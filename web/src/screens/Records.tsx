@@ -94,7 +94,7 @@ export function TeacherRecords({ lessons, user, onOpen, studentId }: { lessons: 
         <p className="rec-day">{dayLabel.format(rows[0].scheduledStart)} <small>{fill(copy.recordsCount, { count: rows.length })}</small></p>
         {rows.map(record => <div key={record.sitting.id} className={`rec-row rec-open ${record.state}`} role="row" onClick={() => onOpen(record.sitting.id)}>
           <span role="cell" className="rec-time"><b>{seoulClock(record.scheduledStart)}</b> ~ {seoulClock(record.scheduledEnd)}</span>
-          <span role="cell" className="rec-member"><b>{record.student?.name ?? "–"}</b>{sittingSubjects(record.sitting).length > 0 && <small>{sittingSubjects(record.sitting).join(" · ")}</small>}</span>
+          <span role="cell" className="rec-member"><b>{record.student?.name ?? "–"}{record.sitting.lessons[0]?.trial ? ` · ${copy.trialBadge}` : ""}</b>{sittingSubjects(record.sitting).length > 0 && <small>{sittingSubjects(record.sitting).join(" · ")}</small>}</span>
           <span role="cell"><Stay record={record} /></span>
           <span role="cell" data-label={copy.recordsColMinutes}>{record.state === "held" ? minutes(record.minutes) : "—"}</span>
           <span role="cell" data-label={copy.recordsColTeacher}>{record.teacherJoinedAt ? seoulClock(record.teacherJoinedAt) : "—"}</span>
@@ -131,8 +131,9 @@ export function RecordDetail({ lesson, lessons, user, onBack, onMember }: { less
     <header className="rec-detail-head">
       <button className="rec-back" aria-label="이전 화면으로 돌아가기" onClick={onBack}><Icon name="back" size={22} /></button>
       <h1>{student?.name ?? first.title}</h1>
+      {first.trial && <span className="rec-chip">{copy.trialBadge}</span>}
       <span className="rec-chip">{dayLabel.format(record.scheduledStart)} {seoulClock(record.scheduledStart)}</span>
-      {student && onMember && <button className="rec-link" onClick={() => onMember(student.id)}><Icon name="user" size={16} />{fill(copy.recordMemberAll, { name: student.name })}</button>}
+      {student && !student.guest && onMember && <button className="rec-link" onClick={() => onMember(student.id)}><Icon name="user" size={16} />{fill(copy.recordMemberAll, { name: student.name })}</button>}
     </header>
     <dl className="rec-summary">
       <div><dt>{copy.recordScheduled}</dt><dd>{minutes(Math.round((record.scheduledEnd - record.scheduledStart) / 60_000))}</dd><small>{range(record)}</small></div>

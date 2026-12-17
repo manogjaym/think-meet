@@ -8,6 +8,7 @@
 !contracts/**
 !features/
 !features/**
+!version.json
 !mobile/
 !mobile/composeApp/
 !mobile/composeApp/src/

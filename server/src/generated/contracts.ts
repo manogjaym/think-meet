@@ -1,5 +1,5 @@
 // Generated from contracts/openapi.json and realtime.json. Do not edit.
-export const CONTRACT_REVISION = 23 as const;
+export const CONTRACT_REVISION = 25 as const;
 export const API_BASE_PATH = "/api/v1" as const;
 export const SOCKET_PATH = "/socket.io" as const;
 export const SOCKET_EVENTS = {
@@ -17,11 +17,11 @@ export const SOCKET_EVENTS = {
 export const REALTIME_EVENTS = SOCKET_EVENTS;
 export type Role = "teacher" | "student" | "admin" | "parent";
 export type LessonAccessMode = "INVITE_ONLY" | "OPEN";
-export type User = { id: string; username: string; name: string; role: Role };
+export type User = { id: string; username: string; name: string; role: Role; guest?: boolean };
 export type LessonParticipant = { userId: string; joinedAt: string };
 export type Attendance = { userId: string; joinedAt: string; leftAt: (string) | null };
 export type TeacherSubject = { id: string; name: string };
-export type Lesson = { id: string; title: string; description: string; accessMode?: LessonAccessMode; teacher: User; subject?: TeacherSubject; instruction?: LessonInstruction; students: Array<User>; startsAt: string; endsAt: (string) | null; status: "SCHEDULED" | "LIVE" | "ENDED" | "CANCELLED"; code: string; startedAt: (string) | null; endedAt: (string) | null; nextLessonId?: string; participants?: Array<LessonParticipant>; attendance?: Array<Attendance>; seriesId?: string };
+export type Lesson = { id: string; title: string; description: string; accessMode?: LessonAccessMode; teacher: User; subject?: TeacherSubject; instruction?: LessonInstruction; students: Array<User>; startsAt: string; endsAt: (string) | null; status: "SCHEDULED" | "LIVE" | "ENDED" | "CANCELLED"; code: string; startedAt: (string) | null; endedAt: (string) | null; nextLessonId?: string; participants?: Array<LessonParticipant>; attendance?: Array<Attendance>; seriesId?: string; trial?: boolean };
 export type LessonInput = { title: string; subjectId?: (string) | null; description?: string; startsAt: string; endsAt: (string) | null; accessMode?: LessonAccessMode; studentIds?: Array<string> };
 export type JoinResult = { waiting: boolean; lesson: Lesson; token?: string; livekitUrl?: string; admissionId?: string };
 export type Material = { id: string; name: string; type: "media" | "document"; size: number; duration?: (number) | null; pages?: (number) | null; createdAt: string; subject?: TeacherSubject };
@@ -45,7 +45,8 @@ export type CommandEnvelope = { lessonId: string; type: string; payload?: Record
 export type SuccessAck = { ok: true; snapshot: MeetingSnapshot };
 export type ErrorAck = { ok: false; error: RealtimeError };
 export type CommandAck = SuccessAck | ErrorAck;
-export type CapabilitiesResponse = { contractRevision: number; features: Record<string, boolean> };
+export type AppReleaseInfo = { version: string; build: number; forceUpdate: boolean };
+export type CapabilitiesResponse = { contractRevision: number; features: Record<string, boolean>; release?: AppReleaseInfo };
 export type ChatSendPayload = { text: string; clientId: string };
 export type HandSetPayload = { raised: boolean };
 export type LessonModeSetPayload = { mode: "classroom" | "mirroring"; expectedMode: "classroom" | "mirroring"; expectedShareId: (string) | null; expectedAssistanceId: (string) | null };
@@ -100,13 +101,17 @@ export type LessonSchedule = { lessons: Array<Lesson>; skipped: Array<string> };
 export type LessonRescheduleScope = "ONE" | "FOLLOWING";
 export type LessonRescheduleInput = { startsAt: string; scope?: LessonRescheduleScope };
 export type LessonReschedule = { lessons: Array<Lesson> };
-export type HomeworkTarget = { teacherName: (string) | null; subjects: Array<TeacherSubject> };
+export type HomeworkTarget = { teacherName: (string) | null; subjects: Array<TeacherSubject>; lesson?: ClassNoteLesson; lessons?: Array<ClassNoteLesson> };
 export type HomeworkPage = { id: string; original: ClassNoteImage; correction: (ClassNoteImage) | null; draft: boolean };
 export type Homework = { id: string; studentId: string; studentName: string; teacherName: string; subject?: TeacherSubject; submittedAt: string; status: "submitted" | "marked"; pages: Array<HomeworkPage> };
 export type HomeworkStudent = { student: User; pending: number; marked: number };
 export type HomeworkStroke = { color: string; width: number; points: Array<number> };
 export type HomeworkMarking = { draft: boolean; strokes: Array<HomeworkStroke> };
 export type HomeworkSubjectInput = { subjectId: string };
+export type TrialLessonInput = { guestName: string; startsAt: string; endsAt?: (string) | null; subjectId?: (string) | null };
+export type TrialLessonLink = { lesson: Lesson; sharePath: string; expiresAt: string };
+export type TrialLessonInfo = { lessonId: string; status: "SCHEDULED" | "LIVE" | "ENDED" | "CANCELLED"; title: string; guestName: string; teacherName: string; startsAt: string; endsAt: (string) | null; subject?: TeacherSubject };
+export type TrialEnterResult = { user: User; lesson: Lesson };
 export type ApiLesson = Lesson;
 export const ERROR_CODES = ["ACCOUNT","ANNOTATION_NOT_ALLOWED","ASSISTANCE_BUSY","ASSISTANCE_UNAVAILABLE","CANCELLED","CLIENT_UPDATE_REQUIRED","CONFLICT","CONNECTION","CONSENT_REQUIRED","ENDED","FEATURE_UNAVAILABLE","FILE_TOO_LARGE","FORBIDDEN","INTERNAL","INVALID","INVALID_CREDENTIALS","INVALID_FILE","INVALID_MATERIAL","INVALID_SIGNATURE","KICKED","LESSON_MODE_CHANGED","LESSON_MODE_REQUIRED","LESSON_NOT_STARTED","LIVE","MATERIAL_IN_USE","NOTE_SHARE_CHANGED","NOTE_TARGET_CHANGED","NOT_CONNECTED","NOT_FOUND","NOT_READY","NO_SHARE","PARTICIPANT_UNAVAILABLE","PRIVATE_LESSON_ACTIVE","RATE_LIMIT","RECORDING_OFFSET","REQUEST_FAILED","SCREEN_NOT_PUBLISHED","SHARE_BUSY","STALE_ASSISTANCE","STALE_GEOMETRY","STALE_SHARE","UNAUTHENTICATED","UNKNOWN_COMMAND","UNSUPPORTED_CODEC","UNSUPPORTED_FILE","UPLOAD_CANCELLED","VALIDATION","WAITING"] as const;
 export type ApiOperations = {
@@ -167,6 +172,11 @@ export type ApiOperations = {
   saveHomeworkMarking: { method: "PUT"; path: "/homework/pages/{id}/marking"; params: { id: string }; query: undefined; body: FormData; response: ClassNoteImage };
   replaceLessonSchedule: { method: "PUT"; path: "/lesson-schedules/{seriesId}"; params: { seriesId: string }; query: undefined; body: LessonScheduleInput; response: LessonSchedule };
   cancelLessonSchedule: { method: "DELETE"; path: "/lesson-schedules/{seriesId}"; params: { seriesId: string }; query: undefined; body: undefined; response: LessonReschedule };
+  createTrialLesson: { method: "POST"; path: "/trial-lessons"; params: undefined; query: undefined; body: TrialLessonInput; response: TrialLessonLink };
+  getTrialLessonLink: { method: "GET"; path: "/lessons/{id}/trial-link"; params: { id: string }; query: undefined; body: undefined; response: TrialLessonLink };
+  rotateTrialLessonLink: { method: "POST"; path: "/lessons/{id}/trial-link/rotate"; params: { id: string }; query: undefined; body: undefined; response: TrialLessonLink };
+  getTrialLesson: { method: "GET"; path: "/trial/{token}"; params: { token: string }; query: undefined; body: undefined; response: TrialLessonInfo };
+  enterTrialLesson: { method: "POST"; path: "/trial/{token}/enter"; params: { token: string }; query: undefined; body: undefined; response: TrialEnterResult };
 };
 export type ApiOperationId = keyof ApiOperations;
 export const API_OPERATIONS = {
@@ -397,6 +407,26 @@ export const API_OPERATIONS = {
   "cancelLessonSchedule": {
     "method": "DELETE",
     "path": "/lesson-schedules/{seriesId}"
+  },
+  "createTrialLesson": {
+    "method": "POST",
+    "path": "/trial-lessons"
+  },
+  "getTrialLessonLink": {
+    "method": "GET",
+    "path": "/lessons/{id}/trial-link"
+  },
+  "rotateTrialLessonLink": {
+    "method": "POST",
+    "path": "/lessons/{id}/trial-link/rotate"
+  },
+  "getTrialLesson": {
+    "method": "GET",
+    "path": "/trial/{token}"
+  },
+  "enterTrialLesson": {
+    "method": "POST",
+    "path": "/trial/{token}/enter"
   }
 } as const satisfies Record<ApiOperationId, { method: string; path: string }>;
 export type CommandType = "lesson.start" | "lesson.mode.set" | "lesson.private.set" | "chat.send" | "hand.set" | "share.start" | "share.stop" | "media.update" | "document.page" | "document.open" | "stroke.add" | "stroke.erase" | "annotation.undo" | "annotation.redo" | "annotation.clear" | "assistance.request" | "assistance.respond" | "assistance.start" | "assistance.geometry" | "assistance.stop" | "assistance.control.request" | "assistance.control.respond" | "assistance.control.stop" | "participant.control";

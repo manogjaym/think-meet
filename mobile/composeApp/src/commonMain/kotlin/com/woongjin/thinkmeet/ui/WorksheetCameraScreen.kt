@@ -178,7 +178,7 @@ private object HomeworkShots {
  * A failed upload keeps the photos, and the next try continues after the last page that arrived.
  */
 @Composable
-internal fun HomeworkCameraScreen(api: ThinkMeetApi, studentId: String, subjectId: String?, subjectName: String?, onClose: () -> Unit, onSubmitted: () -> Unit) {
+internal fun HomeworkCameraScreen(api: ThinkMeetApi, studentId: String, subjectId: String?, subjectName: String?, lessonId: String? = null, onClose: () -> Unit, onSubmitted: () -> Unit) {
     remember(studentId) { HomeworkShots.begin(studentId) }
     val photos = HomeworkShots.photos
     var error by remember { mutableStateOf<String?>(null) }
@@ -250,7 +250,7 @@ internal fun HomeworkCameraScreen(api: ThinkMeetApi, studentId: String, subjectI
                                 try {
                                     while (HomeworkShots.sent < photos.size) {
                                         val index = HomeworkShots.sent
-                                        api.submitHomeworkPage(HomeworkShots.homeworkId, index + 1, photos[index].bytes, photos[index].requestId, subjectId)
+                                        api.submitHomeworkPage(HomeworkShots.homeworkId, index + 1, photos[index].bytes, photos[index].requestId, subjectId, lessonId)
                                         HomeworkShots.sent = index + 1
                                     }
                                     HomeworkShots.clear()

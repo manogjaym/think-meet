@@ -17,10 +17,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
@@ -66,6 +63,7 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.*
 import kotlin.math.min
+import kotlin.math.roundToInt
 import kotlin.time.Clock
 import kotlin.time.Instant
 
@@ -130,7 +128,7 @@ internal fun SharedStage(
     var color by remember { mutableStateOf(penColors[1]) }
     var colorsOpen by remember { mutableStateOf(false) }
     var aspect by remember(share.id) { mutableFloatStateOf(if (share.type == "document") .7071f else 16f / 9f) }
-    var zoom by remember(share.id, share.page) { mutableFloatStateOf(1f) }
+    val zoom = remember(share.id, share.page) { StageZoom() }
     var draft by remember(share.id, share.page) { mutableStateOf<DraftStroke?>(null) }
     var clearConfirm by remember { mutableStateOf(false) }
     var pending by remember { mutableStateOf(false) }
@@ -245,10 +243,10 @@ internal fun SharedStage(
             CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides if (compact) Space.S44 else LocalMinimumInteractiveComponentSize.current) {
             FlowRow(Modifier.padding(if (compact) Space.S4 else Space.S5), horizontalArrangement = Arrangement.spacedBy(gap, Alignment.CenterHorizontally), verticalArrangement = Arrangement.spacedBy(Space.S4)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(gap), verticalAlignment = Alignment.CenterVertically) {
-                    StageButton(if (compact) "−" else "− 축소", enabled = zoom > .5f, description = "PDF 축소", minHeight = buttonHeight) { zoom = (zoom - .25f).coerceAtLeast(.5f) }
-                    Text("${(zoom * 100).toInt()}%", Modifier.padding(horizontal = labelPadding), style = MaterialTheme.typography.bodySmall.copy(fontSize = Type.Caption, lineHeight = Type.Caption * 1.5f), color = if (LocalLightStage.current) Palette.Muted else Palette.MeetingMuted)
-                    StageButton(if (compact) "＋" else "＋ 확대", enabled = zoom < 4f, description = "PDF 확대", minHeight = buttonHeight) { zoom = (zoom + .25f).coerceAtMost(4f) }
-                    StageButton(if (compact) "맞춤" else "화면에 맞추기", description = "화면에 맞추기", minHeight = buttonHeight) { zoom = 1f }
+                    StageButton(if (compact) "−" else "− 축소", enabled = zoom.scale > .5f, description = "PDF 축소", minHeight = buttonHeight) { zoom.resize(zoom.scale - .25f) }
+                    Text("${(zoom.scale * 100).roundToInt()}%", Modifier.padding(horizontal = labelPadding), style = MaterialTheme.typography.bodySmall.copy(fontSize = Type.Caption, lineHeight = Type.Caption * 1.5f), color = if (LocalLightStage.current) Palette.Muted else Palette.MeetingMuted)
+                    StageButton(if (compact) "＋" else "＋ 확대", enabled = zoom.scale < 4f, description = "PDF 확대", minHeight = buttonHeight) { zoom.resize(zoom.scale + .25f) }
+                    StageButton(if (compact) "맞춤" else "화면에 맞추기", description = "화면에 맞추기", minHeight = buttonHeight) { zoom.resize(1f) }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(gap), verticalAlignment = Alignment.CenterVertically) {
                     StageButton(if (compact) null else "이전", icon = if (compact) "back" else null, enabled = owner && !pending && share.page > 1, description = "PDF 이전 페이지", minHeight = buttonHeight) { command(ContractProtocol.Commands.DocumentPage, DocumentPagePayload(share.page - 1)) }
@@ -333,8 +331,8 @@ internal fun SharedStage(
                 val fitWidth = min(maxWidth.value, maxHeight.value * aspect).coerceAtLeast(1f).dp
                 val fitHeight = (fitWidth.value / aspect).dp
                 // The PDF/video and annotation overlay retain the exact same fitted coordinate bounds.
-                Box(Modifier.fillMaxSize().horizontalScroll(rememberScrollState()).verticalScroll(rememberScrollState()), contentAlignment = Alignment.Center) {
-                Box(Modifier.size(fitWidth * zoom, fitHeight * zoom).background(if (share.type == "document") Palette.White else Palette.MeetingSharedBackground)) {
+                val fitted = with(density) { Size(fitWidth.toPx(), fitHeight.toPx()) }
+                Box(Modifier.fillMaxSize().stageViewport(zoom, fitted).background(if (share.type == "document") Palette.White else Palette.MeetingSharedBackground)) {
                     if (share.type == "screen") {
                         if (LocalMeetingVideoRendering.current) VideoSurface(media, share.ownerId, screen = true, modifier = Modifier.fillMaxSize(), noteFrame = captureSource)
                     } else MaterialSurface(api, share, snapshot.lessonId, Modifier.fillMaxSize(), noteFrame = captureSource, onAspectRatio = { if (it > .05f && it < 20f) aspect = it })
@@ -348,8 +346,8 @@ internal fun SharedStage(
                 val currentStrokes by rememberUpdatedState(strokes)
                 val guideModifier = if (!guideReady || assistance == null) Modifier else Modifier.pointerInput(assistance.id, assistance.geometry?.version) {
                     awaitEachGesture {
-                        val down = awaitFirstDown(requireUnconsumed = false)
-                        down.consume()
+                        val down = awaitFirstDown()
+                        val start = awaitStageAction(down) ?: return@awaitEachGesture
                         val geometry = assistance.geometry ?: return@awaitEachGesture
                         val pacer = AssistancePointerPacer()
                         var aimed: AssistancePointer? = null
@@ -364,14 +362,15 @@ internal fun SharedStage(
                             pulse = point
                             scope.launch { realtime.assistancePointer(point) }
                         }
-                        aim(down.position)
+                        aim(start.position)
                         send()
+                        if (!start.pressed) return@awaitEachGesture
                         // A held, stationary finger keeps the student's mark alive like the web teacher.
                         val heartbeat = scope.launch { while (true) { delay(AssistancePointerHeartbeatMs); send() } }
                         try {
                             while (true) {
                                 val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
-                                if (!change.pressed) break
+                                if (change.isConsumed || !change.pressed) break
                                 change.consume()
                                 aim(change.position)
                                 send()
@@ -383,8 +382,8 @@ internal fun SharedStage(
                 }
                 val controlModifier = if (!guideReady || assistance == null || control != "active") Modifier else Modifier.pointerInput(assistance.id, assistance.geometry?.version) {
                     awaitEachGesture {
-                        val down = awaitFirstDown(requireUnconsumed = false)
-                        down.consume()
+                        val down = awaitFirstDown()
+                        val start = awaitStageAction(down) ?: return@awaitEachGesture
                         val geometry = assistance.geometry ?: return@awaitEachGesture
                         val startedAt = Clock.System.now().toEpochMilliseconds()
                         var sentAt = 0L
@@ -397,6 +396,8 @@ internal fun SharedStage(
                             pulse = AssistancePointer(snapshot.lessonId, assistance.id, share.id, geometry.version, at.first, at.second)
                         }
                         emit("down")
+                        if (!start.pressed) { emit("up"); return@awaitEachGesture }
+                        remoteControlPosition(start.position.x, start.position.y, size.width, size.height)?.let { at = it }
                         // Sends the latest position a move was throttled away from, and keeps a held, stationary finger alive.
                         val heartbeat = scope.launch {
                             while (true) {
@@ -409,6 +410,7 @@ internal fun SharedStage(
                         try {
                             while (true) {
                                 val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
+                                if (change.isConsumed) break
                                 change.consume()
                                 remoteControlPosition(change.position.x, change.position.y, size.width, size.height)?.let { at = it }
                                 if (!change.pressed) { emit("up"); ended = true; break }
@@ -434,15 +436,27 @@ internal fun SharedStage(
                         }
                     }
                     awaitEachGesture {
-                        val down = awaitFirstDown(requireUnconsumed = false)
+                        val down = awaitFirstDown()
                         down.consume()
                         erasedThisGesture = emptySet()
                         val first = pointAt(down.position)
-                        if (tool == "eraser") erase(first) else draft = DraftStroke(tool, color, listOf(first))
+                        var eraseStarted = false
+                        if (tool != "eraser") draft = DraftStroke(tool, color, listOf(first))
                         try {
                             while (true) {
-                                val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
+                                val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id }
+                                if (change == null || change.isConsumed) {
+                                    if ((draft?.points?.size ?: 0) > 1) {
+                                        scope.launch { runCatching { realtime.preview(share.id, share.page, tool, color, emptyList()) } }
+                                    }
+                                    return@awaitEachGesture
+                                }
                                 change.consume()
+                                if (tool == "eraser" && !eraseStarted) {
+                                    if (change.pressed && (change.position - down.position).getDistance() < viewConfiguration.touchSlop) continue
+                                    erase(first)
+                                    eraseStarted = true
+                                }
                                 if (!change.pressed) break
                                 val point = pointAt(change.position)
                                 if (tool == "eraser") erase(point)
@@ -476,7 +490,6 @@ internal fun SharedStage(
                         drawCircle(Palette.Danger, (Component.RemotePointerSize - Component.RemotePointerRingWidth).toPx() / 2, center, style = DrawStroke(Component.RemotePointerRingWidth.toPx()))
                         drawCircle(Palette.Danger, Component.RemotePointerCoreSize.toPx() / 2, center)
                     }
-                }
                 }
                 }
             }

@@ -72,6 +72,8 @@
           "status": "done",
           "files": [
             "mobile/composeApp/src/commonMain/kotlin/com/woongjin/thinkmeet/ui/AppState.kt",
+            "mobile/composeApp/src/commonMain/kotlin/com/woongjin/thinkmeet/meeting/SharedStage.kt",
+            "mobile/composeApp/src/commonMain/kotlin/com/woongjin/thinkmeet/meeting/StageZoom.kt",
             "mobile/composeApp/src/androidMain/kotlin/com/woongjin/thinkmeet/platform/AndroidMedia.kt"
           ]
         },
@@ -79,6 +81,8 @@
           "status": "done",
           "files": [
             "mobile/composeApp/src/commonMain/kotlin/com/woongjin/thinkmeet/ui/AppState.kt",
+            "mobile/composeApp/src/commonMain/kotlin/com/woongjin/thinkmeet/meeting/SharedStage.kt",
+            "mobile/composeApp/src/commonMain/kotlin/com/woongjin/thinkmeet/meeting/StageZoom.kt",
             "mobile/iosApp/ThinkMeet/NativeBridge.swift"
           ]
         }

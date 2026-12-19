@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react"
-import type { ClassNoteLesson, Homework, HomeworkPage, HomeworkStroke, HomeworkTarget, TeacherSubject } from "../generated/contracts"
+import type { ClassNoteLesson, Homework, HomeworkPage, HomeworkStroke, HomeworkStudent, HomeworkTarget, TeacherSubject } from "../generated/contracts"
 import { designContent as copy } from "../generated/design-content"
 import { call } from "../lib/api"
 import { currentNoteMonth, noteDateLabel, noteImage, notesImageTypes, shiftNoteMonth, validateNoteFile } from "../lib/classNotes"
@@ -263,18 +263,21 @@ function PageStrip({ pages, index, onIndex, marks }: { pages: HomeworkPage[]; in
 // ---- Teacher: members and their homework ------------------------------------------------------------------------------
 
 /** `studentId` shows one member's homework without the member list (member detail). */
-export function TeacherHomework({ studentId: fixedStudentId }: { studentId?: string } = {}) {
+export function TeacherHomework({ studentId: fixedStudentId, onStudentsLoaded, onHomeworkChanged }: { studentId?: string; onStudentsLoaded?: (rows: readonly Pick<HomeworkStudent, "pending">[]) => void; onHomeworkChanged?: () => Promise<void> | void } = {}) {
   const [refresh, setRefresh] = useState(0)
   const students = useNotesList(signal => homeworkStudents(signal), `students:${refresh}`)
   const [chosen, setChosen] = useState<string>()
   const [search, setSearch] = useState("")
   const [subject, setSubject] = useState("")
   const [marking, setMarking] = useState<Homework>()
+  useEffect(() => {
+    if (students.value) onStudentsLoaded?.(students.value)
+  }, [students.value, onStudentsLoaded])
   // The first member who is waiting for marking opens by default.
   const studentId = fixedStudentId ?? chosen ?? (students.value?.find(row => row.pending) ?? students.value?.[0])?.student.id
   const current = students.value?.find(row => row.student.id === studentId)
   const list = useNotesList(signal => studentId ? homeworkList({ studentId }, signal) : Promise.resolve([] as Homework[]), `${studentId}:${refresh}`)
-  if (marking) return <HomeworkMarkingScreen homework={marking} onClose={() => { setMarking(undefined); setRefresh(value => value + 1) }} />
+  if (marking) return <HomeworkMarkingScreen homework={marking} onMarked={() => void onHomeworkChanged?.()} onClose={() => { setMarking(undefined); setRefresh(value => value + 1) }} />
   const items = filterHomework(list.value ?? [], subject)
   return <section className="hw-teacher" aria-label={copy.homeworkMembersTitle}>
     {!fixedStudentId && <p className="hw-teacher-hint"><Icon name="alert" size={16} />{copy.homeworkMembersHint}</p>}
@@ -329,7 +332,7 @@ type PageMarking = {
   dirty: boolean
 }
 
-function HomeworkMarkingScreen({ homework, onClose }: { homework: Homework; onClose: () => void }) {
+function HomeworkMarkingScreen({ homework, onMarked, onClose }: { homework: Homework; onMarked?: () => void; onClose: () => void }) {
   const [item, setItem] = useState(homework)
   const [index, setIndex] = useState(0)
   const [pages, setPages] = useState<Record<string, PageMarking>>({})
@@ -388,6 +391,7 @@ function HomeworkMarkingScreen({ homework, onClose }: { homework: Homework; onCl
       setPages(current => Object.fromEntries(Object.entries(current).map(([id, entry]) => [id, { ...entry, dirty: false }])))
       setItem(current => ({ ...current, status: !draft && saved.size ? "marked" : current.status,
         pages: current.pages.map(entry => saved.has(entry.id) ? { ...entry, correction: saved.get(entry.id)!, draft } : entry) }))
+      if (!draft && saved.size) onMarked?.()
       setNotice(draft ? copy.homeworkDraftSaved : copy.homeworkMarkingSaved)
     } catch (failure) { setError(message(failure)) }
     finally { setBusy(false) }

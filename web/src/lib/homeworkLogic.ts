@@ -1,6 +1,17 @@
-import type { ClassNoteLesson, Homework, HomeworkStroke, HomeworkTarget, TeacherSubject } from "../generated/contracts"
+import type { ClassNoteLesson, Homework, HomeworkStroke, HomeworkStudent, HomeworkTarget, TeacherSubject } from "../generated/contracts"
 
 /* classroom.homework: logic without browser or network dependencies (unit tested). */
+
+/** Total count of unmarked homework items across the teacher's roster. */
+export function pendingHomeworkTotal(rows: readonly Pick<HomeworkStudent, "pending">[]): number {
+  return rows.reduce((sum, row) => sum + (row.pending > 0 ? row.pending : 0), 0)
+}
+
+/** Display label for the teacher navigation badge; empty when nothing waits for marking. */
+export function homeworkBadgeLabel(count: number): string {
+  if (count <= 0) return ""
+  return count > 99 ? "99+" : String(count)
+}
 
 /** Subjects that appear in a list of homework, in first-seen order. */
 export function homeworkSubjects(items: Homework[]) {

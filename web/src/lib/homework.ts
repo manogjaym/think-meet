@@ -2,7 +2,7 @@ import type { HomeworkStroke } from "../generated/contracts"
 import { FEATURE_IDS } from "../generated/feature-policy"
 import { call } from "./api"
 
-export { filterHomework, homeworkDefaultLesson, homeworkSubjects, homeworkSubjectsForLesson, homeworkTargetLessons, strokeNear } from "./homeworkLogic"
+export { filterHomework, homeworkBadgeLabel, homeworkDefaultLesson, homeworkSubjects, homeworkSubjectsForLesson, homeworkTargetLessons, pendingHomeworkTotal, strokeNear } from "./homeworkLogic"
 
 /** classroom.homework: photos submitted together, the teacher's pen marking per page, and showing them in a lesson. */
 export const homeworkFeature = FEATURE_IDS.ClassroomHomework

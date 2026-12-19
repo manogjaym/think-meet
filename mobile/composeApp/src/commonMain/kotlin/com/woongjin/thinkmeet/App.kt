@@ -176,7 +176,7 @@ fun App() {
                     Row(Modifier.fillMaxSize()) {
                         if (shell.rail && !mobile) {
                             val narrow = viewport <= LayoutToken.NavRailBreakpoint
-                            TeacherNavRail(user, route, narrow || railCollapsed, !narrow, notesEnabled, attendanceEnabled, state.busy, actions) { railCollapsed = !railCollapsed }
+                            TeacherNavRail(user, route, narrow || railCollapsed, !narrow, notesEnabled, attendanceEnabled, state.pendingHomeworkCount, state.busy, actions) { railCollapsed = !railCollapsed }
                         }
                         Scaffold(Modifier.weight(1f), containerColor = Canvas, contentWindowInsets = WindowInsets(0, 0, 0, 0),
                             snackbarHost = { SnackbarHost(snackbar) },
@@ -194,13 +194,13 @@ fun App() {
                                     else -> Spacer(Modifier.statusBarsPadding())
                                 }
                             },
-                            bottomBar = { if (shell.rail && mobile) TeacherBottomTabs(route, notesEnabled, attendanceEnabled, actions) },
+                            bottomBar = { if (shell.rail && mobile) TeacherBottomTabs(route, notesEnabled, attendanceEnabled, state.pendingHomeworkCount, actions) },
                         ) { padding ->
                             // The dark waiting screen runs under the navigation bar and pads itself.
                             Box(Modifier.fillMaxSize().padding(padding).then(if ((shell.rail && mobile) || route is Route.Waiting) Modifier else Modifier.navigationBarsPadding())) {
                                 when (route) {
                                     Route.Home -> savedScreens.SaveableStateProvider("home:${user.id}") { HomeScreen(state, controller, viewport, ::openWorksheetCamera, ::openHomeworkCamera) }
-                                    is Route.Notes -> if (notesEnabled) key(user.id) { ClassNotesScreen(api, route.tab, user.isTeacher, user.id, state.lessons, controller::notes, ::openWorksheetCamera, ::openHomeworkCamera) }
+                                    is Route.Notes -> if (notesEnabled) key(user.id) { ClassNotesScreen(api, route.tab, user.isTeacher, user.id, state.lessons, controller::notes, ::openWorksheetCamera, ::openHomeworkCamera, controller::updatePendingHomework, controller::refreshPendingHomework) }
                                         else PageColumn { ErrorCard("수업 노트를 이용할 수 없어요.") }
                                     Route.Records -> if (user.isTeacher) key(user.id) { TeacherRecordsScreen(state, user) { controller.open(it, route) } }
                                         else PageColumn { ErrorCard("수업 기록을 이용할 수 없어요.") }

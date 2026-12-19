@@ -188,15 +188,34 @@ private fun ProfileMenu(user: User, busy: Boolean, onLogout: () -> Unit, modifie
     }
 }
 
-private class NavItem(val icon: String, val label: String, val active: Boolean, val go: () -> Unit)
+private class NavItem(val icon: String, val label: String, val active: Boolean, val badge: Int = 0, val go: () -> Unit)
 
-private fun teacherNavItems(route: Route, notesEnabled: Boolean, attendanceEnabled: Boolean, actions: ShellActions) = buildList {
-    add(NavItem("calendar", DesignContent.NavSchedule, route == Route.Home || (route is Route.Detail && !route.isRecordDetail()) || route is Route.Edit || (route is Route.Schedule && route.series != null), actions.home))
+private fun teacherNavItems(route: Route, notesEnabled: Boolean, attendanceEnabled: Boolean, pendingHomeworkCount: Int, actions: ShellActions) = buildList {
+    add(NavItem("calendar", DesignContent.NavSchedule, route == Route.Home || (route is Route.Detail && !route.isRecordDetail()) || route is Route.Edit || (route is Route.Schedule && route.series != null), go = actions.home))
     if (notesEnabled) {
-        add(NavItem("file", DesignContent.NavRecords, route == Route.Records || route.isRecordDetail(), actions.records))
-        add(NavItem("checkSquare", DesignContent.NavHomework, route == Route.Notes(NotesTab.Worksheets)) { actions.notes(NotesTab.Worksheets) })
+        add(NavItem("file", DesignContent.NavRecords, route == Route.Records || route.isRecordDetail(), go = actions.records))
+        add(NavItem("checkSquare", DesignContent.NavHomework, route == Route.Notes(NotesTab.Worksheets), badge = pendingHomeworkCount) { actions.notes(NotesTab.Worksheets) })
     }
-    if (attendanceEnabled) add(NavItem("users", DesignContent.NavMembers, route == Route.Students || route is Route.Attendance, actions.students))
+    if (attendanceEnabled) add(NavItem("users", DesignContent.NavMembers, route == Route.Students || route is Route.Attendance, go = actions.students))
+}
+
+/** Circular/pill count badge for the teacher navigation item (web: .nav-rail-badge). */
+@Composable
+private fun NavCountBadge(count: Int, compact: Boolean, modifier: Modifier = Modifier) {
+    val label = homeworkBadgeLabel(count)
+    if (label.isEmpty()) return
+    val size = if (compact) 18.dp else 24.dp
+    val fontSize = if (compact) 11.sp else 13.sp
+    Box(
+        modifier
+            .height(size)
+            .defaultMinSize(minWidth = size)
+            .background(Palette.NavBadge, RoundedCornerShape(percent = 50))
+            .padding(horizontal = if (compact) 5.dp else 6.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(label, style = designText(fontSize, DesignWeight.Bold, fontSize), color = Palette.White, maxLines = 1, softWrap = false)
+    }
 }
 
 /** Web .nav-rail-create. */
@@ -218,7 +237,7 @@ private fun Modifier.railCreate(active: Boolean): Modifier {
  */
 @Composable
 internal fun TeacherNavRail(user: User, route: Route, iconOnly: Boolean, canToggle: Boolean, notesEnabled: Boolean, attendanceEnabled: Boolean,
-    busy: Boolean, actions: ShellActions, onToggle: () -> Unit) {
+    pendingHomeworkCount: Int, busy: Boolean, actions: ShellActions, onToggle: () -> Unit) {
     val width by animateDpAsState(if (iconOnly) Layout.NavRailCompactWidth else Layout.NavRailWidth, tween(280))
     Surface(color = Palette.Surface) {
         Row(Modifier.fillMaxHeight()) {
@@ -240,15 +259,26 @@ internal fun TeacherNavRail(user: User, route: Route, iconOnly: Boolean, canTogg
                 PillButton(DesignContent.NavCreate, actions.create,
                     Modifier.padding(bottom = 14.dp).then(if (iconOnly) Modifier.width(58.dp) else Modifier.fillMaxWidth()).railCreate(route.isCreating()),
                     style = RailCreateStyle, icon = "plus", iconOnly = iconOnly)
-                teacherNavItems(route, notesEnabled, attendanceEnabled, actions).forEach { item ->
+                teacherNavItems(route, notesEnabled, attendanceEnabled, pendingHomeworkCount, actions).forEach { item ->
                     val color = if (item.active) Brand else Palette.NavText
-                    Row((if (iconOnly) Modifier.width(56.dp) else Modifier.fillMaxWidth()).height(54.dp).clip(RoundedCornerShape(Radius.R14))
-                        .background(if (item.active) Palette.Selection else Color.Transparent)
-                        .clickable(role = Role.Tab, onClick = item.go).semantics { selected = item.active; if (iconOnly) contentDescription = item.label }
-                        .padding(horizontal = if (iconOnly) 0.dp else 14.dp),
-                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp, if (iconOnly) Alignment.CenterHorizontally else Alignment.Start)) {
-                        DesignIcon(item.icon, Modifier.size(24.dp), color)
-                        if (!iconOnly) Text(item.label, style = designText(18.sp, DesignWeight.Bold), color = color, maxLines = 1, softWrap = false)
+                    val accessibleLabel = if (item.badge > 0) "${item.label}, 첨삭 대기 ${item.badge}건" else item.label
+                    if (iconOnly) {
+                        Box(Modifier.size(56.dp, 54.dp).clip(RoundedCornerShape(Radius.R14))
+                            .background(if (item.active) Palette.Selection else Color.Transparent)
+                            .clickable(role = Role.Tab, onClick = item.go).semantics { selected = item.active; contentDescription = accessibleLabel }) {
+                            DesignIcon(item.icon, Modifier.size(24.dp).align(Alignment.Center), color)
+                            NavCountBadge(item.badge, compact = true, Modifier.align(Alignment.TopEnd).padding(top = 6.dp, end = 6.dp))
+                        }
+                    } else {
+                        Row(Modifier.fillMaxWidth().height(54.dp).clip(RoundedCornerShape(Radius.R14))
+                            .background(if (item.active) Palette.Selection else Color.Transparent)
+                            .clickable(role = Role.Tab, onClick = item.go).semantics { selected = item.active; if (item.badge > 0) contentDescription = accessibleLabel }
+                            .padding(horizontal = 14.dp),
+                            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            DesignIcon(item.icon, Modifier.size(24.dp), color)
+                            Text(item.label, Modifier.weight(1f), style = designText(18.sp, DesignWeight.Bold), color = color, maxLines = 1, softWrap = false)
+                            NavCountBadge(item.badge, compact = false)
+                        }
                     }
                 }
                 Spacer(Modifier.weight(1f))
@@ -281,18 +311,22 @@ internal fun TeacherPhoneHeader(user: User, busy: Boolean, actions: ShellActions
 
 /** Teacher phone navigation: the rail items as bottom tabs, with the create action second (web: .nav-rail at layout.rootNavigationMobile). */
 @Composable
-internal fun TeacherBottomTabs(route: Route, notesEnabled: Boolean, attendanceEnabled: Boolean, actions: ShellActions) {
-    val items = teacherNavItems(route, notesEnabled, attendanceEnabled, actions)
-    val create = NavItem("plus", DesignContent.NavCreateShort, route.isCreating(), actions.create)
+internal fun TeacherBottomTabs(route: Route, notesEnabled: Boolean, attendanceEnabled: Boolean, pendingHomeworkCount: Int, actions: ShellActions) {
+    val items = teacherNavItems(route, notesEnabled, attendanceEnabled, pendingHomeworkCount, actions)
+    val create = NavItem("plus", DesignContent.NavCreateShort, route.isCreating(), go = actions.create)
     Surface(color = Palette.Surface) {
         Column {
             HorizontalDivider(color = Palette.Line)
             Row(Modifier.fillMaxWidth().navigationBarsPadding().height(Layout.RootBottomNavigationHeight).padding(start = 8.dp, end = 8.dp, top = 4.dp)) {
                 (items.take(1) + create + items.drop(1)).forEach { item ->
                     val color = if (item.active || item === create) Brand else Muted
-                    Column(Modifier.weight(1f).fillMaxHeight().clickable(role = Role.Tab, onClick = item.go).semantics { selected = item.active }.padding(4.dp),
+                    val accessibleLabel = if (item.badge > 0) "${item.label}, 첨삭 대기 ${item.badge}건" else item.label
+                    Column(Modifier.weight(1f).fillMaxHeight().clickable(role = Role.Tab, onClick = item.go).semantics { selected = item.active; if (item.badge > 0) contentDescription = accessibleLabel }.padding(4.dp),
                         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(3.dp, Alignment.CenterVertically)) {
-                        DesignIcon(item.icon, Modifier.size(24.dp), color)
+                        Box(contentAlignment = Alignment.Center) {
+                            DesignIcon(item.icon, Modifier.size(24.dp), color)
+                            NavCountBadge(item.badge, compact = true, Modifier.align(Alignment.TopEnd).offset(x = 10.dp, y = (-4).dp))
+                        }
                         Text(item.label, style = designText(11.sp, if (item.active) DesignWeight.Bold else DesignWeight.Medium, 11.sp * 1.4f), color = color,
                             maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }

@@ -559,7 +559,7 @@ internal fun MemberDetailScreen(student: User, tab: MemberTab, state: AppUiState
         if (phone()) { head(); tabRow(Modifier) } else Row(verticalAlignment = Alignment.CenterVertically) { head(); tabRow(Modifier.padding(start = 28.dp)) }
         when (current) {
             MemberTab.Records -> TeacherRecordsList(state.lessons, user, onOpenRecord, student.id)
-            MemberTab.Homework -> TeacherHomework(controller.api, student.id)
+            MemberTab.Homework -> TeacherHomework(controller.api, student.id, controller::updatePendingHomework, controller::refreshPendingHomework)
             MemberTab.Attendance -> MemberAttendance(student, state.lessons, controller, user, onEditSchedule, onMakeSchedule)
         }
     }

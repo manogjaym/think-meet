@@ -1,0 +1,31 @@
+{
+  "id": "teacher-homework-nav-badge",
+  "summary": "선생님 화면 왼쪽 내비게이션(축소형 레일 및 휴대폰 하단 탭 포함)의 '회원 숙제' 메뉴에 첨삭하지 않은 숙제 전체 건수를 배지로 표시하도록 공통 디자인·웹·모바일을 함께 수정했습니다. 기존 classroom.homework의 listHomeworkStudents 응답에서 담당 회원별 pending 수를 합산하며, 0건이면 배지를 숨기고 99건 초과 시 '99+'로 표시합니다. 첨삭을 저장하거나 숙제 목록을 다시 불러올 때 배지 건수를 즉시 갱신하고, 백그라운드 폴링과 창 포커스·수업 종료 복귀 시에도 최신 건수를 반영합니다.",
+  "scope": "shared",
+  "featureIds": [
+    "classroom.homework"
+  ],
+  "platforms": {
+    "server": {
+      "status": "unchanged",
+      "reason": "기존 GET /api/v1/homework/students(listHomeworkStudents) 응답이 담당 회원별 첨삭 대기(pending) 건수를 이미 제공하므로 서버와 공통 계약 변경이 필요하지 않습니다."
+    },
+    "web": {
+      "status": "implemented"
+    },
+    "android": {
+      "status": "implemented"
+    },
+    "ios": {
+      "status": "implemented",
+      "reason": "Android와 같은 공통 Compose 코드(ui/AppShell.kt, ui/AppState.kt, ui/HomeworkLogic.kt, ui/Homework.kt, ui/ClassNotes.kt, ui/Records.kt, App.kt)를 사용합니다. Linux 환경이라 Kotlin 소스 컴파일(compileKotlinIosSimulatorArm64)까지만 확인했고 프레임워크 링크·Xcode 빌드·실행은 수행하지 않았습니다."
+    }
+  },
+  "verification": [
+    "저장소 루트: node design/scripts/generate.mjs && node design/scripts/generate.mjs --check 및 node --test design/test/*.test.mjs 통과.",
+    "저장소 루트: npm run verify 통과(공통 14개, 서버 단위 테스트 전체, 웹 단위 테스트 38개 — web/test/homework.test.mjs의 pendingHomeworkTotal·homeworkBadgeLabel 테스트 포함, 서버·웹 타입 검사, 웹 프로덕션 빌드).",
+    "모바일: mobile/에서 JAVA_HOME=/usr/lib/jvm/java-17-openjdk-amd64 THINK_MEET_SERVER_ORIGIN=https://think-meet.local ./gradlew :composeApp:checkDesignTokens :composeApp:checkContracts :composeApp:testPlayStoreDebugUnitTest :composeApp:compilePlayStoreDebugKotlinAndroid :composeApp:compileBookpadDebugKotlinAndroid :composeApp:compileKotlinIosSimulatorArm64 통과(단위 테스트 87개 — HomeworkTest의 pendingHomeworkCountSumsUnmarkedItemsAndFormatsBadge 테스트 포함).",
+    "저장소 루트: 변경 파일 목록으로 npm run shared:check -- --changed-files 통과.",
+    "미실행: 웹 브라우저 실화면 캡처, Android 에뮬레이터 런타임 화면 비교, iOS 프레임워크 링크·Xcode 빌드·실행, 원격 CI."
+  ]
+}

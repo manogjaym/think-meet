@@ -15,7 +15,9 @@ import { ApiError, call, type ApiLesson, type JoinResult } from "./lib/api"
 import { AuthProvider, useAuth } from "./lib/auth"
 import { attachRecordingUploads } from "./lib/recordingUploads"
 import { notesFeature } from "./lib/classNotes"
+import { homeworkFeature } from "./lib/homework"
 import { prejoinFeature } from "./lib/prejoin"
+import { usePendingHomeworkCount } from "./lib/usePendingHomework"
 import { useCapabilityRefresh, useFeature } from "./lib/useFeature"
 import { FEATURE_IDS } from "./generated/feature-policy"
 import { useLessonDirectory } from "./lib/useLessonDirectory"
@@ -50,12 +52,14 @@ function Application() {
   const { screen, lessonId } = route
   const features = {
     notes: useFeature(notesFeature) && !user?.guest,
+    homework: useFeature(homeworkFeature) && !user?.guest,
     attendance: useFeature(attendanceFeature) && user?.role === "teacher",
     prejoin: useFeature(prejoinFeature),
     schedule: useFeature(FEATURE_IDS.ClassroomSchedule),
     trial: useFeature(FEATURE_IDS.ClassroomTrialLesson),
   }
   const directory = useLessonDirectory(user, screen !== "meeting" && screen !== "waiting")
+  const pendingHomework = usePendingHomeworkCount(user, features.notes && features.homework, screen !== "meeting" && screen !== "waiting")
   // meeting.observer: observers load lessons through their own screens, never as members.
   const detail = useLessonDetail(isObserverRole(user?.role) ? undefined : user?.id, route, location.pathname, directory.lessons, navigate)
   const [homeView, setHomeView] = useState<HomeView>({ tab: "today", month: 0 })
@@ -126,7 +130,8 @@ function Application() {
     <div className={`app ${screen === "meeting" ? "app-meeting" : screen === "home" ? "app-home" : ""} ${rail ? `app-rail ${railRoot ? "" : "app-rail-sub"}` : ""}`}>
       {rail && <TeacherNav
         user={user} screen={screen} notesTab={route.notesTab} notesEnabled={features.notes} attendanceEnabled={features.attendance}
-        isEditing={screen === "form" && (!!lessonId || !!route.seriesId)} recordOpen={teacherRecord} setScreen={setScreen} onNotes={openNotes} onLogout={auth.logout}
+        isEditing={screen === "form" && (!!lessonId || !!route.seriesId)} recordOpen={teacherRecord} pendingHomeworkCount={pendingHomework.count}
+        setScreen={setScreen} onNotes={openNotes} onLogout={auth.logout}
       />}
       <div className="app-main">
       {!(screen === "attendance" && features.attendance) && !user.guest && screen !== "waiting" && screen !== "ended" && !teacherRecord && <TopBar
@@ -153,6 +158,7 @@ function Application() {
           <AppScreen
             route={route} user={user} location={location} navigate={navigate} setScreen={setScreen} rememberScroll={rememberScroll}
             onLogout={() => void auth.logout()} features={features} directory={directory} detail={detail}
+            onHomeworkStudents={pendingHomework.syncFromStudents} onHomeworkChanged={pendingHomework.refresh}
             homeView={homeView} setHomeView={setHomeView} devices={devices} startJoin={startJoin} followLesson={followLesson}
             admission={admission} setAdmission={setAdmission} waitingError={waitingError}
           />

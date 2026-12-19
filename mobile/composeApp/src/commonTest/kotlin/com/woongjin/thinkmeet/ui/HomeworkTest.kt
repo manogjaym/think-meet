@@ -5,8 +5,10 @@ import com.woongjin.thinkmeet.data.ClassNoteLesson
 import com.woongjin.thinkmeet.data.Homework
 import com.woongjin.thinkmeet.data.HomeworkPage
 import com.woongjin.thinkmeet.data.HomeworkStroke
+import com.woongjin.thinkmeet.data.HomeworkStudent
 import com.woongjin.thinkmeet.data.HomeworkTarget
 import com.woongjin.thinkmeet.data.TeacherSubject
+import com.woongjin.thinkmeet.data.User
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -62,5 +64,22 @@ class HomeworkTest {
         assertEquals(listOf("english"), homeworkSubjectsForLesson(target, other).map { it.id })
         assertEquals("12월 15일 (화) · 국어 · 윤지아 선생님", homeworkLessonSummary(last))
         assertEquals("12월 15일 (화) 18:00 · 국어 · 윤지아 선생님", homeworkLessonOption(last))
+    }
+
+    @Test fun pendingHomeworkCountSumsUnmarkedItemsAndFormatsBadge() {
+        val student = User("s1", "student1", "김민준", "student")
+        val rows = listOf(
+            HomeworkStudent(student, pending = 2, marked = 1),
+            HomeworkStudent(student.copy(id = "s2"), pending = 0, marked = 3),
+            HomeworkStudent(student.copy(id = "s3"), pending = 3, marked = 0),
+            HomeworkStudent(student.copy(id = "s4"), pending = -1, marked = 0),
+        )
+        assertEquals(5, pendingHomeworkTotal(rows))
+        assertEquals(0, pendingHomeworkTotal(emptyList()))
+        assertEquals("", homeworkBadgeLabel(0))
+        assertEquals("", homeworkBadgeLabel(-2))
+        assertEquals("4", homeworkBadgeLabel(4))
+        assertEquals("99", homeworkBadgeLabel(99))
+        assertEquals("99+", homeworkBadgeLabel(100))
     }
 }

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import test from "node:test"
-import { filterHomework, homeworkDefaultLesson, homeworkSubjects, homeworkSubjectsForLesson, homeworkTargetLessons, strokeNear } from "../src/lib/homeworkLogic.ts"
+import { filterHomework, homeworkBadgeLabel, homeworkDefaultLesson, homeworkSubjects, homeworkSubjectsForLesson, homeworkTargetLessons, pendingHomeworkTotal, strokeNear } from "../src/lib/homeworkLogic.ts"
 
 test("the eraser reaches a stroke between its sampled points, and a single dot", () => {
   // A fast stroke has few points: the middle of a long segment must still count.
@@ -35,4 +35,14 @@ test("homework target defaults to the last lesson and resolves subjects when swi
   assert.deepEqual(homeworkTargetLessons(target).map(item => item.id), ["l2", "l1", "l3"])
   assert.deepEqual(homeworkSubjectsForLesson(target, earlier).map(item => item.id), ["math", "korean"])
   assert.deepEqual(homeworkSubjectsForLesson(target, other).map(item => item.id), ["english"])
+})
+
+test("pending homework count sums unmarked items across students and formats the nav badge", () => {
+  assert.equal(pendingHomeworkTotal([{ pending: 2 }, { pending: 0 }, { pending: 3 }, { pending: -1 }]), 5)
+  assert.equal(pendingHomeworkTotal([]), 0)
+  assert.equal(homeworkBadgeLabel(0), "")
+  assert.equal(homeworkBadgeLabel(-2), "")
+  assert.equal(homeworkBadgeLabel(4), "4")
+  assert.equal(homeworkBadgeLabel(99), "99")
+  assert.equal(homeworkBadgeLabel(100), "99+")
 })

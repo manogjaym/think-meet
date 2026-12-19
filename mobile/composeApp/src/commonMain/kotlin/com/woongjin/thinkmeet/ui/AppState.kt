@@ -66,6 +66,8 @@ data class AppUiState(
     val user: User? = null,
     val lessons: List<Lesson> = emptyList(),
     val students: List<User> = emptyList(),
+    /** classroom.homework: total unmarked homework count across the teacher's roster for the nav badge. */
+    val pendingHomeworkCount: Int = 0,
     /** meeting.observer: lessons an admin or parent account may watch (empty for members). */
     val observations: List<ObservationLesson> = emptyList(),
     /** meeting.observer: why the last observation ended, shown on the observation list. */
@@ -92,6 +94,7 @@ class AppState(val api: ThinkMeetApi, private val scope: CoroutineScope) {
     private var sessionJob: Job? = null
     private var operationJob: Job? = null
     private var postMeetingJob: Job? = null
+    private var homeworkBadgeJob: Job? = null
     private var operationVersion = 0L
     private var sessionVersion = 0L
     private var closed = false
@@ -108,6 +111,16 @@ class AppState(val api: ThinkMeetApi, private val scope: CoroutineScope) {
     val recordings = RecordingUploads(api, scope)
     private val recordingObserver = scope.launch {
         state.map { it.user?.takeIf { user -> user.isTeacher }?.id }.distinctUntilChanged().collect { recordings.attach(it) }
+    }
+    private val homeworkBadgeObserver = scope.launch {
+        combine(
+            state.map { it.user?.takeIf { user -> user.isTeacher }?.id }.distinctUntilChanged(),
+            api.capabilities.map { it.supports(ContractProtocol.FeatureIds.ClassroomNotes) && it.supports(ContractProtocol.FeatureIds.ClassroomHomework) }.distinctUntilChanged(),
+        ) { teacherId, enabled -> teacherId to enabled }.distinctUntilChanged().collect { (teacherId, enabled) ->
+            homeworkBadgeJob?.cancel(); homeworkBadgeJob = null
+            if (teacherId != null && enabled) refreshPendingHomework()
+            else mutable.update { if (it.pendingHomeworkCount == 0) it else it.copy(pendingHomeworkCount = 0) }
+        }
     }
 
     init { restore() }
@@ -139,6 +152,7 @@ class AppState(val api: ThinkMeetApi, private val scope: CoroutineScope) {
         sessionJob?.cancel(); sessionJob = null
         cancelWaiting()
         postMeetingJob?.cancel(); postMeetingJob = null
+        homeworkBadgeJob?.cancel(); homeworkBadgeJob = null
         cancelWork()
         mutable.value = AppUiState(loading = false, error = message)
     }
@@ -201,6 +215,33 @@ class AppState(val api: ThinkMeetApi, private val scope: CoroutineScope) {
         }
     }
 
+    private fun homeworkBadgeSupported(): Boolean =
+        supportsFeature(ContractProtocol.FeatureIds.ClassroomNotes) && supportsFeature(ContractProtocol.FeatureIds.ClassroomHomework)
+
+    fun updatePendingHomework(rows: List<HomeworkStudent>) {
+        if (closed || state.value.user?.isTeacher != true || !homeworkBadgeSupported()) return
+        val count = pendingHomeworkTotal(rows)
+        mutable.update { if (it.pendingHomeworkCount == count) it else it.copy(pendingHomeworkCount = count) }
+    }
+
+    fun refreshPendingHomework() {
+        if (closed) return
+        val user = state.value.user?.takeIf { it.isTeacher } ?: return
+        if (!homeworkBadgeSupported()) return
+        val version = sessionVersion
+        homeworkBadgeJob?.cancel()
+        homeworkBadgeJob = scope.launch {
+            val count = try { pendingHomeworkTotal(api.homeworkStudents()) }
+            catch (e: CancellationException) { throw e }
+            catch (_: Throwable) { return@launch }
+            currentCoroutineContext().ensureActive()
+            mutable.update { old ->
+                if (version != sessionVersion || old.user?.id != user.id || closed) old
+                else old.copy(pendingHomeworkCount = count)
+            }
+        }
+    }
+
     suspend fun refresh() {
         refreshLock.lock()
         try {
@@ -220,11 +261,24 @@ class AppState(val api: ThinkMeetApi, private val scope: CoroutineScope) {
             coroutineScope {
                 val lessons = async { api.lessons() }
                 val students = async { if (user.role == "teacher") api.students() else emptyList() }
-                val rows = lessons.await(); val roster = students.await()
+                val pendingHomework = async {
+                    if (user.isTeacher && homeworkBadgeSupported()) {
+                        try { pendingHomeworkTotal(api.homeworkStudents()) }
+                        catch (e: CancellationException) { throw e }
+                        catch (_: Throwable) { null }
+                    } else 0
+                }
+                val rows = lessons.await(); val roster = students.await(); val pendingCount = pendingHomework.await()
                 currentCoroutineContext().ensureActive()
                 mutable.update { old ->
                     if (version != sessionVersion || old.user?.id != user.id || closed) old
-                    else old.copy(lessons = rows, students = roster, route = old.route.refreshFrom(rows), error = null)
+                    else old.copy(
+                        lessons = rows,
+                        students = roster,
+                        pendingHomeworkCount = pendingCount ?: old.pendingHomeworkCount,
+                        route = old.route.refreshFrom(rows),
+                        error = null,
+                    )
                 }
             }
         } finally { refreshLock.unlock() }
@@ -236,7 +290,7 @@ class AppState(val api: ThinkMeetApi, private val scope: CoroutineScope) {
     fun logout() = work {
         api.logout()
         sessionVersion++
-        sessionJob?.cancel(); cancelWaiting(); postMeetingJob?.cancel()
+        sessionJob?.cancel(); cancelWaiting(); postMeetingJob?.cancel(); homeworkBadgeJob?.cancel(); homeworkBadgeJob = null
         mutable.value = AppUiState(loading = false, busy = true)
     }
     fun home() {
@@ -538,8 +592,8 @@ class AppState(val api: ThinkMeetApi, private val scope: CoroutineScope) {
     fun close() {
         closed = true
         operationVersion++; sessionVersion++
-        operationJob?.cancel(); waitingJob?.cancel(); sessionJob?.cancel(); postMeetingJob?.cancel(); authObserver.cancel(); capabilityJob.cancel()
-        recordingObserver.cancel(); recordings.attach(null)
+        operationJob?.cancel(); waitingJob?.cancel(); sessionJob?.cancel(); postMeetingJob?.cancel(); homeworkBadgeJob?.cancel()
+        authObserver.cancel(); capabilityJob.cancel(); recordingObserver.cancel(); homeworkBadgeObserver.cancel(); recordings.attach(null)
     }
 }
 

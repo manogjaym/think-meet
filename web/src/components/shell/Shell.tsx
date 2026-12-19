@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react"
 import { designContent as copy } from "../../generated/design-content"
 import type { User } from "../../lib/api"
 import { APP_VERSION_LABEL } from "../../lib/appVersion"
+import { homeworkBadgeLabel } from "../../lib/homeworkLogic"
 import type { Screen } from "../../models"
 import { BrandLogo } from "../BrandSymbol"
 import { Icon } from "../ui"
@@ -117,15 +118,15 @@ const RAIL_KEY = "think-meet.nav-collapsed"
 
 /** Teacher navigation: a left rail on tablets and desktops, bottom tabs with a slim brand header on phones. */
 /** `recordOpen`: the lesson on the detail screen is shown as its record, which belongs to 수업 기록. */
-export function TeacherNav({ user, screen, notesTab, notesEnabled, attendanceEnabled, isEditing, recordOpen = false, setScreen, onNotes, onLogout }: ShellProps & { attendanceEnabled: boolean; isEditing: boolean; recordOpen?: boolean }) {
+export function TeacherNav({ user, screen, notesTab, notesEnabled, attendanceEnabled, isEditing, recordOpen = false, pendingHomeworkCount = 0, setScreen, onNotes, onLogout }: ShellProps & { attendanceEnabled: boolean; isEditing: boolean; recordOpen?: boolean; pendingHomeworkCount?: number }) {
   const [collapsed, setCollapsed] = useState(() => { try { return localStorage.getItem(RAIL_KEY) === "1" } catch { return false } })
   const toggle = () => setCollapsed(value => { try { localStorage.setItem(RAIL_KEY, value ? "0" : "1") } catch { /* private mode */ } return !value })
   const creating = screen === "form" && !isEditing
-  const items = [
+  const items: { key: string; icon: string; label: string; active: boolean; badge?: number; go: () => void }[] = [
     { key: "schedule", icon: "calendar", label: copy.navSchedule, active: screen === "home" || (screen === "detail" && !recordOpen) || (screen === "form" && isEditing), go: () => setScreen("home") },
     ...(notesEnabled ? [
       { key: "records", icon: "file", label: copy.navRecords, active: screen === "records" || (screen === "detail" && recordOpen), go: () => setScreen("records") },
-      { key: "homework", icon: "checkSquare", label: copy.navHomework, active: screen === "class-notes" && notesTab === "worksheets", go: () => onNotes("worksheets") },
+      { key: "homework", icon: "checkSquare", label: copy.navHomework, active: screen === "class-notes" && notesTab === "worksheets", badge: pendingHomeworkCount, go: () => onNotes("worksheets") },
     ] : []),
     ...(attendanceEnabled ? [{ key: "members", icon: "users", label: copy.navMembers, active: screen === "students" || screen === "attendance", go: () => setScreen("students") }] : []),
   ]
@@ -145,11 +146,18 @@ export function TeacherNav({ user, screen, notesTab, notesEnabled, attendanceEna
           <Icon name="plus" size={24} /><span className="nav-rail-label-wide">{copy.navCreate}</span><span className="nav-rail-label-phone">{copy.navCreateShort}</span>
         </button>
         <div className="nav-rail-items">
-          {items.map(item => (
-            <button key={item.key} className={`nav-rail-item${item.active ? " is-active" : ""}`} onClick={item.go} title={item.label} aria-label={item.label} aria-current={item.active ? "page" : undefined}>
-              <Icon name={item.icon} size={24} /><span>{item.label}</span>
-            </button>
-          ))}
+          {items.map(item => {
+            const badge = item.badge ?? 0
+            const badgeText = homeworkBadgeLabel(badge)
+            const accessibleLabel = badge > 0 ? `${item.label}, 첨삭 대기 ${badge}건` : item.label
+            return (
+              <button key={item.key} className={`nav-rail-item${item.active ? " is-active" : ""}`} onClick={item.go} title={accessibleLabel} aria-label={accessibleLabel} aria-current={item.active ? "page" : undefined}>
+                <Icon name={item.icon} size={24} />
+                <span className="nav-rail-item-label">{item.label}</span>
+                {badgeText && <span className="nav-rail-badge" aria-hidden="true">{badgeText}</span>}
+              </button>
+            )
+          })}
         </div>
         <span className="shell-spacer" />
         <ProfileMenu user={user} onLogout={onLogout} className="is-rail">

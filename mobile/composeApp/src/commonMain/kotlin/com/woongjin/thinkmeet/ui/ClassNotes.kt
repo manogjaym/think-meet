@@ -298,7 +298,7 @@ private fun NotesSegment(tab: NotesTab, fill: Boolean, worksheets: String = Copy
 
 @Composable
 internal fun ClassNotesScreen(api: ThinkMeetApi, tab: NotesTab, teacher: Boolean, userId: String, lessons: List<Lesson>, onTab: (NotesTab) -> Unit, onCamera: (ClassNoteLesson) -> Unit,
-    onHomeworkCamera: (ClassNoteLesson?, TeacherSubject?) -> Unit) {
+    onHomeworkCamera: (ClassNoteLesson?, TeacherSubject?) -> Unit, onHomeworkStudents: ((List<HomeworkStudent>) -> Unit)? = null, onHomeworkChanged: (() -> Unit)? = null) {
     var targetRetry by remember { mutableIntStateOf(0) }
     var submitInfo by remember { mutableStateOf(false) }
     val homeworkEnabled = api.capabilities.collectAsState().value.supports(ContractProtocol.FeatureIds.ClassroomHomework)
@@ -324,7 +324,7 @@ internal fun ClassNotesScreen(api: ThinkMeetApi, tab: NotesTab, teacher: Boolean
         }
         if (tab != NotesTab.Worksheets) CaptureArchive(api, teacher, userId, lessons)
         else if (!homeworkEnabled) WorksheetArchive(api, teacher)
-        else if (teacher) TeacherHomework(api) else HomeworkArchive(api, homework.start)
+        else if (teacher) TeacherHomework(api, onStudentsLoaded = onHomeworkStudents, onHomeworkChanged = onHomeworkChanged) else HomeworkArchive(api, homework.start)
     }
     if (submitInfo) NoteDialog(Copy.NotesSubmit, onClose = { submitInfo = false }) {
         Row(Modifier.fillMaxWidth().background(Palette.Canvas, RoundedCornerShape(Radius.R12)).padding(horizontal = Space.S16, vertical = Space.S12),

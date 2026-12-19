@@ -1,7 +1,7 @@
 import { lazy, useRef, useState, type ReactElement } from "react"
 import type { Location, NavigateFunction } from "react-router-dom"
 import { designContent } from "../generated/design-content"
-import type { TrialLessonLink } from "../generated/contracts"
+import type { HomeworkStudent, TrialLessonLink } from "../generated/contracts"
 import { call, displayLesson, type ApiLesson, type JoinResult, type User } from "../lib/api"
 import type { Screen } from "../models"
 import { exceptionType, type Route } from "../routes"
@@ -31,9 +31,11 @@ export type AppScreenProps = {
   setScreen: (next: Screen) => void
   rememberScroll: () => void
   onLogout: () => void
-  features: { notes: boolean; attendance: boolean; prejoin: boolean; schedule: boolean; trial: boolean }
+  features: { notes: boolean; homework: boolean; attendance: boolean; prejoin: boolean; schedule: boolean; trial: boolean }
   directory: { lessons: ApiLesson[]; students: User[]; loading: boolean; error: string; refresh: () => Promise<void> | void }
   detail: { selected: ApiLesson | null; setSelected: (lesson: ApiLesson) => void; detailLoading: boolean; detailError: unknown }
+  onHomeworkStudents: (rows: readonly Pick<HomeworkStudent, "pending">[]) => void
+  onHomeworkChanged: () => Promise<void> | void
   homeView: HomeView
   setHomeView: (view: HomeView) => void
   devices: JoinDevices
@@ -103,7 +105,7 @@ export function AppScreen(props: AppScreenProps) {
       </>
     ))
   if (screen === "class-notes")
-    return features.notes ? <ClassNotes key={user.id} role={user.role} userId={user.id} lessons={lessons} lessonsLoading={loading} lessonsError={error} onRefreshLessons={refresh} tab={route.notesTab} onTab={tab => navigate(`/class-notes?tab=${tab}`, { replace: true })} /> : <Status error="수업 노트를 이용할 수 없어요." />
+    return features.notes ? <ClassNotes key={user.id} role={user.role} userId={user.id} lessons={lessons} lessonsLoading={loading} lessonsError={error} onRefreshLessons={refresh} onHomeworkStudents={props.onHomeworkStudents} onHomeworkChanged={props.onHomeworkChanged} tab={route.notesTab} onTab={tab => navigate(`/class-notes?tab=${tab}`, { replace: true })} /> : <Status error="수업 노트를 이용할 수 없어요." />
   const openRecord = (id: string) => { rememberScroll(); navigate(`/lessons/${id}`) }
   const makeSchedule = (studentId: string) => { rememberScroll(); navigate(`/lessons/new/${studentId}`) }
   if (screen === "records")
@@ -120,6 +122,7 @@ export function AppScreen(props: AppScreenProps) {
       : <MemberDetail key={`${user.id}:${route.studentId}`} studentId={route.studentId!} tab={route.memberTab} lessons={lessons} user={user} students={students}
         onTab={tab => navigate(`/students/${encodeURIComponent(route.studentId!)}/attendance?tab=${tab}`, { replace: true })}
         onBack={() => setScreen("students")} onOpenRecord={openRecord}
+        onHomeworkStudents={props.onHomeworkStudents} onHomeworkChanged={props.onHomeworkChanged}
         onEditSchedule={scheduleEdit ? schedule => { rememberScroll(); navigate(`/students/${encodeURIComponent(route.studentId!)}/schedule/${schedule.seriesId}`) } : undefined}
         onMakeSchedule={features.schedule ? () => makeSchedule(route.studentId!) : undefined} />)
   if (screen === "form" && !features.schedule) return <Status error={designContent.scheduleUnavailable} />

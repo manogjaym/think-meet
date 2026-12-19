@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react"
-import type { Lesson, StudentAttendanceRow, User } from "../generated/contracts"
+import type { HomeworkStudent, Lesson, StudentAttendanceRow, User } from "../generated/contracts"
 import { designContent as copy } from "../generated/design-content"
 import { call } from "../lib/api"
 import { noteCaptures } from "../lib/classNotes"
@@ -206,9 +206,9 @@ export function MemberList({ students, lessons, onOpen, onMakeSchedule }: { stud
 
 export type MemberTab = "records" | "attendance" | "homework"
 
-export function MemberDetail({ studentId, tab, onTab, lessons, user, students, onBack, onOpenRecord, onEditSchedule, onMakeSchedule }: {
+export function MemberDetail({ studentId, tab, onTab, lessons, user, students, onBack, onOpenRecord, onHomeworkStudents, onHomeworkChanged, onEditSchedule, onMakeSchedule }: {
   studentId: string; tab: MemberTab; onTab: (tab: MemberTab) => void; lessons: Lesson[]; user: User; students: User[]
-  onBack: () => void; onOpenRecord: (lessonId: string) => void; onEditSchedule?: (schedule: MemberSchedule) => void; onMakeSchedule?: () => void
+  onBack: () => void; onOpenRecord: (lessonId: string) => void; onHomeworkStudents?: (rows: readonly Pick<HomeworkStudent, "pending">[]) => void; onHomeworkChanged?: () => Promise<void> | void; onEditSchedule?: (schedule: MemberSchedule) => void; onMakeSchedule?: () => void
 }) {
   const homeworkEnabled = useFeature(homeworkFeature)
   const student = students.find(item => item.id === studentId)
@@ -222,7 +222,7 @@ export function MemberDetail({ studentId, tab, onTab, lessons, user, students, o
       </nav>
     </header>
     {tab === "records" ? <TeacherRecords lessons={lessons} user={user} onOpen={onOpenRecord} studentId={studentId} />
-      : tab === "homework" && homeworkEnabled ? <TeacherHomework studentId={studentId} />
+      : tab === "homework" && homeworkEnabled ? <TeacherHomework studentId={studentId} onStudentsLoaded={onHomeworkStudents} onHomeworkChanged={onHomeworkChanged} />
       : <MemberAttendance studentId={studentId} lessons={lessons} user={user} onEditSchedule={onEditSchedule} onMakeSchedule={onMakeSchedule} />}
   </main>
 }

@@ -4,6 +4,7 @@ import com.woongjin.thinkmeet.data.ClassNoteLesson
 import com.woongjin.thinkmeet.data.Homework
 import com.woongjin.thinkmeet.data.HomeworkPage
 import com.woongjin.thinkmeet.data.HomeworkStroke
+import com.woongjin.thinkmeet.data.HomeworkStudent
 import com.woongjin.thinkmeet.data.HomeworkTarget
 import com.woongjin.thinkmeet.data.TeacherSubject
 import com.woongjin.thinkmeet.design.generated.DesignContent as Copy
@@ -79,6 +80,17 @@ internal fun homeworkSubjectsForLesson(target: HomeworkTarget?, selectedLesson: 
 /** Compact label for the student home row: "12월 15일 (화) · 국어 · 윤지아 선생님". */
 internal fun homeworkLessonSummary(lesson: ClassNoteLesson): String =
     listOfNotNull(dateLabel(lesson.startsAt), lesson.subject?.name, "${lesson.teacherName} 선생님").joinToString(" · ")
+
+/** Total count of unmarked homework items across the teacher's roster (web: pendingHomeworkTotal). */
+internal fun pendingHomeworkTotal(rows: List<HomeworkStudent>): Int =
+    rows.sumOf { it.pending.coerceAtLeast(0) }
+
+/** Display label for the teacher navigation badge; empty when nothing waits for marking (web: homeworkBadgeLabel). */
+internal fun homeworkBadgeLabel(count: Int): String = when {
+    count <= 0 -> ""
+    count > 99 -> "99+"
+    else -> count.toString()
+}
 
 /** Detailed option label in the lesson switcher: "12월 15일 (화) 18:00 · 국어 · 윤지아 선생님". */
 internal fun homeworkLessonOption(lesson: ClassNoteLesson): String {

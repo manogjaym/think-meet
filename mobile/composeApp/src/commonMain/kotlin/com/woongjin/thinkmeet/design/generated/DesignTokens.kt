@@ -86,6 +86,7 @@ object DesignTokens {
         val MicMuted = Color(0xFFF2B8B5)
         val Muted = Color(0xFF6E6A84)
         val MutedAlt = Color(0xFF7A7690)
+        val NavBadge = Color(0xFFC44A1E)
         val NavText = Color(0xFF3F3B52)
         val NeutralChip = Color(0xFFF1EFF8)
         val Pending = Color(0xFFF59E0B)

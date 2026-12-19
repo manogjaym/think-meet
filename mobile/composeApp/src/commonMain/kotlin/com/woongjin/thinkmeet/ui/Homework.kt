@@ -339,7 +339,12 @@ private fun DetailImage(api: ThinkMeetApi, id: String, label: String) {
 
 /** [fixedStudentId] shows one member's homework without the member list (member detail). */
 @Composable
-internal fun ColumnScope.TeacherHomework(api: ThinkMeetApi, fixedStudentId: String? = null) {
+internal fun ColumnScope.TeacherHomework(
+    api: ThinkMeetApi,
+    fixedStudentId: String? = null,
+    onStudentsLoaded: ((List<HomeworkStudent>) -> Unit)? = null,
+    onHomeworkChanged: (() -> Unit)? = null,
+) {
     var refresh by remember { mutableIntStateOf(0) }
     var studentsRetry by remember { mutableIntStateOf(0) }
     var listRetry by remember { mutableIntStateOf(0) }
@@ -347,9 +352,10 @@ internal fun ColumnScope.TeacherHomework(api: ThinkMeetApi, fixedStudentId: Stri
     var search by remember { mutableStateOf("") }
     var subject by remember { mutableStateOf("") }
     var marking by remember { mutableStateOf<Homework?>(null) }
-    marking?.let { HomeworkMarkingScreen(api, it) { marking = null; refresh++ }; return }
+    marking?.let { HomeworkMarkingScreen(api, it, onMarked = { onHomeworkChanged?.invoke() }) { marking = null; refresh++ }; return }
     val wide = LocalLessonWidth.current > Layout.RootNavigationMobile
     val students = loadNote(refresh, studentsRetry) { api.homeworkStudents() }
+    LaunchedEffect(students.value) { students.value?.let { onStudentsLoaded?.invoke(it) } }
     // Wide screens open the first member who is waiting for marking; phones start on the member list.
     val studentId = fixedStudentId ?: chosen ?: if (wide) (students.value?.firstOrNull { it.pending > 0 } ?: students.value?.firstOrNull())?.student?.id else null
     val current = students.value?.firstOrNull { it.student.id == studentId }
@@ -469,7 +475,7 @@ internal fun flattenMarking(photo: ImageBitmap, strokes: List<HomeworkStroke>): 
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun ColumnScope.HomeworkMarkingScreen(api: ThinkMeetApi, homework: Homework, onClose: () -> Unit) {
+private fun ColumnScope.HomeworkMarkingScreen(api: ThinkMeetApi, homework: Homework, onMarked: () -> Unit = {}, onClose: () -> Unit) {
     var item by remember { mutableStateOf(homework) }
     var index by remember { mutableIntStateOf(0) }
     val pages: SnapshotStateMap<String, PageMarking> = remember { mutableStateMapOf() }
@@ -517,6 +523,7 @@ private fun ColumnScope.HomeworkMarkingScreen(api: ThinkMeetApi, homework: Homew
                 pages.keys.toList().forEach { id -> pages[id]?.let { if (it.dirty) pages[id] = it.copy(dirty = false) } }
                 item = item.copy(status = if (!draft && saved.isNotEmpty()) "marked" else item.status,
                     pages = item.pages.map { entry -> saved[entry.id]?.let { entry.copy(correction = it, draft = draft) } ?: entry })
+                if (!draft && saved.isNotEmpty()) onMarked()
                 notice = if (draft) Copy.HomeworkDraftSaved else Copy.HomeworkMarkingSaved
             } catch (failure: Throwable) { error = message(failure) }
             finally { busy = false }

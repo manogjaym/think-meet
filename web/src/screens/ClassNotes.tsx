@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from "react"
-import type { ClassNoteCapture, ClassNoteLesson, ClassNoteWorksheet, Lesson, LessonRecording } from "../generated/contracts"
+import type { ClassNoteCapture, ClassNoteLesson, ClassNoteWorksheet, HomeworkStudent, Lesson, LessonRecording } from "../generated/contracts"
 import { designContent as copy } from "../generated/design-content"
 import { ApiError, call } from "../lib/api"
 import type { Role } from "../models"
@@ -244,8 +244,8 @@ function useSubjectFilter(lessons: ClassNoteLesson[], onChange: (key: string) =>
 const keepTitle = (lessons: ClassNoteLesson[], title: string, subject: string) =>
   !title || lessons.some(lesson => lesson.title === title && (!subject || subjectKey(lesson) === subject))
 
-export function ClassNotes({ role, userId, lessons = [], lessonsLoading = false, lessonsError = "", onRefreshLessons, tab, onTab }: {
-  role: Role; userId?: string; lessons?: Lesson[]; lessonsLoading?: boolean; lessonsError?: string; onRefreshLessons?: () => Promise<void> | void; tab: NotesTab; onTab: (tab: NotesTab) => void
+export function ClassNotes({ role, userId, lessons = [], lessonsLoading = false, lessonsError = "", onRefreshLessons, onHomeworkStudents, onHomeworkChanged, tab, onTab }: {
+  role: Role; userId?: string; lessons?: Lesson[]; lessonsLoading?: boolean; lessonsError?: string; onRefreshLessons?: () => Promise<void> | void; onHomeworkStudents?: (rows: readonly Pick<HomeworkStudent, "pending">[]) => void; onHomeworkChanged?: () => Promise<void> | void; tab: NotesTab; onTab: (tab: NotesTab) => void
 }) {
   const [submitted, setSubmitted] = useState(0)
   const homeworkEnabled = useFeature(homeworkFeature)
@@ -264,7 +264,7 @@ export function ClassNotes({ role, userId, lessons = [], lessonsLoading = false,
     </div>}
     {tab !== "worksheets" ? <CaptureArchive role={role} userId={userId} lessons={lessons} lessonsLoading={lessonsLoading} lessonsError={lessonsError} onRefreshLessons={onRefreshLessons} />
       : !homeworkEnabled ? <WorksheetArchive key={submitted} role={role} />
-      : role === "teacher" ? <TeacherHomework /> : <HomeworkArchive refresh={submitted} onSubmit={submission.start} />}
+      : role === "teacher" ? <TeacherHomework onStudentsLoaded={onHomeworkStudents} onHomeworkChanged={onHomeworkChanged} /> : <HomeworkArchive refresh={submitted} onSubmit={submission.start} />}
     {submission.dialog}
   </main>
 }

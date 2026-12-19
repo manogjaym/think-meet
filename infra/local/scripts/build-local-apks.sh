@@ -68,4 +68,31 @@ mkdir -p "$OUT_DIR"
 "$APKSIGNER" verify --print-certs "$OUT_DIR/think-meet-bookpad.apk" >/dev/null
 
 VERSION=$(node "$ROOT_DIR/scripts/release-version.mjs" --print)
-printf '\nAPK 배포 완료 (%s)\n- %s/downloads/think-meet.apk\n- %s/downloads/think-meet-bookpad.apk\n' "$VERSION" "$PUBLIC_ORIGIN" "$PUBLIC_ORIGIN"
+UPLOADED_S3=no
+if command -v docker >/dev/null 2>&1 && docker compose -f "$LOCAL_DIR/compose.yaml" ps --status running --services 2>/dev/null | grep -qx minio; then
+    if PYTHONPATH="$LOCAL_DIR/scripts" python3 - "$OUT_DIR/think-meet.apk" "$OUT_DIR/think-meet-bookpad.apk" <<'PY'
+import os, subprocess, sys, urllib.parse
+from pathlib import Path
+from local_stack import ROOT, compose, read_env
+
+env = read_env()
+authority = urllib.parse.quote(env['S3_ACCESS_KEY'], safe='') + ':' + urllib.parse.quote(env['S3_SECRET_KEY'], safe='')
+bucket = env.get('S3_BUCKET', 'think-meet')
+prefix = (env.get('APK_S3_PREFIX', 'apks/') or 'apks/').strip('/')
+proc_env = dict(os.environ, MC_HOST_think_meet=f'http://{authority}@127.0.0.1:9000')
+for raw in sys.argv[1:]:
+    apk = Path(raw)
+    target = f'think_meet/{bucket}/{prefix}/{apk.name}'
+    with apk.open('rb') as source:
+        subprocess.run(compose('exec', '-T', '-e', 'MC_HOST_think_meet', 'minio', 'mc', 'pipe', target), cwd=ROOT, env=proc_env, stdin=source, stdout=subprocess.DEVNULL, check=True)
+PY
+    then
+        UPLOADED_S3=yes
+    fi
+fi
+
+if [ "$UPLOADED_S3" = yes ]; then
+    printf '\nAPK 빌드 및 S3(apks/) 업로드 완료 (%s)\n- 다운로드 페이지: %s/downloads\n' "$VERSION" "$PUBLIC_ORIGIN"
+else
+    printf '\nAPK 빌드 완료 (%s)\n- 로컬 파일: %s\n- 웹 페이지에서 직접 업로드하세요: %s/downloads\n' "$VERSION" "$OUT_DIR" "$PUBLIC_ORIGIN"
+fi

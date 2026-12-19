@@ -767,3 +767,27 @@ data class TrialEnterResult(
     val user: User,
     val lesson: Lesson,
 )
+
+@Serializable
+data class ApkUnlockInput(
+    val password: String,
+)
+
+@Serializable
+data class ApkOkResponse(
+    val ok: Boolean,
+)
+
+@Serializable
+data class ApkFile(
+    val name: String,
+    val key: String,
+    val size: Long,
+    val updatedAt: String,
+)
+
+@Serializable
+data class ApkListResponse(
+    val folder: String,
+    val files: List<ApkFile>,
+)

@@ -133,7 +133,7 @@ test('every HTTP route requires a session unless it is explicitly public, and 40
     const req: any = { headers }
     return { req, value: { getHandler: () => controller.prototype[handler], getClass: () => controller, switchToHttp: () => ({ getRequest: () => req }) } as any }
   }
-  const publicRoutes = new Set(['SystemController.capabilities', 'SystemController.health', 'SystemController.webhook', 'InternalController.auth', 'AuthController.login', 'AuthController.logout', 'TrialLessonsController.info', 'TrialLessonsController.enter'])
+  const publicRoutes = new Set(['SystemController.capabilities', 'SystemController.health', 'SystemController.webhook', 'InternalController.auth', 'AuthController.login', 'AuthController.logout', 'TrialLessonsController.info', 'TrialLessonsController.enter', 'ApkDownloadsController.unlock', 'ApkDownloadsController.lock', 'ApkDownloadsController.list', 'ApkDownloadsController.upload', 'ApkDownloadsController.download', 'ApkDownloadsController.remove'])
   for (const controller of CONTROLLERS) for (const handler of Object.getOwnPropertyNames(controller.prototype).filter(name => name !== 'constructor')) {
     const { value, req } = context(controller, handler)
     const name = `${controller.name}.${handler}`

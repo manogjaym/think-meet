@@ -44,7 +44,8 @@ export async function apiResponse(
     )
   }
   if (!response.ok) {
-    if (response.status === 401 && !authProbePaths.has(path)) unauthorizedHandler?.()
+    const isApkAccessPath = path === "/apks" || path.startsWith("/apks/") || path.startsWith("/apks?")
+    if (response.status === 401 && !authProbePaths.has(path) && !isApkAccessPath) unauthorizedHandler?.()
     const data = (await response.json().catch(() => ({}))) as {
       code?: string
       message?: string | string[]

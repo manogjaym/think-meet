@@ -24,7 +24,7 @@
 - 표시 시점: 수업 진행 중(`Route.Meeting`, `Route.Observe`)과 학습지 촬영 화면에서는 방해하지 않고, 로그인·홈 등 일반 화면에서 표시합니다.
 - 일반 업데이트(`forceUpdate: false`): `나중에` 버튼·바깥 터치·뒤로가기로 닫을 수 있고, 해당 빌드 번호에 대해서는 현재 세션 동안 다시 띄우지 않습니다.
 - 강제 업데이트(`forceUpdate: true`): 닫기·바깥 터치·뒤로가기를 막고 `업데이트 다운로드`(Android)와 `다시 확인` 버튼을 제공합니다.
-- Android는 설치 환경(`playStore` / `bookpad`)에 맞는 `<서버주소>/downloads/think-meet.apk` 또는 `think-meet-bookpad.apk`를 브라우저로 엽니다. iOS는 APK 링크 대신 최신 버전 설치 안내 문구를 표시합니다.
+- Android는 비밀번호로 보호된 웹 APK 다운로드 페이지(`<서버주소>/downloads`)를 브라우저로 엽니다(S3 `apks/` 폴더에서 설치 환경에 맞는 APK를 내려받습니다). iOS는 APK 링크 대신 최신 버전 설치 안내 문구를 표시합니다.
 
 ## 버전 표시 위치
 

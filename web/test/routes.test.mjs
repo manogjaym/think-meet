@@ -17,6 +17,8 @@ test('every app URL maps to one screen and unknown URLs are reported instead of 
     ['/students', { page: 'screen', screen: 'students', lessonId: undefined }],
     ['/students/s1/attendance', { page: 'screen', screen: 'attendance', lessonId: undefined }],
     ['/login', { page: 'login', screen: 'home', lessonId: undefined }],
+    ['/downloads', { page: 'downloads', screen: 'home', lessonId: undefined }],
+    ['/downloads/think-meet.apk', { page: 'downloads', screen: 'home', lessonId: undefined }],
     ['/join/code', { page: 'join', screen: 'home', lessonId: undefined }],
   ]
   for (const [path, expected] of cases) assert.deepEqual(pick(parseRoute(path)), expected, path)

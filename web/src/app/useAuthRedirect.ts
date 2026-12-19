@@ -7,7 +7,7 @@ import { loginReturnPath, type Route } from "../routes"
 export function useAuthRedirect(auth: { user: User | null; loading: boolean; error: string }, route: Route, location: Location, navigate: NavigateFunction) {
   useEffect(() => {
     if (auth.loading || auth.error) return
-    if (route.page === "trial") return
+    if (route.page === "trial" || route.page === "downloads") return
     if (!auth.user && route.page !== "login") {
       navigate(`/login?next=${encodeURIComponent(location.pathname + location.search)}`, { replace: true })
       return

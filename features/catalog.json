@@ -1759,6 +1759,59 @@
         }
       },
       "verification": {}
+    },
+    {
+      "id": "app.apk-downloads",
+      "title": "S3 APK 저장·웹 다운로드 및 업로드",
+      "stage": "in-progress",
+      "requiresRevision": 26,
+      "defaultEnabled": true,
+      "platforms": [
+        "web",
+        "android"
+      ],
+      "spec": "app-apk-downloads.md",
+      "contracts": {
+        "operations": [
+          "unlockApkDownloads",
+          "lockApkDownloads",
+          "listApkDownloads",
+          "uploadApkDownload",
+          "downloadApkFile",
+          "deleteApkDownload"
+        ],
+        "events": [],
+        "commands": []
+      },
+      "implementation": {
+        "server": {
+          "status": "done",
+          "files": [
+            "server/src/apk-downloads.ts",
+            "server/src/http/apk-downloads.controller.ts"
+          ]
+        },
+        "web": {
+          "status": "done",
+          "files": [
+            "web/src/screens/ApkDownloads.tsx",
+            "web/src/lib/apkDownloads.ts",
+            "web/src/routes.ts",
+            "web/src/App.tsx"
+          ]
+        },
+        "android": {
+          "status": "done",
+          "files": [
+            "mobile/composeApp/src/androidMain/kotlin/com/woongjin/thinkmeet/platform/AndroidPlatform.kt"
+          ]
+        },
+        "ios": {
+          "status": "not-applicable",
+          "reason": "iOS는 Android APK 내려받기와 설치를 지원하지 않으며 웹 다운로드 페이지와 Android 업데이트 링크 대상만 적용합니다."
+        }
+      },
+      "verification": {}
     }
   ]
 }

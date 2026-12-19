@@ -11,6 +11,7 @@ import { TeacherNav } from "./components/shell/Shell"
 import { ScreenTransition } from "./components/ScreenTransition"
 import { Login } from "./screens/Login"
 import { TrialEntry } from "./screens/Trial"
+import { ApkDownloads } from "./screens/ApkDownloads"
 import { ApiError, call, type ApiLesson, type JoinResult } from "./lib/api"
 import { AuthProvider, useAuth } from "./lib/auth"
 import { attachRecordingUploads } from "./lib/recordingUploads"
@@ -102,6 +103,7 @@ function Application() {
     }
   }, [navigate, detail.setSelected])
 
+  if (route.page === "downloads") return <ApkDownloads />
   if (route.page === "trial" && route.trialToken) {
     return (
       <TrialEntry

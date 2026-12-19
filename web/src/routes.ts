@@ -7,8 +7,8 @@ export const EXCEPTION_TYPES: readonly ExceptionType[] = ["invalid", "account", 
 const lessonScreens = ["prejoin", "waiting", "meeting", "ended", "observe"] as const
 
 export type Route = {
-  /** "login", "join" and "trial" are transitional/public entry pages. */
-  page: "screen" | "login" | "join" | "trial" | "unknown"
+  /** "login", "join", "trial" and "downloads" are transitional/public entry pages. */
+  page: "screen" | "login" | "join" | "trial" | "downloads" | "unknown"
   screen: Screen
   lessonId?: string
   joinCode?: string
@@ -32,6 +32,7 @@ export function parseRoute(pathname: string, search = ""): Route {
   const [first, second, third, ...rest] = parts
   if (!first) return screen("home")
   if (first === "login" && !second) return { ...base, page: "login", screen: "home" }
+  if (first === "downloads") return { ...base, page: "downloads", screen: "home" }
   if (first === "t" && second && !third) return { ...base, page: "trial", screen: "home", trialToken: decodeURIComponent(second) }
   if (first === "join" && second && !third) return { ...base, page: "join", screen: "home", joinCode: decodeURIComponent(second) }
   if (first === "class-notes" && !second) return screen("class-notes")

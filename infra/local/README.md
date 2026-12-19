@@ -114,7 +114,7 @@ IP가 바뀐 환경에서 잠시 실행하려면 `./scripts/start.sh --lan`을 �
 
 ### Android 앱 내려받기
 
-`artifacts/downloads/`의 파일을 `<PUBLIC_ORIGIN>/downloads/<파일명>`으로 내려받을 수 있습니다(목록은 보이지 않음). 이 폴더는 Git에서 제외되며 web 컨테이너에 읽기 전용으로 연결됩니다. 파일만 바꾸면 재시작 없이 반영됩니다.
+APK 파일은 S3 버킷(`S3_BUCKET`, 기본 `think-meet`)의 `apks/` 폴더에 저장하며, `<PUBLIC_ORIGIN>/downloads` 웹 페이지에서 비밀번호(`APK_DOWNLOAD_PASSWORD`, 기본 `thinkmeettest`)를 입력한 뒤 내려받거나 직접 업로드할 수 있습니다.
 
 | 파일 | 빌드 | 대상 |
 |---|---|---|
@@ -122,11 +122,11 @@ IP가 바뀐 환경에서 잠시 실행하려면 `./scripts/start.sh --lan`을 �
 | `think-meet-bookpad.apk` | `assembleBookpadRelease` | 북패드 기기(앱 ID `com.woongjin.thinkmeet.bookpad`) |
 
 ```sh
-# infra/local/에서, 현재 서버 주소·Caddy CA·version.json을 반영해 일반·북패드 APK를 빌드·서명·복사
+# infra/local/에서, 현재 서버 주소·Caddy CA·version.json을 반영해 일반·북패드 APK를 빌드·서명하고 실행 중인 로컬 S3(apks/)에 업로드
 ./scripts/build-local-apks.sh
 ```
 
-배포용 APK에는 `THINK_MEET_SERVER_ORIGIN`과 현재 Caddy CA를 포함해야 합니다. CA가 없으면 앱이 "서버에 연결하지 못했어요"를 표시하고, CA 볼륨을 새로 만들면 APK도 다시 빌드해야 합니다. 휴대폰에서는 출처를 알 수 없는 앱 설치를 허용해야 합니다.
+웹 페이지(`<PUBLIC_ORIGIN>/downloads`)에서 빌드된 `.apk` 파일을 직접 끌어다 놓거나 선택해 올릴 수도 있습니다. 배포용 APK에는 `THINK_MEET_SERVER_ORIGIN`과 현재 Caddy CA를 포함해야 합니다. CA가 없으면 앱이 "서버에 연결하지 못했어요"를 표시하고, CA 볼륨을 새로 만들면 APK도 다시 빌드해야 합니다. 휴대폰에서는 출처를 알 수 없는 앱 설치를 허용해야 합니다.
 
 ## 계정 관리
 

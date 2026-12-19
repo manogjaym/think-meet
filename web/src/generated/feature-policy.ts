@@ -1,5 +1,5 @@
 // Generated from features/catalog.json and contracts/. Do not edit.
-export const CONTRACT_REVISION = 25 as const;
+export const CONTRACT_REVISION = 26 as const;
 export const CAPABILITY_HEADERS = {"platform":"X-ThinkMeet-Platform","revision":"X-ThinkMeet-Contract-Revision"} as const;
 export type ClientPlatform = "web" | "android" | "ios";
 export type FeatureDefinition = { readonly id: string; readonly stage: "baseline" | "planned" | "in-progress" | "ready"; readonly requiresRevision: number; readonly defaultEnabled: boolean; readonly platforms: readonly ClientPlatform[] };
@@ -255,6 +255,16 @@ export const FEATURE_DEFINITIONS = [
       "android",
       "ios"
     ]
+  },
+  {
+    "id": "app.apk-downloads",
+    "stage": "in-progress",
+    "requiresRevision": 26,
+    "defaultEnabled": true,
+    "platforms": [
+      "web",
+      "android"
+    ]
   }
 ] as const satisfies readonly FeatureDefinition[];
 export type FeatureId = typeof FEATURE_DEFINITIONS[number]["id"];
@@ -281,7 +291,8 @@ export const FEATURE_IDS = {
   "ClassroomHomework": "classroom.homework",
   "ClassroomScheduleEdit": "classroom.schedule-edit",
   "AppVersionUpdate": "app.version-update",
-  "ClassroomTrialLesson": "classroom.trial-lesson"
+  "ClassroomTrialLesson": "classroom.trial-lesson",
+  "AppApkDownloads": "app.apk-downloads"
 } as const satisfies Record<string, FeatureId>;
 export const HTTP_OPERATIONS: readonly { id: string; method: string; path: string; feature?: string; cleanup?: boolean }[] = [
   {
@@ -649,6 +660,42 @@ export const HTTP_OPERATIONS: readonly { id: string; method: string; path: strin
     "method": "POST",
     "path": "/api/v1/trial/{token}/enter",
     "feature": "classroom.trial-lesson"
+  },
+  {
+    "id": "unlockApkDownloads",
+    "method": "POST",
+    "path": "/api/v1/apks/unlock",
+    "feature": "app.apk-downloads"
+  },
+  {
+    "id": "lockApkDownloads",
+    "method": "POST",
+    "path": "/api/v1/apks/lock",
+    "feature": "app.apk-downloads"
+  },
+  {
+    "id": "listApkDownloads",
+    "method": "GET",
+    "path": "/api/v1/apks",
+    "feature": "app.apk-downloads"
+  },
+  {
+    "id": "uploadApkDownload",
+    "method": "POST",
+    "path": "/api/v1/apks",
+    "feature": "app.apk-downloads"
+  },
+  {
+    "id": "downloadApkFile",
+    "method": "GET",
+    "path": "/api/v1/apks/{name}/download",
+    "feature": "app.apk-downloads"
+  },
+  {
+    "id": "deleteApkDownload",
+    "method": "DELETE",
+    "path": "/api/v1/apks/{name}",
+    "feature": "app.apk-downloads"
   }
 ];
 const COMMAND_FEATURES: Record<string, string | undefined> = {"lesson.start":"classroom.lesson-modes","lesson.mode.set":"classroom.lesson-modes","lesson.private.set":"meeting.private-lesson","chat.send":"classroom.core","hand.set":"classroom.core","share.start":"classroom.core","share.stop":undefined,"media.update":"classroom.core","document.page":"classroom.core","document.open":"classroom.textbook-picker","stroke.add":"classroom.core","stroke.erase":"classroom.core","annotation.undo":"classroom.core","annotation.redo":"classroom.core","annotation.clear":"classroom.core","assistance.request":"meeting.remote-assistance","assistance.respond":"meeting.remote-assistance","assistance.start":"meeting.remote-assistance","assistance.geometry":"meeting.remote-assistance","assistance.stop":undefined,"assistance.control.request":"meeting.remote-control","assistance.control.respond":"meeting.remote-control","assistance.control.stop":undefined,"participant.control":"meeting.participant-controls"};

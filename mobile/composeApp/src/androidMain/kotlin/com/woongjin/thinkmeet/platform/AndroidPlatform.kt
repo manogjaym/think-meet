@@ -73,8 +73,7 @@ actual fun openExternalUrl(url: String) {
     val intent = Intent(Intent.ACTION_VIEW, android.net.Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
     AndroidPlatform.context.startActivity(intent)
 }
-actual fun appUpdateDownloadPath(): String? =
-    if (com.woongjin.thinkmeet.BuildConfig.BOOKPAD) "/downloads/think-meet-bookpad.apk" else "/downloads/think-meet.apk"
+actual fun appUpdateDownloadPath(): String? = "/downloads"
 @Composable actual fun BackHandler(enabled: Boolean, onBack: () -> Unit) = androidx.activity.compose.BackHandler(enabled, onBack)
 
 @Composable actual fun rememberFilePicker(onResult: (PickedFile?) -> Unit): () -> Unit {

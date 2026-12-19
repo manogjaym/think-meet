@@ -1,5 +1,5 @@
 // Generated from contracts/openapi.json and realtime.json. Do not edit.
-export const CONTRACT_REVISION = 27 as const;
+export const CONTRACT_REVISION = 28 as const;
 export const API_BASE_PATH = "/api/v1" as const;
 export const SOCKET_PATH = "/socket.io" as const;
 export const SOCKET_EVENTS = {
@@ -12,7 +12,8 @@ export const SOCKET_EVENTS = {
   "SessionReplaced": "session:replaced",
   "AssistancePointer": "assistance.pointer",
   "AssistanceInput": "assistance.input",
-  "ParticipantMedia": "participant.media"
+  "ParticipantMedia": "participant.media",
+  "AnnotationEmoticon": "annotation.emoticon"
 } as const;
 export const REALTIME_EVENTS = SOCKET_EVENTS;
 export type Role = "teacher" | "student" | "admin" | "parent";
@@ -122,6 +123,8 @@ export type NotificationSettings = { beforeLesson: boolean; lessonStart: boolean
 export type NotificationUpdate = { kind: NotificationKind; enabled: boolean };
 export type TeacherNotice = { id: string; kind: NotificationKind; detail: string };
 export type TeacherNotifications = { settings: NotificationSettings; notices: Array<TeacherNotice> };
+export type AnnotationEmoticon = { lessonId: string; shareId: string; kind: "star" | "score" | "clap" | "medal" };
+export type EmoticonAck = { ok: boolean; error?: RealtimeError };
 export type ApiLesson = Lesson;
 export const ERROR_CODES = ["ACCOUNT","ANNOTATION_NOT_ALLOWED","ASSISTANCE_BUSY","ASSISTANCE_UNAVAILABLE","CANCELLED","CLIENT_UPDATE_REQUIRED","CONFLICT","CONNECTION","CONSENT_REQUIRED","ENDED","FEATURE_UNAVAILABLE","FILE_TOO_LARGE","FORBIDDEN","INTERNAL","INVALID","INVALID_CREDENTIALS","INVALID_FILE","INVALID_MATERIAL","INVALID_SIGNATURE","KICKED","LESSON_MODE_CHANGED","LESSON_MODE_REQUIRED","LESSON_NOT_STARTED","LIVE","MATERIAL_IN_USE","NOTE_SHARE_CHANGED","NOTE_TARGET_CHANGED","NOT_CONNECTED","NOT_FOUND","NOT_READY","NO_SHARE","PARTICIPANT_UNAVAILABLE","PRIVATE_LESSON_ACTIVE","RATE_LIMIT","RECORDING_OFFSET","REQUEST_FAILED","SCREEN_NOT_PUBLISHED","SHARE_BUSY","STALE_ASSISTANCE","STALE_GEOMETRY","STALE_SHARE","UNAUTHENTICATED","UNKNOWN_COMMAND","UNSUPPORTED_CODEC","UNSUPPORTED_FILE","UPLOAD_CANCELLED","VALIDATION","WAITING"] as const;
 export type ApiOperations = {

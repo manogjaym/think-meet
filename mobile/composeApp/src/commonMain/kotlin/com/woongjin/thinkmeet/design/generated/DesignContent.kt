@@ -759,4 +759,9 @@ object DesignContent {
     const val NotificationSaveError = "저장하지 못했어요. 다시 시도해 주세요."
     const val NotificationRetry = "다시 시도"
     const val NotificationLoading = "알림 설정을 불러오는 중이에요."
+    const val Emoticon = "이모티콘"
+    const val EmoticonStar = "별 눈 웃음"
+    const val EmoticonScore = "100점"
+    const val EmoticonClap = "박수"
+    const val EmoticonMedal = "금메달"
 }

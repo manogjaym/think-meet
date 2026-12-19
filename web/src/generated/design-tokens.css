@@ -23,6 +23,8 @@
   --tm-color-danger-text: #d6303a;
   --tm-color-disabled-surface: #eceaf3;
   --tm-color-disabled-text: #a6a2b8;
+  --tm-color-emoticon-button: #ffe58a;
+  --tm-color-emoticon-ink: #815400;
   --tm-color-empty-icon: #cdbefa;
   --tm-color-error-background: #fdecec;
   --tm-color-error-ink: #b4232c;
@@ -140,6 +142,10 @@
   --tm-component-dashboard-session-large-height: 280px;
   --tm-component-dashboard-session-tablet-height: 244px;
   --tm-component-dialog-radius: 14px;
+  --tm-component-emoticon-size: 212px;
+  --tm-component-emoticon-size-compact: 152px;
+  --tm-component-emoticon-tile: 80px;
+  --tm-component-emoticon-tile-compact: 64px;
   --tm-component-input-height: 48px;
   --tm-component-input-padding: 12px;
   --tm-component-input-radius: 8px;

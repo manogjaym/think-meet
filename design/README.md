@@ -10,7 +10,8 @@
 |---|---|
 | `tokens.json` | 색상·글자·행간·굵기·간격·모서리·컴포넌트 크기·반응형 분기 |
 | `web-aliases.json` | 웹 CSS 이름과 공통 토큰 연결 |
-| `assets/vectors.json` | ThinkMeet 카메라 마크와 52개 아이콘 도형 |
+| `assets/vectors.json` | ThinkMeet 카메라 마크와 아이콘 도형 |
+| `assets/emoticons/*.png` | 판서 이모티콘 네 종류의 투명 배경 원본 |
 | `fonts/manifest.json` | Pretendard 버전·굵기·웹/앱 파일명·SHA-256 |
 | `fonts/*.{woff2,otf}`·`fonts/LICENSE.txt` | 배포할 글꼴과 라이선스 |
 | `system.json` | 공통 문구, 화면 구현 파일·영역 순서·레이아웃 토큰, 네이티브 조정 범위 |
@@ -58,12 +59,13 @@ Vite 플러그인은 생성된 `design-layout.json`을 읽어 값을 px로 바�
 
 ## 생성 결과
 
-아래 **20개 출력**은 직접 편집하지 않습니다.
+아래 **28개 출력**은 직접 편집하지 않습니다.
 
 | 대상 | 결과 |
 |---|---|
 | `web/src/generated/` | `design-tokens.css`, `design-vectors.ts`, `design-content.ts`, `design-layout.json`, `design-palette.ts`, `design-fonts.css` |
 | `mobile/.../design/generated/` | `DesignTokens.kt`, `DesignVectors.kt`, `DesignContent.kt`, `SharedFonts.kt` |
+| `web/public/design/emoticons/`·앱 `composeResources/drawable/` | 이모티콘 PNG 각 네 파일 |
 | `web/public/design/fonts/` | WOFF2 네 파일과 라이선스 |
 | `mobile/composeApp/src/commonMain/composeResources/` | `font/`의 OTF 네 파일과 `files/Pretendard-LICENSE.txt` |
 

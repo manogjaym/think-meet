@@ -1,10 +1,14 @@
-@file:OptIn(kotlinx.cinterop.ExperimentalForeignApi::class)
+@file:OptIn(kotlinx.cinterop.ExperimentalForeignApi::class, kotlinx.cinterop.BetaInteropApi::class)
 package com.woongjin.thinkmeet.platform
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import com.woongjin.thinkmeet.data.AssistanceGeometry
 import com.woongjin.thinkmeet.data.AssistancePointer
+import kotlinx.cinterop.addressOf
+import kotlinx.cinterop.usePinned
+import platform.Foundation.NSData
+import platform.Foundation.create
 import kotlinx.cinterop.useContents
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -100,6 +104,7 @@ private class IosRemoteAssistanceController(private val media: MediaController) 
 
     private fun release() {
         IosPlatform.bridge?.clearAssistancePointer()
+        showEmoticon(null)
         owns = false
         published = false
         mutable.value = mutable.value.copy(capturing = false, geometry = null)
@@ -119,6 +124,12 @@ private class IosRemoteAssistanceController(private val media: MediaController) 
         IosPlatform.bridge?.showAssistancePointer(pointer.x.coerceIn(0.0, 1.0), pointer.y.coerceIn(0.0, 1.0))
     }
     override fun clearPointer() { IosPlatform.bridge?.clearAssistancePointer() }
+
+    override fun showEmoticon(png: ByteArray?) {
+        if (png != null && (closed || !owns || !mutable.value.capturing)) return
+        val data = png?.usePinned { NSData.create(bytes = it.addressOf(0), length = png.size.toULong()) }
+        IosPlatform.bridge?.showAssistanceEmoticon(data)
+    }
 
     override suspend fun stopScreenShare() {
         if (!owns && !published) return

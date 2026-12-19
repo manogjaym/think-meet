@@ -1863,6 +1863,65 @@
         }
       },
       "verification": {}
+    },
+    {
+      "id": "classroom.emoticons",
+      "title": "선생님 판서 이모티콘",
+      "stage": "in-progress",
+      "requiresRevision": 28,
+      "defaultEnabled": true,
+      "platforms": [
+        "web",
+        "android",
+        "ios"
+      ],
+      "spec": "classroom-emoticons.md",
+      "contracts": {
+        "operations": [],
+        "events": [
+          "annotation.emoticon"
+        ],
+        "commands": []
+      },
+      "implementation": {
+        "server": {
+          "status": "done",
+          "files": [
+            "server/src/gateway.ts"
+          ]
+        },
+        "web": {
+          "status": "done",
+          "files": [
+            "web/src/lib/useMeeting.ts",
+            "web/src/components/meeting/Emoticons.tsx",
+            "web/src/components/meeting/SharedStage.tsx",
+            "web/src/screens/Meeting.tsx"
+          ]
+        },
+        "android": {
+          "status": "done",
+          "files": [
+            "mobile/composeApp/src/commonMain/kotlin/com/woongjin/thinkmeet/data/MeetingRealtime.kt",
+            "mobile/composeApp/src/commonMain/kotlin/com/woongjin/thinkmeet/meeting/Emoticons.kt",
+            "mobile/composeApp/src/commonMain/kotlin/com/woongjin/thinkmeet/meeting/SharedStage.kt",
+            "mobile/composeApp/src/commonMain/kotlin/com/woongjin/thinkmeet/meeting/MeetingScreen.kt",
+            "mobile/composeApp/src/androidMain/kotlin/com/woongjin/thinkmeet/platform/AndroidRemoteAssistance.kt"
+          ]
+        },
+        "ios": {
+          "status": "done",
+          "files": [
+            "mobile/composeApp/src/commonMain/kotlin/com/woongjin/thinkmeet/data/MeetingRealtime.kt",
+            "mobile/composeApp/src/commonMain/kotlin/com/woongjin/thinkmeet/meeting/Emoticons.kt",
+            "mobile/composeApp/src/commonMain/kotlin/com/woongjin/thinkmeet/meeting/SharedStage.kt",
+            "mobile/composeApp/src/commonMain/kotlin/com/woongjin/thinkmeet/meeting/MeetingScreen.kt",
+            "mobile/composeApp/src/iosMain/kotlin/com/woongjin/thinkmeet/platform/IosRemoteAssistance.kt",
+            "mobile/iosApp/ThinkMeet/VideoCallPictureInPicture.swift"
+          ]
+        }
+      },
+      "verification": {}
     }
   ]
 }

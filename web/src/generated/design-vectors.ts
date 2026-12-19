@@ -762,6 +762,22 @@ export const designIcons: Record<string, SharedVectorPart[]> = {
         "d": "M4 19V5"
       }
     }
+  ],
+  "smile": [
+    {
+      "type": "circle",
+      "attributes": {
+        "cx": "12",
+        "cy": "12",
+        "r": "9.5"
+      }
+    },
+    {
+      "type": "path",
+      "attributes": {
+        "d": "M8 14a4.5 4.5 0 0 0 8 0M9 9v.6M15 9v.6"
+      }
+    }
   ]
 };
 export const brandPaths = ["M4 4.9h9a3.1 3.1 0 0 1 3.1 3.1v8a3.1 3.1 0 0 1-3.1 3.1H4A3.1 3.1 0 0 1 .9 16V8A3.1 3.1 0 0 1 4 4.9ZM4 7.1a.9.9 0 0 0-.9.9v8a.9.9 0 0 0 .9.9h9a.9.9 0 0 0 .9-.9V8a.9.9 0 0 0-.9-.9Z","M13.9 9.9 20.9 5.8Q22.1 5.1 22.1 6.5V17.5Q22.1 18.9 20.9 18.2L13.9 14.1ZM16.1 11.13V12.87L19.9 15.09V8.91Z"];

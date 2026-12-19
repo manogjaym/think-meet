@@ -258,6 +258,15 @@ internal fun SharedStage(
             }
         }
     }
+    val canSendEmoticon = owner && capabilities.supports(ContractProtocol.FeatureIds.ClassroomEmoticons)
+    val picker: @Composable () -> Unit = {
+        EmoticonPicker(compact) { kind ->
+            scope.launch {
+                try { realtime.sendEmoticon(AnnotationEmoticon(snapshot.lessonId, share.id, kind)) }
+                catch (error: Exception) { report(error) }
+            }
+        }
+    }
     val annotationControls: @Composable (Modifier) -> Unit = { controlsModifier ->
         if (if (assistance != null) !remoteDraw else !canAnnotate) Unit
         else if (!annotationOn && assistance == null) Surface(onClick = { annotating = true }, modifier = controlsModifier, color = Palette.Selection,
@@ -313,15 +322,28 @@ internal fun SharedStage(
                 StageButton(null, icon = "undo", description = "실행 취소", enabled = !pending, minHeight = if (compact) Space.S36 else Space.S44) { command(ContractProtocol.Commands.AnnotationUndo, EmptyPayload()) }
                 StageButton(null, icon = "redo", description = "다시 실행", enabled = !pending, minHeight = if (compact) Space.S36 else Space.S44) { command(ContractProtocol.Commands.AnnotationRedo, EmptyPayload()) }
                 StageButton(null, icon = "trash", description = if (owner) "전체 지우기" else "내 판서 지우기", enabled = strokes.any { owner || it.authorId == user.id }, minHeight = if (compact) Space.S36 else Space.S44) { clearConfirm = true }
-                if (!alwaysAnnotate && assistance == null) StageButton("판서 종료", icon = "close", minHeight = if (compact) Space.S36 else Space.S44) { annotating = false; draft = null }
+                if (!alwaysAnnotate && assistance == null) StageButton(if (compact && canSendEmoticon) null else "판서 종료", icon = "close", description = "판서 종료", minHeight = if (compact) Space.S36 else Space.S44) { annotating = false; draft = null }
+                if (canSendEmoticon) picker()
             }
-            // 44dp touch targets (as on the web) keep all seven tools on one line down to 360dp-wide phones.
-            // A single row also makes the footer move the whole bar below page controls instead of squeezing it beside them.
-            // Mirroring adds the pointer tool, so its eight buttons use 40dp targets to stay on one 360dp line.
-            if (compact) CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides if (assistance != null) Space.S40 else Space.S44) {
-                Row(Modifier.padding(Space.S4), horizontalArrangement = Arrangement.spacedBy(Space.S2), verticalAlignment = Alignment.CenterVertically) { tools() }
-            }
-            else Row(Modifier.padding(Space.S4), horizontalArrangement = Arrangement.spacedBy(Space.S4), verticalAlignment = Alignment.CenterVertically) { tools() }
+            // Keep the phone toolbar together so the footer can move it below the page controls.
+            if (compact) {
+                val target = when {
+                    canSendEmoticon -> Space.S36
+                    assistance != null -> Space.S40
+                    else -> Space.S44
+                }
+                CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides target) {
+                    Row(Modifier.padding(Space.S4), horizontalArrangement = Arrangement.spacedBy(if (canSendEmoticon) Space.S1 else Space.S2),
+                        verticalAlignment = Alignment.CenterVertically) { tools() }
+                }
+            } else if (canSendEmoticon) {
+                // Reserve the entire label on tablets and wrap whole tools on a narrow split screen.
+                CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides Space.S44) {
+                    FlowRow(Modifier.width(IntrinsicSize.Max).padding(Space.S4),
+                        horizontalArrangement = Arrangement.spacedBy(Space.S4, Alignment.End),
+                        itemVerticalAlignment = Alignment.CenterVertically) { tools() }
+                }
+            } else Row(Modifier.padding(Space.S4), horizontalArrangement = Arrangement.spacedBy(Space.S4), verticalAlignment = Alignment.CenterVertically) { tools() }
         }
     }
     val renderContent: @Composable (Modifier) -> Unit = { contentModifier ->
@@ -529,6 +551,9 @@ internal fun SharedStage(
                     }
                     if (if (assistance != null) remoteDraw && share.ownerId != user.id else canAnnotate) Box(Modifier.weight(1f).align(Alignment.CenterVertically), contentAlignment = Alignment.CenterEnd) {
                         annotationControls(Modifier)
+                    } else if (canSendEmoticon && assistance != null) {
+                        // iOS mirroring supports feedback even though the student cannot receive strokes.
+                        Box(Modifier.weight(1f).align(Alignment.CenterVertically), contentAlignment = Alignment.CenterEnd) { picker() }
                     }
                 }
             }

@@ -13,6 +13,7 @@ final class VideoCallPictureInPicture: NSObject, @MainActor AVPictureInPictureCo
     private var contentController: AVPictureInPictureVideoCallViewController?
     private var renderer: VideoView?
     private var placeholder: UILabel?
+    private var emoticon: UIImageView?
     /// The teacher's mirroring pointer, drawn on the student's own shared screen (iOS cannot draw over other apps).
     private var pointer: UIView?
     private var pointerPosition: CGPoint?
@@ -210,6 +211,37 @@ final class VideoCallPictureInPicture: NSObject, @MainActor AVPictureInPictureCo
                 closedByUser: resetClosedByUser ? false : state.closedByUser)
     }
 
+    // iOS confines feedback over other apps to the video-call PiP window.
+    func showEmoticon(_ data: Data?) {
+        emoticon?.removeFromSuperview()
+        emoticon = nil
+        guard let data, target?.screen == true, let view = contentController?.view, let image = UIImage(data: data) else { return }
+        let icon = UIImageView(image: image)
+        icon.translatesAutoresizingMaskIntoConstraints = false
+        icon.contentMode = .scaleAspectFit
+        view.addSubview(icon)
+        NSLayoutConstraint.activate([
+            icon.centerXAnchor.constraint(equalTo: view.centerXAnchor),
+            icon.centerYAnchor.constraint(equalTo: view.centerYAnchor),
+            icon.widthAnchor.constraint(equalTo: view.widthAnchor, multiplier: 0.52),
+            icon.heightAnchor.constraint(equalTo: view.heightAnchor, multiplier: 0.52),
+        ])
+        emoticon = icon
+        icon.alpha = 0
+        icon.transform = CGAffineTransform(scaleX: 0.35, y: 0.35)
+        UIView.animateKeyframes(withDuration: 2, delay: 0, options: [], animations: {
+            UIView.addKeyframe(withRelativeStartTime: 0, relativeDuration: 0.15) {
+                icon.alpha = 1
+                icon.transform = CGAffineTransform(scaleX: 1.14, y: 1.14)
+            }
+            UIView.addKeyframe(withRelativeStartTime: 0.15, relativeDuration: 0.09) { icon.transform = .identity }
+            UIView.addKeyframe(withRelativeStartTime: 0.76, relativeDuration: 0.24) {
+                icon.alpha = 0
+                icon.transform = CGAffineTransform(scaleX: 0.8, y: 0.8)
+            }
+        }, completion: { _ in icon.removeFromSuperview() })
+    }
+
     /// Matches the Android marker: hidden 1.5 s after the last coordinate, never sends touches.
     func showPointer(x: Double, y: Double) {
         guard target?.screen == true, x.isFinite, y.isFinite else { return }
@@ -246,6 +278,7 @@ final class VideoCallPictureInPicture: NSObject, @MainActor AVPictureInPictureCo
     }
 
     private func releasePresentation() {
+        showEmoticon(nil)
         clearPointer()
         pointer = nil
         possibleObservation = nil

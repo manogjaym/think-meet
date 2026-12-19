@@ -15,6 +15,7 @@ import { MirroringStudentDialog } from "../components/meeting/MirroringStudentDi
 import { PrivateLessonDialog, PrivateLessonStatus, PrivateLessonWaiting } from "../components/meeting/PrivateLesson"
 import { privateLessonView } from "../lib/privateLesson"
 import { RemoteAssistanceStatus } from "../components/meeting/RemoteAssistanceStatus"
+import { StudentEmoticon } from "../components/meeting/Emoticons"
 import { SharedParticipants, SharedStage, type SharedFrame } from "../components/meeting/SharedStage"
 import designLayout from "../generated/design-layout.json"
 import { SidePanel } from "../components/meeting/SidePanel"
@@ -406,6 +407,7 @@ export function Meeting(props: {
     {privateView.active && !waiting && <PrivateLessonStatus
       text={isHost ? designContent.meetingPrivateActiveTeacher.replace("{name}", privateStudent?.name || "학생") : designContent.meetingPrivateActiveStudent}
       onEnd={isHost && privateSupported ? endPrivateLesson : undefined} disabled={!modeReady || privateBusy} />}
+    {!waiting && live.emoticon && <StudentEmoticon key={live.emoticon.sequence} kind={live.emoticon.kind} />}
     {live.notice && <div className="live-notice" role="status">{live.notice}</div>}
     {live.error && <div className="live-error" role="alert"><span>{live.error}</span><button aria-label="알림 닫기" onClick={() => setError("")}>닫기</button></div>}
     <ParticipantControlsContext.Provider value={participantControls}><div className="meeting-body"><div className="meeting-main">
@@ -413,7 +415,7 @@ export function Meeting(props: {
       {/* While the student's screen is shared, the share bar alone carries the stop action; the guidance moves onto the stage. */}
       {!(isHost && roomLayout && !share) && !mirroredShare && <RemoteAssistanceStatus pointingReady={assistanceReady} snapshot={snapshot} userId={user.id} command={command} onError={setError} />}
       <section className={`stage ${share ? "is-sharing" : ""}`} aria-label="수업 화면">
-        {waiting ? <PrivateLessonWaiting /> : share && snapshot ? <div className="stage-view" key={share.id}><SharedStage textbookLayout={textbookLayout} dockedParticipants={dockedTextbook || teacherRail} captureControl={captureControl} user={user} snapshot={snapshot} room={room} command={command} previews={live.previews} sendPreview={live.sendPreview} remotePointer={live.remotePointer} sendAssistancePointer={live.sendAssistancePointer} sendAssistanceInput={live.sendAssistanceInput} assistanceConnected={live.appConnected && live.connection === ConnectionState.Connected} onAssistanceReady={setAssistanceReady} serverOffset={live.serverOffset} outputDevice={outputDevice} onError={setError} frameRef={notesEnabled ? frame : undefined} onFrameReady={notesEnabled ? setFrameReady : undefined} /></div> : roomLayout ? (isHost && activeAssistance ? <TeacherStageGuide snapshot={snapshot} disabled command={command} onError={setError} onShare={() => {}} onPickStudent={() => {}} />
+        {waiting ? <PrivateLessonWaiting /> : share && snapshot ? <div className="stage-view" key={share.id}><SharedStage textbookLayout={textbookLayout} dockedParticipants={dockedTextbook || teacherRail} captureControl={captureControl} user={user} snapshot={snapshot} room={room} command={command} previews={live.previews} sendPreview={live.sendPreview} sendEmoticon={live.sendEmoticon} remotePointer={live.remotePointer} sendAssistancePointer={live.sendAssistancePointer} sendAssistanceInput={live.sendAssistanceInput} assistanceConnected={live.appConnected && live.connection === ConnectionState.Connected} onAssistanceReady={setAssistanceReady} serverOffset={live.serverOffset} outputDevice={outputDevice} onError={setError} frameRef={notesEnabled ? frame : undefined} onFrameReady={notesEnabled ? setFrameReady : undefined} /></div> : roomLayout ? (isHost && activeAssistance ? <TeacherStageGuide snapshot={snapshot} disabled command={command} onError={setError} onShare={() => {}} onPickStudent={() => {}} />
           : teacherRail ? <RoomStageGuide />
           : <RoomFaces lesson={activeLesson} user={user} snapshot={snapshot} room={room} footer={isHost
             ? !started && <RoomGreetBar lesson={activeLesson} snapshot={snapshot} subject={subjectName} disabled={!modeReady || modeBusy} onStart={() => void startLesson()}

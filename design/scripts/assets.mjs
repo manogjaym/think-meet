@@ -102,6 +102,11 @@ export async function compileAssets(tokenSource, resolvedLayout, resolvedColors)
   kt.push(`    return remember(${fontVars.join(', ')}) { FontFamily(${fontVars.join(', ')}) }`, '}', '')
   output.set('web/src/generated/design-fonts.css', css.join('\n') + '\n')
   output.set(base + 'SharedFonts.kt', kt.join('\n'))
+  for (const kind of ['star', 'score', 'clap', 'medal']) {
+    const image = await fs.readFile(path.join(root, 'design/assets/emoticons', kind + '.png'))
+    output.set('web/public/design/emoticons/' + kind + '.png', image)
+    output.set('mobile/composeApp/src/commonMain/composeResources/drawable/emoticon_' + kind + '.png', image)
+  }
   const license = await fs.readFile(path.join(root, 'design/fonts/LICENSE.txt'))
   output.set('web/public/design/fonts/LICENSE.txt', license)
   output.set('mobile/composeApp/src/commonMain/composeResources/files/Pretendard-LICENSE.txt', license)

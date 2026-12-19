@@ -50,6 +50,8 @@ interface RemoteAssistanceController {
     /** Caller verifies the approved session, target student and teacher identity. */
     fun showPointer(pointer: AssistancePointer)
     fun clearPointer()
+    /** Transient local PNG from the bundled picker. Null clears it on expiry or share change. */
+    fun showEmoticon(png: ByteArray?) = Unit
     /**
      * Replaces the teacher's strokes drawn over other apps (meeting.remote-annotation). Only Android draws them;
      * the caller has already checked the session, page and geometry. An empty list removes them.

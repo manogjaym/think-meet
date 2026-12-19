@@ -820,3 +820,17 @@ data class TeacherNotifications(
     val settings: NotificationSettings,
     val notices: List<TeacherNotice>,
 )
+
+@Serializable
+data class AnnotationEmoticon(
+    val lessonId: String,
+    val shareId: String,
+    val kind: String,
+)
+
+@Serializable
+data class EmoticonAck(
+    val ok: Boolean,
+    @EncodeDefault(EncodeDefault.Mode.NEVER)
+    val error: RealtimeError? = null,
+)

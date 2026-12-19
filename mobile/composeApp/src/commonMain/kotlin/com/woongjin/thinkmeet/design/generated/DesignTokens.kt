@@ -31,6 +31,8 @@ object DesignTokens {
         val DangerText = Color(0xFFD6303A)
         val DisabledSurface = Color(0xFFECEAF3)
         val DisabledText = Color(0xFFA6A2B8)
+        val EmoticonButton = Color(0xFFFFE58A)
+        val EmoticonInk = Color(0xFF815400)
         val EmptyIcon = Color(0xFFCDBEFA)
         val ErrorBackground = Color(0xFFFDECEC)
         val ErrorInk = Color(0xFFB4232C)
@@ -343,6 +345,10 @@ object DesignTokens {
         val DashboardSessionLargeHeight = 280.dp
         val DashboardSessionTabletHeight = 244.dp
         val DialogRadius = 14.dp
+        val EmoticonSize = 212.dp
+        val EmoticonSizeCompact = 152.dp
+        val EmoticonTile = 80.dp
+        val EmoticonTileCompact = 64.dp
         val InputHeight = 48.dp
         val InputPadding = 12.dp
         val InputRadius = 8.dp

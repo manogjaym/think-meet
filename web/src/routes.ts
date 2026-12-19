@@ -30,6 +30,7 @@ export function parseRoute(pathname: string, search = ""): Route {
   const base = { memberTab: (tab === "records" || tab === "homework" ? tab : "attendance") as Route["memberTab"], exception: "failed" as ExceptionType, notesTab: query.get("tab") === "records" ? "records" as const : "worksheets" as const, lessonId: query.get("lesson") || undefined }
   const screen = (screen: Screen, extra: Partial<Route> = {}): Route => ({ ...base, page: "screen", screen, ...extra })
   const [first, second, third, ...rest] = parts
+  if (first === "settings" && !second) return screen("settings")
   if (!first) return screen("home")
   if (first === "login" && !second) return { ...base, page: "login", screen: "home" }
   if (first === "downloads") return { ...base, page: "downloads", screen: "home" }
@@ -56,6 +57,7 @@ export function parseRoute(pathname: string, search = ""): Route {
 /** Target of a `setScreen(next)` request from the current screen; null keeps the current URL. */
 export function screenPath(next: Screen, current: { screen: Screen; lessonId?: string; pathname: string }): { to: string; state?: unknown } {
   const { lessonId } = current
+  if (next === "settings") return { to: "/settings" }
   if (next === "home") return { to: "/" }
   if (next === "students") return { to: "/students" }
   if (next === "records") return { to: "/records" }

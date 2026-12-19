@@ -12,6 +12,10 @@ model User {
   role UserRole
   isGuest Boolean @default(false)
   passwordHash String
+  beforeLesson Boolean @default(true)
+  lessonStart Boolean @default(true)
+  studentAbsent Boolean @default(true)
+  homeworkSubmitted Boolean @default(true)
   createdAt DateTime @default(now())
   sessions LoginSession[]
   trialInvite TrialLessonInvite?

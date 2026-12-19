@@ -283,6 +283,10 @@ class ThinkMeetApi(internal val client: HttpClient, origin: String) {
         val query = listOfNotNull(month?.let { "month=${it.encodeURLQueryComponent()}" }, studentId?.let { "studentId=${it.encodeURLQueryComponent()}" }).joinToString("&")
         return ThinkMeetJson.decodeFromString(response(apiPath("listHomework") + if (query.isEmpty()) "" else "?$query").bodyAsText())
     }
+    suspend fun notifications(): TeacherNotifications = json("getTeacherNotifications")
+    suspend fun updateNotification(input: NotificationUpdate): NotificationSettings =
+        json("updateNotificationSetting", body = ThinkMeetJson.encodeToString(input))
+
     suspend fun homeworkStudents(): List<HomeworkStudent> = json("listHomeworkStudents")
     /** Adds one photo to the homework [id] (a client-made UUID); the first page fixes the lesson and subject. */
     suspend fun submitHomeworkPage(id: String, page: Int, image: ByteArray, requestId: String, subjectId: String?, lessonId: String? = null): ClassNoteImage =

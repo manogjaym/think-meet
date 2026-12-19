@@ -1,0 +1,27 @@
+{
+  "id": "teacher-notifications",
+  "summary": "선생님 계정별 수업·숙제 알림 설정과 앱 내 알림",
+  "scope": "shared",
+  "featureIds": [
+    "teacher.notifications"
+  ],
+  "platforms": {
+    "server": {
+      "status": "implemented"
+    },
+    "web": {
+      "status": "implemented"
+    },
+    "android": {
+      "status": "implemented"
+    },
+    "ios": {
+      "status": "implemented"
+    }
+  },
+  "verification": [
+    "루트 npm run shared:check, npm run verify 통과. 별도 PostgreSQL에 마이그레이션 적용 후 server/test/notifications.integration.mjs 통과.",
+    "웹 Playwright와 Android test_device 휴대폰·태블릿 비교, 설정 동기화와 알림 표시 확인. Android 두 배포판 컴파일과 단위 검사, iOS 시뮬레이터 Kotlin 컴파일 통과.",
+    "iOS Xcode 빌드와 실제 실행, 원격 CI는 미실행. 명령·화면 크기·결과는 features/teacher-notifications.md 참조."
+  ]
+}

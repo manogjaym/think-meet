@@ -1812,6 +1812,57 @@
         }
       },
       "verification": {}
+    },
+    {
+      "id": "teacher.notifications",
+      "title": "선생님 알림 설정",
+      "stage": "in-progress",
+      "requiresRevision": 27,
+      "defaultEnabled": true,
+      "platforms": [
+        "web",
+        "android",
+        "ios"
+      ],
+      "spec": "teacher-notifications.md",
+      "contracts": {
+        "operations": [
+          "getTeacherNotifications",
+          "updateNotificationSetting"
+        ],
+        "events": [],
+        "commands": []
+      },
+      "implementation": {
+        "server": {
+          "status": "done",
+          "files": [
+            "server/src/http/notifications.controller.ts"
+          ]
+        },
+        "web": {
+          "status": "done",
+          "files": [
+            "web/src/screens/Notifications.tsx",
+            "web/src/App.tsx"
+          ]
+        },
+        "android": {
+          "status": "done",
+          "files": [
+            "mobile/composeApp/src/commonMain/kotlin/com/woongjin/thinkmeet/ui/Notifications.kt",
+            "mobile/composeApp/src/commonMain/kotlin/com/woongjin/thinkmeet/App.kt"
+          ]
+        },
+        "ios": {
+          "status": "done",
+          "files": [
+            "mobile/composeApp/src/commonMain/kotlin/com/woongjin/thinkmeet/ui/Notifications.kt",
+            "mobile/composeApp/src/commonMain/kotlin/com/woongjin/thinkmeet/App.kt"
+          ]
+        }
+      },
+      "verification": {}
     }
   ]
 }

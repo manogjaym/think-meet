@@ -118,7 +118,7 @@ const RAIL_KEY = "think-meet.nav-collapsed"
 
 /** Teacher navigation: a left rail on tablets and desktops, bottom tabs with a slim brand header on phones. */
 /** `recordOpen`: the lesson on the detail screen is shown as its record, which belongs to 수업 기록. */
-export function TeacherNav({ user, screen, notesTab, notesEnabled, attendanceEnabled, isEditing, recordOpen = false, pendingHomeworkCount = 0, setScreen, onNotes, onLogout }: ShellProps & { attendanceEnabled: boolean; isEditing: boolean; recordOpen?: boolean; pendingHomeworkCount?: number }) {
+export function TeacherNav({ settingsEnabled, user, screen, notesTab, notesEnabled, attendanceEnabled, isEditing, recordOpen = false, pendingHomeworkCount = 0, setScreen, onNotes, onLogout }: ShellProps & { settingsEnabled: boolean; attendanceEnabled: boolean; isEditing: boolean; recordOpen?: boolean; pendingHomeworkCount?: number }) {
   const [collapsed, setCollapsed] = useState(() => { try { return localStorage.getItem(RAIL_KEY) === "1" } catch { return false } })
   const toggle = () => setCollapsed(value => { try { localStorage.setItem(RAIL_KEY, value ? "0" : "1") } catch { /* private mode */ } return !value })
   const creating = screen === "form" && !isEditing
@@ -160,6 +160,11 @@ export function TeacherNav({ user, screen, notesTab, notesEnabled, attendanceEna
           })}
         </div>
         <span className="shell-spacer" />
+        {settingsEnabled && <button className={`nav-rail-item${screen === "settings" ? " is-active" : ""}`}
+          title={copy.navSettings} aria-label={copy.navSettings} aria-current={screen === "settings" ? "page" : undefined}
+          onClick={() => setScreen("settings")}>
+          <Icon name="settings" size={24} /><span className="nav-rail-item-label">{copy.navSettings}</span>
+        </button>}
         <ProfileMenu user={user} onLogout={onLogout} className="is-rail">
           <InitialAvatar name={user.name} size={42} />
           <span className="nav-rail-profile-text"><b>{user.name} {copy.roleTeacher}</b><small>{user.username}</small></span>

@@ -12,6 +12,7 @@ import kotlin.uuid.Uuid
 
 sealed interface Route {
     data object Home : Route
+    data object Settings : Route
     /** classroom.schedule: the member list that starts a new schedule. */
     data object Create : Route
     /** classroom.trial-lesson: one-off trial lesson creation for a non-member guest. */
@@ -192,7 +193,7 @@ class AppState(val api: ThinkMeetApi, private val scope: CoroutineScope) {
             state.map { state ->
                 val visible = when (state.route) {
                     // Records, notes and member screens are read from the lesson list, so they follow it too.
-                    Route.Home, is Route.Detail, is Route.Notes, Route.Records, Route.Students, is Route.Attendance -> true
+                    Route.Home, Route.Settings, is Route.Detail, is Route.Notes, Route.Records, Route.Students, is Route.Attendance -> true
                     else -> false
                 }
                 state.user?.id to visible
@@ -328,6 +329,7 @@ class AppState(val api: ThinkMeetApi, private val scope: CoroutineScope) {
         show(Route.Notes(tab))
         if (tab == NotesTab.Records) reload()
     }
+    internal fun settings() = show(Route.Settings)
     internal fun records() { show(Route.Records); reload() }
     internal fun attendanceStudents() { show(Route.Students); reload() }
     internal fun studentAttendance(student: User, tab: MemberTab = MemberTab.Attendance) = show(Route.Attendance(student, tab))

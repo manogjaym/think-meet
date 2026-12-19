@@ -63,6 +63,12 @@ fun App() {
         val attendanceEnabled = user?.isTeacher == true && capabilities.supports(ContractProtocol.FeatureIds.ClassroomAttendance)
         val scheduleEditEnabled = scheduleEnabled && capabilities.supports(ContractProtocol.FeatureIds.ClassroomScheduleEdit)
         val route = state.route
+        val notifications = if (user?.isTeacher == true && user.guest != true && capabilities.supports(ContractProtocol.FeatureIds.TeacherNotifications)) {
+            key(user.id) { rememberNotifications(api) }
+        } else null
+        LaunchedEffect(route, notifications) {
+            if (route == Route.Settings && notifications == null) controller.home()
+        }
         // The teacher's choice to collapse the navigation rail survives the lesson screens that hide it.
         var railCollapsed by rememberSaveable { mutableStateOf(false) }
         var worksheetStudent by rememberSaveable { mutableStateOf<String?>(null) }
@@ -171,7 +177,8 @@ fun App() {
                     val viewport = maxWidth
                     val mobile = viewport <= LayoutToken.RootNavigationMobile
                     val shell = shellLayout(route, user.isTeacher, notesEnabled, attendanceEnabled)
-                    val actions = ShellActions(controller::home, controller::form, controller::notes, controller::records, controller::attendanceStudents, controller::logout)
+                    val actions = ShellActions(controller::home, controller::form, controller::notes, controller::records, controller::attendanceStudents, controller::logout,
+                        settings = if (notifications != null) controller::settings else null)
                     var menuOpen by remember(user.id) { mutableStateOf(false) }
                     Row(Modifier.fillMaxSize()) {
                         if (shell.rail && !mobile) {
@@ -199,6 +206,7 @@ fun App() {
                             // The dark waiting screen runs under the navigation bar and pads itself.
                             Box(Modifier.fillMaxSize().padding(padding).then(if ((shell.rail && mobile) || route is Route.Waiting) Modifier else Modifier.navigationBarsPadding())) {
                                 when (route) {
+                                    Route.Settings -> notifications?.let { NotificationScreen(it, mobile) }
                                     Route.Home -> savedScreens.SaveableStateProvider("home:${user.id}") { HomeScreen(state, controller, viewport, ::openWorksheetCamera, ::openHomeworkCamera) }
                                     is Route.Notes -> if (notesEnabled) key(user.id) { ClassNotesScreen(api, route.tab, user.isTeacher, user.id, state.lessons, controller::notes, ::openWorksheetCamera, ::openHomeworkCamera, controller::updatePendingHomework, controller::refreshPendingHomework) }
                                         else PageColumn { ErrorCard("수업 노트를 이용할 수 없어요.") }
@@ -242,6 +250,7 @@ fun App() {
                     if (!user.isTeacher) StudentDrawer(menuOpen && route == Route.Home, user, route, notesEnabled, mobile, viewport, state.busy, state.error, actions) { menuOpen = false }
                 }
             }
+            notifications?.let { NotificationBanner(it) }
             if (updatePrompt != null && !state.loading && !inMeeting && !inWorksheetCamera &&
                 (updatePrompt.forceUpdate || dismissedUpdateBuild != updatePrompt.latestBuild)
             ) {

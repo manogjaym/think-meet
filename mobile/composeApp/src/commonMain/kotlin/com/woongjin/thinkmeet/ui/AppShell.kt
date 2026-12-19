@@ -57,7 +57,7 @@ import com.woongjin.thinkmeet.platform.BackHandler
 
 /** Navigation targets of the shell. Feature checks stay with the caller. */
 internal class ShellActions(
-    val home: () -> Unit, val create: () -> Unit, val notes: (NotesTab) -> Unit, val records: () -> Unit, val students: () -> Unit, val logout: () -> Unit,
+    val home: () -> Unit, val create: () -> Unit, val notes: (NotesTab) -> Unit, val records: () -> Unit, val students: () -> Unit, val logout: () -> Unit, val settings: (() -> Unit)? = null,
 )
 
 /**
@@ -78,7 +78,7 @@ private fun Route.isCreating(): Boolean = this == Route.Create || this == Route.
 /** Teachers keep the navigation on every management screen; students have one root screen (web: App.tsx rail, TopBar isRoot). */
 internal fun shellLayout(route: Route, teacher: Boolean, notesEnabled: Boolean, attendanceEnabled: Boolean): ShellLayout {
     if (!teacher) return ShellLayout(rail = false, root = route == Route.Home)
-    val root = route == Route.Home || route == Route.Records || (route == Route.Students && attendanceEnabled) || (route is Route.Notes && notesEnabled)
+    val root = route == Route.Settings || route == Route.Home || route == Route.Records || (route == Route.Students && attendanceEnabled) || (route is Route.Notes && notesEnabled)
     val schedule = route.isSchedule()
     val ownHead = (route is Route.Attendance && attendanceEnabled) || route.isRecordDetail()
     return ShellLayout(rail = root || schedule || route is Route.Detail || (route is Route.Attendance && attendanceEnabled), root = root, pageHeader = schedule, ownHead = ownHead)
@@ -197,6 +197,7 @@ private fun teacherNavItems(route: Route, notesEnabled: Boolean, attendanceEnabl
         add(NavItem("checkSquare", DesignContent.NavHomework, route == Route.Notes(NotesTab.Worksheets), badge = pendingHomeworkCount) { actions.notes(NotesTab.Worksheets) })
     }
     if (attendanceEnabled) add(NavItem("users", DesignContent.NavMembers, route == Route.Students || route is Route.Attendance, go = actions.students))
+    actions.settings?.let { add(NavItem("settings", DesignContent.NavSettings, route == Route.Settings, go = it)) }
 }
 
 /** Circular/pill count badge for the teacher navigation item (web: .nav-rail-badge). */
@@ -260,6 +261,7 @@ internal fun TeacherNavRail(user: User, route: Route, iconOnly: Boolean, canTogg
                     Modifier.padding(bottom = 14.dp).then(if (iconOnly) Modifier.width(58.dp) else Modifier.fillMaxWidth()).railCreate(route.isCreating()),
                     style = RailCreateStyle, icon = "plus", iconOnly = iconOnly)
                 teacherNavItems(route, notesEnabled, attendanceEnabled, pendingHomeworkCount, actions).forEach { item ->
+                    if (item.icon == "settings") Spacer(Modifier.weight(1f))
                     val color = if (item.active) Brand else Palette.NavText
                     val accessibleLabel = if (item.badge > 0) "${item.label}, 첨삭 대기 ${item.badge}건" else item.label
                     if (iconOnly) {
@@ -281,7 +283,7 @@ internal fun TeacherNavRail(user: User, route: Route, iconOnly: Boolean, canTogg
                         }
                     }
                 }
-                Spacer(Modifier.weight(1f))
+                if (actions.settings == null) Spacer(Modifier.weight(1f))
                 HorizontalDivider(Modifier.padding(top = 4.dp), color = Palette.Line)
                 ProfileMenu(user, busy, actions.logout, Modifier.padding(start = if (iconOnly) 0.dp else 6.dp, end = if (iconOnly) 0.dp else 6.dp, top = 10.dp, bottom = 2.dp), fill = true) {
                     InitialAvatar(user.name, 42.dp)

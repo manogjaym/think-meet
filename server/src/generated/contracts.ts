@@ -1,5 +1,5 @@
 // Generated from contracts/openapi.json and realtime.json. Do not edit.
-export const CONTRACT_REVISION = 26 as const;
+export const CONTRACT_REVISION = 27 as const;
 export const API_BASE_PATH = "/api/v1" as const;
 export const SOCKET_PATH = "/socket.io" as const;
 export const SOCKET_EVENTS = {
@@ -117,6 +117,11 @@ export type ApkUnlockInput = { password: string };
 export type ApkOkResponse = { ok: boolean };
 export type ApkFile = { name: string; key: string; size: number; updatedAt: string };
 export type ApkListResponse = { folder: string; files: Array<ApkFile> };
+export type NotificationKind = "beforeLesson" | "lessonStart" | "studentAbsent" | "homeworkSubmitted";
+export type NotificationSettings = { beforeLesson: boolean; lessonStart: boolean; studentAbsent: boolean; homeworkSubmitted: boolean };
+export type NotificationUpdate = { kind: NotificationKind; enabled: boolean };
+export type TeacherNotice = { id: string; kind: NotificationKind; detail: string };
+export type TeacherNotifications = { settings: NotificationSettings; notices: Array<TeacherNotice> };
 export type ApiLesson = Lesson;
 export const ERROR_CODES = ["ACCOUNT","ANNOTATION_NOT_ALLOWED","ASSISTANCE_BUSY","ASSISTANCE_UNAVAILABLE","CANCELLED","CLIENT_UPDATE_REQUIRED","CONFLICT","CONNECTION","CONSENT_REQUIRED","ENDED","FEATURE_UNAVAILABLE","FILE_TOO_LARGE","FORBIDDEN","INTERNAL","INVALID","INVALID_CREDENTIALS","INVALID_FILE","INVALID_MATERIAL","INVALID_SIGNATURE","KICKED","LESSON_MODE_CHANGED","LESSON_MODE_REQUIRED","LESSON_NOT_STARTED","LIVE","MATERIAL_IN_USE","NOTE_SHARE_CHANGED","NOTE_TARGET_CHANGED","NOT_CONNECTED","NOT_FOUND","NOT_READY","NO_SHARE","PARTICIPANT_UNAVAILABLE","PRIVATE_LESSON_ACTIVE","RATE_LIMIT","RECORDING_OFFSET","REQUEST_FAILED","SCREEN_NOT_PUBLISHED","SHARE_BUSY","STALE_ASSISTANCE","STALE_GEOMETRY","STALE_SHARE","UNAUTHENTICATED","UNKNOWN_COMMAND","UNSUPPORTED_CODEC","UNSUPPORTED_FILE","UPLOAD_CANCELLED","VALIDATION","WAITING"] as const;
 export type ApiOperations = {
@@ -188,6 +193,8 @@ export type ApiOperations = {
   uploadApkDownload: { method: "POST"; path: "/apks"; params: undefined; query: undefined; body: FormData; response: ApkFile };
   downloadApkFile: { method: "GET"; path: "/apks/{name}/download"; params: { name: string }; query: undefined; body: undefined; response: Response };
   deleteApkDownload: { method: "DELETE"; path: "/apks/{name}"; params: { name: string }; query: undefined; body: undefined; response: ApkOkResponse };
+  getTeacherNotifications: { method: "GET"; path: "/teacher/notifications"; params: undefined; query: undefined; body: undefined; response: TeacherNotifications };
+  updateNotificationSetting: { method: "PUT"; path: "/teacher/notifications"; params: undefined; query: undefined; body: NotificationUpdate; response: NotificationSettings };
 };
 export type ApiOperationId = keyof ApiOperations;
 export const API_OPERATIONS = {
@@ -462,6 +469,14 @@ export const API_OPERATIONS = {
   "deleteApkDownload": {
     "method": "DELETE",
     "path": "/apks/{name}"
+  },
+  "getTeacherNotifications": {
+    "method": "GET",
+    "path": "/teacher/notifications"
+  },
+  "updateNotificationSetting": {
+    "method": "PUT",
+    "path": "/teacher/notifications"
   }
 } as const satisfies Record<ApiOperationId, { method: string; path: string }>;
 export type CommandType = "lesson.start" | "lesson.mode.set" | "lesson.private.set" | "chat.send" | "hand.set" | "share.start" | "share.stop" | "media.update" | "document.page" | "document.open" | "stroke.add" | "stroke.erase" | "annotation.undo" | "annotation.redo" | "annotation.clear" | "assistance.request" | "assistance.respond" | "assistance.start" | "assistance.geometry" | "assistance.stop" | "assistance.control.request" | "assistance.control.respond" | "assistance.control.stop" | "participant.control";

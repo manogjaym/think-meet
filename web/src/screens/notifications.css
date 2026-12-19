@@ -1,0 +1,20 @@
+.notification-settings { color:var(--text); letter-spacing:-.02em; }
+.notification-settings header { display:flex; align-items:center; gap:30px; padding:0 28px; background:var(--surface); border-bottom:1px solid var(--line); font-size:var(--type-body); font-weight:var(--weight-bold); }
+.notification-settings h1 { margin:0 24px 0 0; font-size:var(--type-title); line-height:var(--line-title); }
+.notification-settings strong { display:grid; place-items:center; min-height:70px; padding-top:3px; border-bottom:3px solid; color:var(--accent); }
+.notification-settings header button { background:none; padding:0; border:0; color:var(--tm-color-muted-alt); font-weight:inherit; opacity:1; cursor:default; }
+.notification-settings section { display:grid; gap:12px; padding:24px 40px; }
+.notification-settings [role=switch] { display:flex; align-items:center; justify-content:space-between; gap:16px; padding:16px 18px; min-height:86px; text-align:left; background:var(--surface); border:1px solid var(--line); border-radius:var(--tm-radius-r18); color:inherit; font-size:var(--type-body); font-weight:var(--weight-bold); line-height:1.5; }
+.notification-settings small { display:block; margin-top:4px; font-size:var(--type-support); font-weight:var(--weight-semibold); color:var(--tm-color-muted-alt); word-break:keep-all; }
+.notification-settings i { display:block; flex:none; width:48px; padding:4px; border-radius:20px; background:var(--tm-color-disabled-text); }
+.notification-settings i::before { content:""; display:block; width:20px; height:20px; border-radius:50%; background:var(--surface); }
+.notification-settings [aria-checked=true] i { background:var(--accent); }
+.notification-settings [aria-checked=true] i::before { margin-left:auto; }
+.notification-banner { pointer-events:none; overflow-wrap:anywhere; }
+@media (max-width: design(layout.rootNavigationMobile)) {
+  .notification-settings header { gap:16px; padding:0 16px; font-size:var(--type-support); flex-wrap:wrap; row-gap:0; }
+  .notification-settings h1 { margin:0; font-size:var(--type-heading); }
+  .notification-settings strong { min-height:56px; }
+  .notification-settings section { padding:16px; }
+  .notification-settings [role=switch] { padding:14px; gap:12px; }
+}

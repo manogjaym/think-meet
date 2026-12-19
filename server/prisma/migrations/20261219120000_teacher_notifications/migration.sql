@@ -1,0 +1,5 @@
+ALTER TABLE "User"
+  ADD COLUMN "beforeLesson" BOOLEAN NOT NULL DEFAULT true,
+  ADD COLUMN "lessonStart" BOOLEAN NOT NULL DEFAULT true,
+  ADD COLUMN "studentAbsent" BOOLEAN NOT NULL DEFAULT true,
+  ADD COLUMN "homeworkSubmitted" BOOLEAN NOT NULL DEFAULT true;

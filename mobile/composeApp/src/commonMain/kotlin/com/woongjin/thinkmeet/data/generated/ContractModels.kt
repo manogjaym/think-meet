@@ -791,3 +791,32 @@ data class ApkListResponse(
     val folder: String,
     val files: List<ApkFile>,
 )
+
+typealias NotificationKind = String
+
+@Serializable
+data class NotificationSettings(
+    val beforeLesson: Boolean,
+    val lessonStart: Boolean,
+    val studentAbsent: Boolean,
+    val homeworkSubmitted: Boolean,
+)
+
+@Serializable
+data class NotificationUpdate(
+    val kind: NotificationKind,
+    val enabled: Boolean,
+)
+
+@Serializable
+data class TeacherNotice(
+    val id: String,
+    val kind: NotificationKind,
+    val detail: String,
+)
+
+@Serializable
+data class TeacherNotifications(
+    val settings: NotificationSettings,
+    val notices: List<TeacherNotice>,
+)

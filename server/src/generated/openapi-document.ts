@@ -6,7 +6,7 @@ export const OPENAPI_DOCUMENT = {
     "version": "1.0.0",
     "description": "Canonical REST schemas shared by NestJS, React and KMP. Socket.IO is defined in realtime.json."
   },
-  "x-contract-revision": 26,
+  "x-contract-revision": 27,
   "servers": [
     {
       "url": "/api/v1"
@@ -3428,6 +3428,86 @@ export const OPENAPI_DOCUMENT = {
         },
         "security": []
       }
+    },
+    "/teacher/notifications": {
+      "get": {
+        "operationId": "getTeacherNotifications",
+        "tags": [
+          "notifications"
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TeacherNotifications"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "API error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "x-feature": "teacher.notifications"
+      },
+      "put": {
+        "operationId": "updateNotificationSetting",
+        "tags": [
+          "notifications"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NotificationUpdate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotificationSettings"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "API error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "x-feature": "teacher.notifications"
+      }
     }
   },
   "components": {
@@ -6087,6 +6167,90 @@ export const OPENAPI_DOCUMENT = {
           "folder",
           "files"
         ]
+      },
+      "NotificationKind": {
+        "type": "string",
+        "enum": [
+          "beforeLesson",
+          "lessonStart",
+          "studentAbsent",
+          "homeworkSubmitted"
+        ]
+      },
+      "NotificationSettings": {
+        "type": "object",
+        "required": [
+          "beforeLesson",
+          "lessonStart",
+          "studentAbsent",
+          "homeworkSubmitted"
+        ],
+        "properties": {
+          "beforeLesson": {
+            "type": "boolean"
+          },
+          "lessonStart": {
+            "type": "boolean"
+          },
+          "studentAbsent": {
+            "type": "boolean"
+          },
+          "homeworkSubmitted": {
+            "type": "boolean"
+          }
+        }
+      },
+      "NotificationUpdate": {
+        "type": "object",
+        "required": [
+          "kind",
+          "enabled"
+        ],
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/NotificationKind"
+          },
+          "enabled": {
+            "type": "boolean"
+          }
+        }
+      },
+      "TeacherNotice": {
+        "type": "object",
+        "required": [
+          "id",
+          "kind",
+          "detail"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/NotificationKind"
+          },
+          "detail": {
+            "type": "string"
+          }
+        }
+      },
+      "TeacherNotifications": {
+        "type": "object",
+        "required": [
+          "settings",
+          "notices"
+        ],
+        "properties": {
+          "settings": {
+            "$ref": "#/components/schemas/NotificationSettings"
+          },
+          "notices": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TeacherNotice"
+            }
+          }
+        }
       }
     }
   }

@@ -39,7 +39,7 @@ export function TopBar({
   if (screen === "meeting" || (role === "teacher" && screen === "form")) return null
   // Students have one root screen (home); every other screen is reached from it and shows a back bar.
   const isRoot = role === "teacher"
-    ? screen === "home" || screen === "records" || (screen === "form" && !isEditing) || (screen === "students" && attendanceEnabled) || (screen === "class-notes" && notesEnabled)
+    ? screen === "settings" || screen === "home" || screen === "records" || (screen === "form" && !isEditing) || (screen === "students" && attendanceEnabled) || (screen === "class-notes" && notesEnabled)
     : screen === "home"
   if (!isRoot) {
     const canGoBack =

@@ -741,7 +741,24 @@
     "trialEndedNote": "정규 수업 및 학습 안내가 필요하시면 담당 선생님께 문의해 주세요.",
     "trialRowSummary": "앱 설치 없이 URL로 입장 · 한 번만",
     "trialShareSmsComingSoon": "문자 보내기 기능은 준비 중이에요. URL 복사를 이용해 주세요.",
-    "trialShareKakaoComingSoon": "카카오톡 공유 기능은 준비 중이에요. URL 복사를 이용해 주세요."
+    "trialShareKakaoComingSoon": "카카오톡 공유 기능은 준비 중이에요. URL 복사를 이용해 주세요.",
+    "navSettings": "설정",
+    "notificationTitle": "알림 설정",
+    "notificationUnavailable": "알림 설정을 사용할 수 없어요.",
+    "deviceSettings": "장치 설정",
+    "appInfo": "앱 정보",
+    "beforeLesson": "수업 10분 전 알림",
+    "beforeLessonHint": "수업 10분 전에 준비와 과목 선택을 안내해요",
+    "lessonStart": "수업 시간 알림",
+    "lessonStartHint": "수업 시작 시간이 되면 알려 줘요 · 바로 입장",
+    "studentAbsent": "학생 미입장 알림",
+    "studentAbsentHint": "시작 5분 후에도 학생이 안 들어오면 알려 줘요",
+    "homeworkSubmitted": "숙제 제출 알림",
+    "homeworkSubmittedHint": "회원이 숙제를 내면 알려 줘요 · 회원 숙제에서 확인",
+    "notificationLoadError": "알림 설정을 불러오지 못했어요.",
+    "notificationSaveError": "저장하지 못했어요. 다시 시도해 주세요.",
+    "notificationRetry": "다시 시도",
+    "notificationLoading": "알림 설정을 불러오는 중이에요."
   },
   "screens": {
     "login": {
@@ -1011,7 +1028,8 @@
           "schedule:calendar",
           "records:file",
           "homework:checkSquare",
-          "members:users"
+          "members:users",
+          "settings:settings"
         ],
         "student": [
           "home:home",
@@ -1179,6 +1197,22 @@
         "layout.meetingPanelWidth"
       ],
       "interaction": "meeting.observer: 수업 화면과 같은 어두운 머리글·무대·흰 옆 패널을 쓰되 머리글에 '참관 중'을 표시합니다. 판서 도구·페이지 이동·재생 제어·화면 저장·채팅 입력·손들기·마이크·카메라·공유·더보기는 없습니다. 하단 바는 소리 끄기/켜기, 참석자, 채팅, 참관 종료만 둡니다. 1:1 수업 중에도 대기 화면 없이 모든 참여자와 1:1 채팅을 봅니다. 참여자 영상이 없으면 무대에 '참여자의 영상을 기다리고 있어요.'를 표시합니다."
+    },
+    "notifications": {
+      "web": "web/src/screens/Notifications.tsx",
+      "native": "mobile/composeApp/src/commonMain/kotlin/com/woongjin/thinkmeet/ui/Notifications.kt",
+      "sections": [
+        "settings-header",
+        "notification-tab",
+        "before-lesson",
+        "lesson-start",
+        "student-absent",
+        "homework-submitted"
+      ],
+      "layout": [
+        "layout.rootNavigationMobile"
+      ],
+      "interaction": "선생님 메뉴의 프로필 위 또는 휴대폰 마지막 탭에서 엽니다. 각 스위치는 즉시 저장합니다. 장치 설정과 앱 정보는 비활성 상태입니다."
     }
   },
   "nativeAdaptations": [

@@ -1,4 +1,6 @@
+import { designContent } from "./generated/design-content"
 import { lazy, Suspense, useCallback, useEffect, useState } from "react"
+import { NotificationBanner, NotificationScreen, useTeacherNotifications } from "./screens/Notifications"
 import { BrowserRouter, useLocation, useNavigate } from "react-router-dom"
 import { AppScreen, meetingKey } from "./app/AppScreen"
 import { Status } from "./app/Status"
@@ -59,6 +61,8 @@ function Application() {
     schedule: useFeature(FEATURE_IDS.ClassroomSchedule),
     trial: useFeature(FEATURE_IDS.ClassroomTrialLesson),
   }
+  const settingsEnabled = useFeature(FEATURE_IDS.TeacherNotifications) && user?.role === "teacher" && !user.guest
+  const notifications = useTeacherNotifications(settingsEnabled ? user.id : undefined)
   const directory = useLessonDirectory(user, screen !== "meeting" && screen !== "waiting")
   const pendingHomework = usePendingHomeworkCount(user, features.notes && features.homework, screen !== "meeting" && screen !== "waiting")
   // meeting.observer: observers load lessons through their own screens, never as members.
@@ -123,14 +127,14 @@ function Application() {
   // meeting.observer: admin and parent accounts have their own list and read-only lesson screen.
   if (isObserverRole(user.role)) return <Suspense fallback={<Status />}><ObserverApp user={user} route={route} navigate={navigate} onLogout={() => void auth.logout()} /></Suspense>
   // Teachers keep the navigation rail on every management screen; it is hidden from device check to lesson end.
-  const rail = user.role === "teacher" && (screen === "home" || screen === "records" || screen === "form" || screen === "detail" || (screen === "students" && features.attendance) || (screen === "attendance" && features.attendance) || (screen === "class-notes" && features.notes))
-  const railRoot = rail && (screen === "home" || screen === "records" || screen === "students" || screen === "class-notes")
+  const rail = user.role === "teacher" && (screen === "settings" || screen === "home" || screen === "records" || screen === "form" || screen === "detail" || (screen === "students" && features.attendance) || (screen === "attendance" && features.attendance) || (screen === "class-notes" && features.notes))
+  const railRoot = rail && (screen === "settings" || screen === "home" || screen === "records" || screen === "students" || screen === "class-notes")
   // A teacher's finished or cancelled lesson opens as its record, which has its own header.
   const teacherRecord = screen === "detail" && user.role === "teacher" && detail.selected?.id === lessonId && (detail.selected?.status === "ENDED" || detail.selected?.status === "CANCELLED")
   const openNotes = (tab: "worksheets" | "records") => { rememberScroll(); navigate(`/class-notes?tab=${tab}`) }
   return (
     <div className={`app ${screen === "meeting" ? "app-meeting" : screen === "home" ? "app-home" : ""} ${rail ? `app-rail ${railRoot ? "" : "app-rail-sub"}` : ""}`}>
-      {rail && <TeacherNav
+      {rail && <TeacherNav settingsEnabled={settingsEnabled}
         user={user} screen={screen} notesTab={route.notesTab} notesEnabled={features.notes} attendanceEnabled={features.attendance}
         isEditing={screen === "form" && (!!lessonId || !!route.seriesId)} recordOpen={teacherRecord} pendingHomeworkCount={pendingHomework.count}
         setScreen={setScreen} onNotes={openNotes} onLogout={auth.logout}
@@ -157,16 +161,17 @@ function Application() {
       />}
       <Suspense fallback={<Status />}>
         <ScreenTransition key={screen === "meeting" ? `meeting:${meetingKey(location, lessonId)}` : location.pathname} screen={screen} motion={motion} scrollTop={scrollTop}>
-          <AppScreen
+          {screen === "settings" ? (settingsEnabled ? <NotificationScreen {...notifications} /> : <Status error={designContent.notificationUnavailable} />) : <AppScreen
             route={route} user={user} location={location} navigate={navigate} setScreen={setScreen} rememberScroll={rememberScroll}
             onLogout={() => void auth.logout()} features={features} directory={directory} detail={detail}
             onHomeworkStudents={pendingHomework.syncFromStudents} onHomeworkChanged={pendingHomework.refresh}
             homeView={homeView} setHomeView={setHomeView} devices={devices} startJoin={startJoin} followLesson={followLesson}
             admission={admission} setAdmission={setAdmission} waitingError={waitingError}
-          />
+          />}
         </ScreenTransition>
       </Suspense>
       </div>
+      {settingsEnabled && <NotificationBanner notices={notifications.notices} />}
       <Toast key={location.key} text={(location.state as { notice?: string } | null)?.notice} />
     </div>
   )

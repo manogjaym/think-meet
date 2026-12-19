@@ -5,6 +5,7 @@ import type { ApiLesson, User } from "../../lib/api"
 import { useRoomParticipants } from "../../lib/livekitMedia"
 import type { MeetingSnapshot } from "../../lib/meeting"
 import { Icon } from "../ui"
+import { participantControlsVisible, useParticipantControlState } from "./ParticipantControls"
 import { VideoTile } from "./VideoTile"
 
 const fill = (text: string, values: Record<string, string>) =>
@@ -22,7 +23,7 @@ export function RoomTopBar({ lesson, host, subject, elapsed, recording, connecti
   lesson: ApiLesson
   host: boolean
   subject?: string
-  /** Lesson time; hidden until the lesson starts. */
+  /** Lesson time; shown as 00:00 until the lesson starts. */
   elapsed?: string
   recording: boolean
   connection: string
@@ -52,9 +53,14 @@ export function RoomTopBar({ lesson, host, subject, elapsed, recording, connecti
   if (host) {
     const students = lesson.students.map(student => student.name).join(", ")
     return <header className={`room-top ${shareBadge ? "has-share" : ""}`}>
-      <h1>{students || lesson.title}</h1>
-      <span className={`room-subject ${subject ? "" : "pending"}`}>{subject ?? copy.roomSubjectNone}</span>
-      {timer}{rec}{status}{shareBadge}
+      <div className="room-teacher-meta">
+        <h1>{students || lesson.title}</h1>
+        <div className="room-teacher-chips">
+          <span className={`room-subject ${subject ? "" : "pending"}`}>{subject ?? copy.roomSubjectNone}</span>
+          {timer}{rec}{status}
+        </div>
+      </div>
+      {shareBadge}
       <span className="room-top-space" />
       <button className={`room-icon-button ${chatOpen ? "selected" : ""}`} onClick={onChat} aria-pressed={chatOpen} data-panel-trigger="chat"
         aria-label={unread ? `채팅, 읽지 않은 메시지 ${unread}개` : copy.roomChat}>
@@ -62,7 +68,7 @@ export function RoomTopBar({ lesson, host, subject, elapsed, recording, connecti
         {unread > 0 && <span className="control-chat-unread" aria-hidden="true">{unread > 99 ? "99+" : unread}</span>}
       </button>
       {onSubject && <button className="room-subject-button" aria-haspopup="dialog" aria-label={subject ? `${copy.meetingMaterialsSubject} (${subject})` : copy.meetingMaterialsSubject} disabled={subjectDisabled} onClick={onSubject}>
-        <Icon name="book" size={18} /><span>{subject ?? copy.meetingMaterialsSubject}</span>
+        <Icon name="book" size={18} /><span>{copy.meetingMaterialsSubject}</span>
       </button>}
       <button className="room-end" onClick={onEnd}>{copy.roomEnd}</button>
     </header>
@@ -99,22 +105,26 @@ export function RoomFaces({ lesson, user, snapshot, room, footer }: {
   footer: ReactNode
 }) {
   const participants = useRoomParticipants(room)
+  const controlState = useParticipantControlState()
   const host = lesson.teacher.id === user.id
   const find = (id: string) => participants.find(person => person.identity === id)
   const online = (id: string) => Boolean(snapshot?.participants.find(entry => entry.user.id === id)?.online && find(id))
   const others = host ? lesson.students : [lesson.teacher]
   const present = others.filter(person => online(person.id))
   const self = find(user.id) ?? room?.localParticipant
+  const reserveControls = participantControlsVisible(controlState, user.id, true)
+  const waitingCard = <div className="room-face-waiting" role="status">
+    <i className="room-spinner" aria-hidden="true" />
+    <b>{host
+      ? others.length === 1 ? fill(copy.roomWaitingStudent, { name: others[0].name }) : copy.roomWaitingStudentAny
+      : copy.roomStudentWaitingTeacher}</b>
+  </div>
   return <div className="room-faces">
     <div className="room-faces-grid" data-count={Math.max(1, present.length) + 1}>
       {present.length ? present.map(person => <FaceTile key={person.id} participant={find(person.id)} userId={person.id}
         name={host ? person.name : fill(copy.roomTeacherName, { teacher: person.name })} teacher={!host} />)
-        : <div className="room-face-waiting" role="status">
-          <i className="room-spinner" aria-hidden="true" />
-          <b>{host
-            ? others.length === 1 ? fill(copy.roomWaitingStudent, { name: others[0].name }) : copy.roomWaitingStudentAny
-            : copy.roomStudentWaitingTeacher}</b>
-        </div>}
+        : reserveControls ? <div className="participant-cell room-waiting-cell">{waitingCard}<div className="room-controls-spacer" aria-hidden="true" /></div>
+          : waitingCard}
       <FaceTile participant={self} userId={user.id} name={host ? copy.roomSelfTeacher : copy.roomSelf} teacher={host} self />
     </div>
     {footer}
@@ -140,9 +150,7 @@ export function RoomGreetBar({ lesson, snapshot, subject, disabled, onStart, onS
     {student
       ? <span className="room-greet-chip present"><Icon name="check" size={16} />{fill(copy.roomAttended, { name: student.user.name, time: joinedAt ? clock(joinedAt) : "" }).replace("  ", " ")}</span>
       : <span className="room-greet-chip">{copy.roomWaitingChip}</span>}
-    <p>{student
-      ? subject ? fill(copy.roomGreetHint, { subject }) : copy.roomGreetHintNoSubject
-      : subject ? fill(copy.roomWaitingHint, { subject }) : copy.roomWaitingHintNoSubject}</p>
+    {!student && <p>{subject ? fill(copy.roomWaitingHint, { subject }) : copy.roomWaitingHintNoSubject}</p>}
     {student
       ? <button className="room-start" disabled={disabled} onClick={onStart}>{copy.roomStart}</button>
       : onSubject && <button className="room-start outline" onClick={onSubject}>{subject ? copy.roomChangeSubject : copy.meetingMaterialsSubject}</button>}

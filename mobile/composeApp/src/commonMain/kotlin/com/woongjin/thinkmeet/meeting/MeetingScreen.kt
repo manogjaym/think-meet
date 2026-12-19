@@ -514,7 +514,8 @@ fun MeetingScreen(
                     }
                 }
                 if (roomLayout) RoomTopBar(currentLesson, owner, currentLesson.subject?.name.takeIf { capabilities.supports(ContractProtocol.FeatureIds.ClassroomSubjects) },
-                    (if (snapshot != null) snapshot.instruction else currentLesson.instruction)?.startedAt ?: currentLesson.startedAt, snapshot?.serverTime, showTimer = started && snapshot != null, recording = recordingState.active,
+                    if (started) ((if (snapshot != null) snapshot.instruction else currentLesson.instruction)?.startedAt ?: currentLesson.startedAt) else null,
+                    snapshot?.serverTime, showTimer = snapshot != null, recording = recordingState.active,
                     connected = mediaState.connected && socketConnected, reconnecting = mediaState.reconnecting, unread = unread, chatOpen = panel == Panel.Chat,
                     microphone = mediaState.microphone, camera = mediaState.camera, compact = compact,
                     onMicrophone = { execute { media.setMicrophone(!mediaState.microphone) } },

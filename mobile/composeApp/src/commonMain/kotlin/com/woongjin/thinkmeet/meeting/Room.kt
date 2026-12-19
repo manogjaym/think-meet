@@ -190,7 +190,7 @@ internal fun RoomTopBar(
                     color = Palette.White.copy(alpha = if (subjectEnabled) 1f else .5f), border = BorderStroke(1.6.dp, Palette.Primary)) {
                     Row(Modifier.padding(horizontal = if (compact) Space.S12 else Space.S20), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.S6)) {
                         if (!compact) DesignIcon("book", Modifier.size(Space.S18), Palette.Primary)
-                        androidx.compose.material3.Text(subject ?: DesignContent.MeetingMaterialsSubject, color = Palette.Primary,
+                        androidx.compose.material3.Text(DesignContent.MeetingMaterialsSubject, color = Palette.Primary,
                             fontSize = if (compact) Type.Caption else Type.Support, lineHeight = (if (compact) Type.Caption else Type.Support) * 1.5f,
                             fontWeight = DesignWeight.Bold, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                     }
@@ -236,13 +236,23 @@ internal fun RoomFaces(
     val host = lesson.teacher.id == user.id
     val others = if (host) lesson.students else listOf(lesson.teacher)
     val present = others.filter { person -> snapshot?.participants?.any { it.user.id == person.id && it.online } == true && state.participants.any { it.identity == person.id } }
+    val reserveControls = !compact && LocalParticipantControls.current?.visibleFor(user.id, self = true, compact = compact) == true
+    val controlsHeight = participantControlsHeight(compact, light = LocalLightStage.current)
     Column(modifier, verticalArrangement = Arrangement.spacedBy(Space.S12)) {
         val tiles: @Composable (Modifier) -> Unit = { cell ->
-            if (present.isEmpty()) Column(cell.background(Palette.RoomStageEmpty, RoundedCornerShape(Corner.R20)).padding(Space.S16)
-                .semantics { liveRegion = LiveRegionMode.Polite }, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(Space.S16, Alignment.CenterVertically)) {
-                CircularProgressIndicator(Modifier.size(Space.S56), color = Palette.Primary, trackColor = Palette.AvatarSoft, strokeWidth = Space.S6)
-                LessonText(if (!host) DesignContent.RoomStudentWaitingTeacher else if (others.size == 1) DesignContent.RoomWaitingStudent.replace("{name}", others[0].name) else DesignContent.RoomWaitingStudentAny,
-                    color = Palette.RoomWaitingText, fontSize = if (compact) Type.Body else Type.Heading, fontWeight = DesignWeight.Bold, textAlign = TextAlign.Center)
+            if (present.isEmpty()) {
+                val waitingBox: @Composable (Modifier) -> Unit = { boxModifier ->
+                    Column(boxModifier.background(Palette.RoomStageEmpty, RoundedCornerShape(Corner.R20)).padding(Space.S16)
+                        .semantics { liveRegion = LiveRegionMode.Polite }, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(Space.S16, Alignment.CenterVertically)) {
+                        CircularProgressIndicator(Modifier.size(Space.S56), color = Palette.Primary, trackColor = Palette.AvatarSoft, strokeWidth = Space.S6)
+                        LessonText(if (!host) DesignContent.RoomStudentWaitingTeacher else if (others.size == 1) DesignContent.RoomWaitingStudent.replace("{name}", others[0].name) else DesignContent.RoomWaitingStudentAny,
+                            color = Palette.RoomWaitingText, fontSize = if (compact) Type.Body else Type.Heading, fontWeight = DesignWeight.Bold, textAlign = TextAlign.Center)
+                    }
+                }
+                if (reserveControls) Column(cell, verticalArrangement = Arrangement.spacedBy(Space.S8)) {
+                    waitingBox(Modifier.weight(1f).fillMaxWidth())
+                    Spacer(Modifier.height(controlsHeight))
+                } else waitingBox(cell)
             } else present.take(2).forEach { person -> ParticipantTile(person, person.id == lesson.teacher.id, false, media, state, cell) }
             ParticipantTile(user, host, false, media, state, cell)
         }
@@ -266,17 +276,15 @@ internal fun RoomGreetBar(lesson: Lesson, snapshot: MeetingSnapshot?, subject: S
         }
     }
     val hint: @Composable (Modifier) -> Unit = { modifier ->
-        LessonText(when {
-            student != null && subject != null -> DesignContent.RoomGreetHint.replace("{subject}", subject)
-            student != null -> DesignContent.RoomGreetHintNoSubject
-            subject != null -> DesignContent.RoomWaitingHint.replace("{subject}", subject)
-            else -> DesignContent.RoomWaitingHintNoSubject
-        }, modifier, color = Palette.Muted, fontSize = Type.Support, fontWeight = DesignWeight.SemiBold)
+        LessonText(if (subject != null) DesignContent.RoomWaitingHint.replace("{subject}", subject) else DesignContent.RoomWaitingHintNoSubject,
+            modifier, color = Palette.Muted, fontSize = Type.Support, fontWeight = DesignWeight.SemiBold)
     }
     val action: @Composable () -> Unit = {
-        if (student != null) Surface(onClick = onStart, enabled = enabled, modifier = Modifier.height(if (compact) Space.S48 else Space.S52), shape = RoundedCornerShape(Corner.R16),
-            color = Palette.Primary.copy(alpha = if (enabled) 1f else .5f)) {
-            Box(Modifier.padding(horizontal = Space.S28), contentAlignment = Alignment.Center) { LessonText(DesignContent.RoomStart, color = Palette.White, fontSize = Type.Body, fontWeight = DesignWeight.Bold) }
+        if (student != null) Box(Modifier.background(Palette.Primary.copy(alpha = if (enabled) .18f else 0f), RoundedCornerShape(Corner.R20)).padding(Space.S4)) {
+            Surface(onClick = onStart, enabled = enabled, modifier = Modifier.height(if (compact) Space.S48 else Space.S52), shape = RoundedCornerShape(Corner.R16),
+                color = Palette.Primary.copy(alpha = if (enabled) 1f else .5f)) {
+                Box(Modifier.padding(horizontal = Space.S28), contentAlignment = Alignment.Center) { LessonText(DesignContent.RoomStart, color = Palette.White, fontSize = Type.Body, fontWeight = DesignWeight.Bold) }
+            }
         } else if (onSubject != null) Surface(onClick = onSubject, modifier = Modifier.height(if (compact) Space.S48 else Space.S52), shape = RoundedCornerShape(Corner.R16),
             color = Palette.White, border = BorderStroke(Space.S2, Palette.Primary)) {
             Box(Modifier.padding(horizontal = Space.S28), contentAlignment = Alignment.Center) {
@@ -286,9 +294,11 @@ internal fun RoomGreetBar(lesson: Lesson, snapshot: MeetingSnapshot?, subject: S
     }
     if (compact) Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(Space.S8)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) { chip(); Spacer(Modifier.weight(1f)); action() }
-        hint(Modifier.fillMaxWidth())
+        if (student == null) hint(Modifier.fillMaxWidth())
     } else Row(Modifier.fillMaxWidth().heightIn(min = Space.S56), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.S16)) {
-        chip(); hint(Modifier.weight(1f)); action()
+        chip()
+        if (student == null) hint(Modifier.weight(1f)) else Spacer(Modifier.weight(1f))
+        action()
     }
 }
 

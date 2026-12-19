@@ -72,7 +72,8 @@ internal class ParticipantControlState(
 
 internal val LocalParticipantControls = compositionLocalOf<ParticipantControlState?> { null }
 
-internal fun participantControlsHeight(compact: Boolean): Dp = if (compact) Space.S28 else Space.S36
+internal fun participantControlsHeight(compact: Boolean, light: Boolean = false): Dp =
+    if (compact) Space.S28 else if (light) Space.S40 else Space.S36
 
 /** Width of the phone strip's control column beside a tile of [tileHeight]; buttons wrap into a second column when the tile is short. */
 internal fun participantControlsColumnWidth(tileHeight: Dp, buttons: Int): Dp {
@@ -98,7 +99,7 @@ internal fun ParticipantControlsRow(userId: String, name: String, participant: M
     }
     fun toggleMicrophone() = run { if (self) state.setMicrophone(!microphone) else state.control(ParticipantControlPayload(userId, microphone = !microphone)) }
     fun toggleCamera() = run { if (self) state.setCamera(!camera) else state.control(ParticipantControlPayload(userId, camera = !camera)) }
-    val height = participantControlsHeight(compact)
+    val height = participantControlsHeight(compact, light = LocalLightStage.current)
     val buttons: @Composable (Modifier) -> Unit = { annotationModifier ->
         ControlButton(if (microphone) "mic" else "micOff", null, "$name ${if (microphone) DesignContent.ParticipantMicOff else DesignContent.ParticipantMicOn}",
             off = !microphone, selected = false, enabled = available && !pending, height = height, onClick = ::toggleMicrophone)
@@ -128,15 +129,18 @@ internal fun ParticipantControlsRow(userId: String, name: String, participant: M
 private fun ControlButton(icon: String, label: String?, description: String, off: Boolean, selected: Boolean, enabled: Boolean, height: Dp, modifier: Modifier = Modifier, onClick: () -> Unit) {
     // Teacher's light room: white chips with a line border; 판서 허용 on = primary fill. Off keeps the red tint.
     val light = LocalLightStage.current
+    val wideLight = light && height >= Space.S40
     val background = when { off -> Palette.MicMuted; selected -> if (light) Palette.Primary else Palette.Selection; light -> Palette.White; else -> Palette.MeetingControl }
     val ink = when { off -> Palette.MeetingMutedInk; selected -> if (light) Palette.White else Palette.PrimaryPressed; light -> Palette.Ink; else -> Palette.MeetingText }
-    Surface(onClick = onClick, enabled = enabled, shape = RoundedCornerShape(if (light) Corner.R12 else Corner.R8), color = background,
+    Surface(onClick = onClick, enabled = enabled, shape = RoundedCornerShape(if (wideLight) Corner.R12 else Corner.R8), color = background,
         border = if (off || selected) null else BorderStroke(if (light) 1.5.dp else Space.S1, if (light) Palette.Line else Palette.MeetingBorder),
-        modifier = modifier.widthIn(min = height).height(height).alpha(if (enabled) 1f else .45f)
+        modifier = modifier.widthIn(min = if (wideLight) Space.S44 else height).height(height).alpha(if (enabled) 1f else .45f)
             .semantics { contentDescription = description; role = Role.Button; this.selected = selected || off }) {
-        Row(Modifier.padding(horizontal = if (label == null) Space.S6 else Space.S10), horizontalArrangement = Arrangement.spacedBy(Space.S4, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.padding(horizontal = if (label == null) Space.S6 else if (wideLight) Space.S12 else Space.S10),
+            horizontalArrangement = Arrangement.spacedBy(if (wideLight && label != null) Space.S6 else Space.S4, Alignment.CenterHorizontally),
+            verticalAlignment = Alignment.CenterVertically) {
             DesignIcon(icon, Modifier.size(if (height < Space.S36) Space.S15 else Space.S18), ink)
-            if (label != null) Text(label, color = ink, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = DesignWeight.SemiBold,
+            if (label != null) Text(label, color = ink, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = if (wideLight) DesignWeight.Bold else DesignWeight.SemiBold,
                 style = MaterialTheme.typography.labelMedium.copy(fontSize = Type.Caption, lineHeight = Type.Caption * 1.5f))
         }
     }

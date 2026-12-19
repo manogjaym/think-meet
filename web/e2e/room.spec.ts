@@ -43,7 +43,7 @@ test("a 1:1 lesson runs from device check to the end summary without call contro
     const subject = (await teacher.locator(".lesson-subject-card strong").first().textContent())!.trim()
     await teacher.locator(".lesson-subject-card").first().click()
     await expect(teacher.locator(".room-subject")).toHaveText(subject)
-    await expect(teacher.locator(".room-subject-button")).toHaveText(subject)
+    await expect(teacher.locator(".room-subject-button")).toHaveText(copy.meetingMaterialsSubject)
     await expect(teacher).toHaveURL(new RegExp(`${room}/meeting$`))
 
     // Greeting: faces, attendance chip and one start button; no call bar and no mode buttons for either side.

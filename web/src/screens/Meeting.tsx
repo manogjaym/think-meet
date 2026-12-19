@@ -378,7 +378,7 @@ export function Meeting(props: {
   const visibleParticipants = privateView.active ? participants.filter(person => !privateView.hidden(person.identity)) : participants
   const ordered = featured && visibleParticipants.includes(featured) ? [featured, ...visibleParticipants.filter(person => person !== featured)] : visibleParticipants
   const roster = [activeLesson.teacher, ...activeLesson.students]
-  const timerStart = instruction?.startedAt ?? activeLesson.startedAt
+  const timerStart = roomLayout && !started ? null : (instruction?.startedAt ?? activeLesson.startedAt)
   const startedAt = timerStart ? Date.parse(timerStart) : NaN
   const serverNow = live.serverClock ? live.serverClock.serverAt + Math.max(0, now - live.serverClock.receivedAt) : NaN
   const elapsed = Number.isFinite(startedAt) && Number.isFinite(serverNow) ? formatDuration((serverNow - startedAt) / 1000) : "00:00"
@@ -391,7 +391,7 @@ export function Meeting(props: {
   } : undefined
   const shareStatus = shareLabel ? { label: shareLabel, onStop: stopCurrentShare } : undefined
   return <main className={`meeting ${roomLayout ? `room ${isHost ? "room-teacher" : "room-student"}` : ""} ${panel || teacherRail ? "has-panel" : ""} ${teacherRail ? "has-teacher-rail" : ""}`} data-testid="meeting">
-    {roomLayout ? <RoomTopBar lesson={activeLesson} host={isHost} subject={subjectName} elapsed={started && snapshot ? elapsed : undefined} recording={recording.active}
+    {roomLayout ? <RoomTopBar lesson={activeLesson} host={isHost} subject={subjectName} elapsed={snapshot ? elapsed : undefined} recording={recording.active}
       connection={connectionText} connected={live.connection === ConnectionState.Connected && live.appConnected} unread={unreadCount} chatOpen={panel === "chat"} mic={mic} cam={cam}
       deviceToggle={{ setMic: value => void live.setMic(value), setCam: value => void live.setCam(value) }}
       shareStatus={shareStatus}

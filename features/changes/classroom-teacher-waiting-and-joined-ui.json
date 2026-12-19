@@ -1,0 +1,32 @@
+{
+  "id": "classroom-teacher-waiting-and-joined-ui",
+  "summary": "수업방에서 선생님이 학생을 기다리는 화면과 학생이 입장한 수업 시작 전 화면을 최신 디자인 시안에 맞췄습니다. 상단 바 '과목 선택' 버튼 문구를 과목 선택 후에도 고정하고, 수업 시작 전에도 타이머 배지(00:00)를 표시하며, 휴대폰 폭 웹 상단 바가 줄바꿈되지 않도록 이름·칩을 묶었습니다. 학생 대기 카드 하단을 선생님 영상 카드와 같은 높이로 정렬하고, 학생 입장 후 하단 안내 문구를 제거했으며, 수업방 카메라 꺼짐 기본 화면을 사람 실루엣으로 통일하고 타일 아래 제어 버튼이 있을 때 우상단 중복 마이크 배지를 숨겼습니다. 웹·앱의 타일 아래 제어 버튼 크기와 둥근 모서리도 통일했습니다.",
+  "scope": "shared",
+  "featureIds": [
+    "classroom.lesson-modes",
+    "meeting.participant-controls"
+  ],
+  "platforms": {
+    "server": {
+      "status": "unchanged",
+      "reason": "수업방 대기·입장 전 UI 배치와 표시 방식만 수정해 서버 API·Socket 변경이 없습니다."
+    },
+    "web": {
+      "status": "implemented"
+    },
+    "android": {
+      "status": "implemented"
+    },
+    "ios": {
+      "status": "implemented",
+      "reason": "Android와 같은 공통 Compose 코드(MeetingScreen.kt, Room.kt, ParticipantGallery.kt, ParticipantControls.kt, SharedStage.kt)에 반영했습니다. Linux 환경이라 compileKotlinIosSimulatorArm64 컴파일까지만 확인했고 Xcode 링크·실행은 수행하지 않았습니다."
+    }
+  },
+  "verification": [
+    "저장소 루트: node design/scripts/generate.mjs 후 npm run shared:check, npm run verify 통과(공통 검사, 디자인·계약 테스트 14건, 서버·웹 단위 테스트 41건, 타입 검사, Vite 프로덕션 빌드).",
+    "저장소 루트: 변경 파일 목록으로 npm run shared:check -- --changed-files 통과.",
+    "웹 화면 확인: Playwright Chromium으로 태블릿(1224×864)·휴대폰(390×844)에서 학생 대기 및 학생 입장 화면을 렌더링해 시안 이미지와 비교 확인.",
+    "Android·iOS 컴파일 및 단위 테스트: mobile/에서 THINK_MEET_SERVER_ORIGIN 지정 후 ./gradlew :composeApp:checkDesignTokens :composeApp:checkContracts :composeApp:compilePlayStoreDebugKotlinAndroid :composeApp:compileBookpadDebugKotlinAndroid :composeApp:compilePlayStoreDebugAndroidTestKotlinAndroid :composeApp:testPlayStoreDebugUnitTest :composeApp:compileKotlinIosSimulatorArm64 통과.",
+    "미실행: Android 실기기·에뮬레이터 런타임 화면 비교, iOS Xcode 빌드·실행, 실제 API/LiveKit 연동 E2E 실행, 원격 CI."
+  ]
+}

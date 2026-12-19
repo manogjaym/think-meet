@@ -10,8 +10,9 @@ import com.woongjin.thinkmeet.design.generated.DesignTokens.Spacing as Space
 import com.woongjin.thinkmeet.design.generated.DesignTokens.Radius as Corner
 import com.woongjin.thinkmeet.design.generated.DesignTokens.Layout as LayoutToken
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -160,7 +161,9 @@ private fun VideoTileContent(person: User, teacher: Boolean, raised: Boolean, me
     val speaking = participant?.speaking == true
     // Lesson room: room colours, pill name tags "나" / "나 (선생님)" / "○○○ 선생님".
     val room = LocalRoomLayout.current
-    val own = participant?.local == true || person.id == LocalParticipantControls.current?.viewerId
+    val controls = LocalParticipantControls.current
+    val own = participant?.local == true || person.id == controls?.viewerId
+    val showControls = controls != null && controls.visibleFor(person.id, own, compact)
     val avatar = if (room) Palette.RoomSilhouette else if (teacher) Palette.MeetingAvatarBlue else Palette.MeetingAvatarSage
     val avatarInk = if (room) Palette.White else if (teacher) Palette.MeetingAvatarBlueText else Palette.MeetingAvatarSageText
     val strip = small && !speakerThumbnail
@@ -173,6 +176,16 @@ private fun VideoTileContent(person: User, teacher: Boolean, raised: Boolean, me
         .background(if (!room) Palette.MeetingTile else if (own) Palette.RoomTile else Palette.RoomTileRemote).border(Space.S2, if (speaking) Palette.PrimaryOnDark else androidx.compose.ui.graphics.Color.Transparent,
             RoundedCornerShape(tileRadius)), contentAlignment = Alignment.Center) {
         if (cameraVisible) VideoSurface(media, person.id, modifier = Modifier.fillMaxSize())
+        else if (room) Canvas(Modifier.fillMaxSize()) {
+            val headSize = minOf(size.height * .27f, size.width * .34f)
+            val bodyHeight = minOf(size.height * .41f, size.width * .62f * 230f / 300f)
+            val bodyWidth = minOf(bodyHeight * 300f / 230f, size.width * .62f)
+            val gap = size.height * .035f
+            val totalHeight = headSize + gap + bodyHeight
+            val top = ((size.height - totalHeight) / 2f + size.height * .025f).coerceAtLeast(0f)
+            drawCircle(Palette.RoomSilhouette, radius = headSize / 2f, center = androidx.compose.ui.geometry.Offset(size.width / 2f, top + headSize / 2f))
+            drawOval(Palette.RoomSilhouette, topLeft = androidx.compose.ui.geometry.Offset((size.width - bodyWidth) / 2f, top + headSize + gap), size = androidx.compose.ui.geometry.Size(bodyWidth, bodyHeight))
+        }
         else Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(Space.S12)) {
             Surface(Modifier.size(avatarDiameter), shape = CircleShape, color = avatar) {
                 Box(contentAlignment = Alignment.Center) { Text(if (name.length > 1) name.takeLast(2) else name, color = avatarInk,
@@ -203,7 +216,7 @@ private fun VideoTileContent(person: User, teacher: Boolean, raised: Boolean, me
             DesignIcon("hand", Modifier.size(if (handIconOnly) Space.S14 else Space.S17), Palette.MeetingHandText, "손듦")
             if (!handIconOnly) Text("손들기", color = Palette.MeetingHandText, style = MaterialTheme.typography.labelSmall.copy(fontSize = Type.Caption, lineHeight = Type.Caption * 1.5f))
         }
-        if (!(small && compact)) Box(Modifier.align(Alignment.TopEnd).padding(if (compact || strip) Space.S7 else Space.S12)
+        if (!(small && compact) && !(room && showControls)) Box(Modifier.align(Alignment.TopEnd).padding(if (compact || strip) Space.S7 else Space.S12)
             .size(if (strip) Space.S24 else if (compact) Space.S26 else Space.S32)
             .background(if (participant?.microphone == true) Palette.MeetingMicBackground else Palette.MeetingMicOffBackground, CircleShape), contentAlignment = Alignment.Center) {
             DesignIcon(if (participant?.microphone == true) "mic" else "micOff", Modifier.size(Space.S16),

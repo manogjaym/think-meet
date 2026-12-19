@@ -369,3 +369,51 @@
 .recording-indicator { display:flex; align-items:center; gap:var(--tm-spacing-s6); padding:var(--tm-spacing-s4) var(--tm-spacing-s8); border-radius:var(--tm-radius-r8); background:color-mix(in srgb, var(--tm-color-danger) 18%, transparent); color:var(--meeting-text, var(--tm-color-white)); font-size:var(--type-caption); line-height:1.5; white-space:nowrap; }
 .recording-indicator i { width:7px; height:7px; border-radius:50%; background:var(--tm-color-danger); }
 @media (max-width: design(layout.meetingCompactBreakpoint)) { .recording-indicator span { font-size:0; } .recording-indicator span::after { content:"REC"; font-size:var(--type-caption); } }
+
+/* Teacher feedback is separate from the drawing surface and never changes the active tool. */
+.stage-footer .emoticon-picker { position: relative; margin-inline-start: auto; }
+.stage-footer .emoticon-picker button.emoticon-trigger {
+  display: flex; align-items: center; justify-content: center; gap: var(--space-1); white-space: nowrap;
+  min-height: var(--tm-spacing-s44); padding: 0 var(--space-3); border: 0; border-radius: 999px;
+  background: var(--tm-color-emoticon-button); color: var(--tm-color-emoticon-ink);
+  font-size: var(--type-caption); font-weight: var(--weight-bold);
+}
+.stage-footer .emoticon-picker .emoticon-trigger span { display: inline; }
+.emoticon-trigger[aria-expanded="true"] { box-shadow: inset 0 0 0 2px currentColor; }
+.emoticon-options {
+  position: absolute; right: 0; bottom: calc(100% + var(--space-2)); z-index: 20;
+  display: flex; gap: var(--space-2); padding: var(--space-2); border-radius: var(--tm-radius-r16);
+  background: var(--tm-color-white); box-shadow: 0 6px 24px #20193636;
+}
+.stage-footer .emoticon-picker .emoticon-options button {
+  width: var(--tm-component-emoticon-tile); aspect-ratio: 1; padding: 0; border: 0;
+  border-radius: var(--tm-radius-r12); background: var(--tm-color-canvas);
+}
+.emoticon-options img { width: 100%; height: 100%; }
+.stage-footer .emoticon-picker .emoticon-options button:is(:hover,:focus-visible) { background: var(--tm-color-selection); }
+.student-emoticon {
+  position: fixed; inset: 0; z-index: 100; display: grid; place-items: center;
+  pointer-events: none; user-select: none;
+}
+.student-emoticon img {
+  width: min(var(--tm-component-emoticon-size), 52vmin); aspect-ratio: 1;
+  filter: drop-shadow(0 6px 10px #26154433); animation: emoticon-pop 2s ease-out both;
+}
+@keyframes emoticon-pop {
+  0% { opacity: 0; transform: scale(.35); }
+  15% { opacity: 1; transform: scale(1.14); }
+  24%, 76% { opacity: 1; transform: scale(1); }
+  100% { opacity: 0; transform: scale(.8); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .student-emoticon img { animation: none; }
+}
+@media (max-width: design(layout.meetingCompactBreakpoint)) {
+  .stage-footer .emoticon-picker .emoticon-trigger span { display: none; }
+  .stage-footer .emoticon-picker button.emoticon-trigger { padding: 0; min-height: var(--tm-spacing-s36); min-width: var(--tm-spacing-s36); }
+  .stage-footer .annotation-bar:has(.emoticon-picker) { gap: 2px; }
+  .stage-footer .annotation-bar:has(.emoticon-picker) :is(.annotation-history, .annotation-tools) { gap: 2px; }
+  .stage-footer .annotation-bar:has(.emoticon-picker) button:not(.color-grid button) { min-width: var(--tm-spacing-s36); padding-inline: 0; }
+  .stage-footer .emoticon-picker .emoticon-options button { width: min(var(--tm-component-emoticon-tile-compact), calc(25vw - 20px)); }
+  .student-emoticon img { width: min(var(--tm-component-emoticon-size-compact), 52vmin); }
+}

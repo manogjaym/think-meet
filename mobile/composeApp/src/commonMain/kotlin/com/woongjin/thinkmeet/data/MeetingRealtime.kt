@@ -78,6 +78,8 @@ class MeetingRealtime internal constructor(
     private val inputEvents = MutableSharedFlow<AssistanceInput>(extraBufferCapacity = 64, onBufferOverflow = BufferOverflow.DROP_OLDEST)
     /** meeting.remote-control: the teacher's touches for this device; the server sends them only to the approved student. */
     val assistanceInputs: SharedFlow<AssistanceInput> = inputEvents.asSharedFlow()
+    private val emoticonEvents = MutableSharedFlow<AnnotationEmoticon>(extraBufferCapacity = 1, onBufferOverflow = BufferOverflow.DROP_OLDEST)
+    val emoticons = emoticonEvents.asSharedFlow()
     private val mediaRequestEvents = MutableSharedFlow<ParticipantMediaRequest>(extraBufferCapacity = 4, onBufferOverflow = BufferOverflow.DROP_OLDEST)
     /** Teacher requests for this device's microphone/camera; the server sends them only to the target student. */
     val mediaRequests: SharedFlow<ParticipantMediaRequest> = mediaRequestEvents.asSharedFlow()
@@ -212,6 +214,10 @@ class MeetingRealtime internal constructor(
                     val input = ThinkMeetJson.decodeFromString<AssistanceInput>(payload.toString())
                     if (input.lessonId == lessonId) inputEvents.tryEmit(input)
                 }
+                ContractProtocol.Events.AnnotationEmoticon -> if (payload != null && api.supportsFeature(ContractProtocol.FeatureIds.ClassroomEmoticons)) {
+                    val event = ThinkMeetJson.decodeFromString<AnnotationEmoticon>(payload.toString())
+                    if (event.lessonId == lessonId && event.shareId == snapshot.value?.share?.id) emoticonEvents.tryEmit(event)
+                }
                 ContractProtocol.Events.ParticipantMedia -> if (payload != null && api.supportsFeature(ContractProtocol.FeatureIds.MeetingParticipantControls)) {
                     val request = ThinkMeetJson.decodeFromString<ParticipantMediaRequest>(payload.toString())
                     if (request.lessonId == lessonId) mediaRequestEvents.tryEmit(request)
@@ -251,6 +257,12 @@ class MeetingRealtime internal constructor(
         try { sendPacket(SocketIoCodec.event(ContractProtocol.Events.StrokePreview, payload)) }
         catch (error: CancellationException) { throw error }
         catch (_: Exception) { /* Transient previews need no retries. */ }
+    }
+
+    suspend fun sendEmoticon(event: AnnotationEmoticon) {
+        val result = request(ContractProtocol.Events.AnnotationEmoticon, ThinkMeetJson.encodeToJsonElement(event))
+        val ack = ThinkMeetJson.decodeFromString<EmoticonAck>(result.toString())
+        if (!ack.ok) throw ApiException(400, ack.error?.code ?: "COMMAND_FAILED", ack.error?.message ?: "요청에 실패했어요.")
     }
 
     /** Pointer pulses are discarded while busy or disconnected; they never wait for a reconnect. */

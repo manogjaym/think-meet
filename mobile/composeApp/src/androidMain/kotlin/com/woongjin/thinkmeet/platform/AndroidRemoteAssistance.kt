@@ -41,6 +41,9 @@ import androidx.lifecycle.setViewTreeLifecycleOwner
 import androidx.lifecycle.setViewTreeViewModelStoreOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import com.woongjin.thinkmeet.MainActivity
+import com.woongjin.thinkmeet.meeting.EmoticonDuration
+import com.woongjin.thinkmeet.meeting.emoticonAlpha
+import com.woongjin.thinkmeet.meeting.emoticonScale
 import com.woongjin.thinkmeet.meeting.mirroringCaptureSize
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -102,6 +105,8 @@ internal class AndroidRemoteAssistanceController(
     private var resizePending = false
     // One full-display window draws both the pointer and the strokes. Two overlapping translucent windows of
     // this app would add up past the OS touch-through opacity limit and block the student's taps under the pointer.
+    private var emoticon: Bitmap? = null
+    private var emoticonStart = 0L
     private var overlay: AssistanceOverlayView? = null
     private var overlayParams: WindowManager.LayoutParams? = null
     private val overlayOrigin = Point()
@@ -324,15 +329,24 @@ internal class AndroidRemoteAssistanceController(
         else handler.post { clearPointer() }
     }
 
-    /** Shows the window while a pointer or stroke is visible and removes it otherwise. False when nothing is shown. */
+    override fun showEmoticon(png: ByteArray?) {
+        if (png != null && (!ownsCapture || !mutable.value.capturing || closed)) return
+        emoticon = png?.let { BitmapFactory.decodeByteArray(it, 0, it.size) }
+        emoticonStart = android.os.SystemClock.uptimeMillis()
+        renderOverlay()
+    }
+
+    /** Feedback uses the existing pass-through window and never changes the touch policy. */
     private fun renderOverlay(redraw: Boolean = true): Boolean {
         val geometry = mutable.value.geometry
-        if (closed || !ownsCapture || !mutable.value.capturing || geometry == null || pointerAt == null && annotations.isEmpty() && !studentMode) {
+        if (closed || !ownsCapture || !mutable.value.capturing || geometry == null || pointerAt == null && emoticon == null && annotations.isEmpty() && !studentMode) {
             removeOverlay(); return false
         }
         if (!Settings.canDrawOverlays(context)) { failCapture("다른 앱 위 표시 권한이 해제됐어요."); return false }
         val existing = overlay
         val view = existing ?: AssistanceOverlayView(context).also { overlay = it }
+        view.emoticon = emoticon
+        view.emoticonStart = emoticonStart
         view.pointer = pointerAt; view.strokes = annotations; view.geometry = geometry
         view.draft = draft?.let { RemoteStroke("pen", studentColor.value, it.toList()) }
         view.onTouch = ::studentTouch
@@ -388,6 +402,7 @@ internal class AndroidRemoteAssistanceController(
     private fun clearOverlay() {
         if (Looper.myLooper() != Looper.getMainLooper()) { handler.post { clearOverlay() }; return }
         handler.removeCallbacks(hidePointer)
+        emoticon = null
         pointerAt = null; annotations = emptyList(); studentMode = false; draft = null
         removeOverlay()
         removeToolbar()
@@ -678,6 +693,10 @@ private class OverlayWindow(val view: View, val manager: WindowManager, val para
 
 /** Full-display canvas in screen pixels: strokes, then the pointer on top. Takes touches while strokes or student mode are active. */
 private class AssistanceOverlayView(context: Context) : View(context) {
+    var emoticon: Bitmap? = null
+    var emoticonStart = 0L
+    private val imagePaint = Paint(Paint.FILTER_BITMAP_FLAG)
+    private val imageBounds = android.graphics.RectF()
     var pointer: android.graphics.PointF? = null
     var strokes: List<RemoteStroke> = emptyList()
     var geometry: AssistanceGeometry? = null
@@ -709,6 +728,19 @@ private class AssistanceOverlayView(context: Context) : View(context) {
                 if (index == 0) path.moveTo(x, y) else path.lineTo(x, y)
             }
             canvas.drawPath(path, pen)
+        }
+        emoticon?.let { bitmap ->
+            val t = (android.os.SystemClock.uptimeMillis() - emoticonStart).toFloat() / EmoticonDuration
+            if (t < 1f) {
+                val compact = width / density <= DesignTokens.Layout.MeetingCompactBreakpoint.value
+                val side = if (compact) DesignTokens.Component.EmoticonSizeCompact else DesignTokens.Component.EmoticonSize
+                val radius = side.value * density * emoticonScale(t) / 2f
+                imageBounds.set(width / 2f - radius, height / 2f - radius, width / 2f + radius, height / 2f + radius)
+                imagePaint.alpha = (255 * emoticonAlpha(t)).roundToInt()
+                canvas.drawBitmap(bitmap, null, imageBounds, imagePaint)
+                if (t < .24f || t >= .76f) postInvalidateOnAnimation()
+                else postInvalidateDelayed(((.76f - t) * EmoticonDuration).toLong())
+            }
         }
         pointer?.let { center ->
             val diameter = DesignTokens.Component.RemotePointerSize.value * density

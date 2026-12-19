@@ -13,7 +13,7 @@ import { socketFeatureClient } from './feature-policy'
 import { FEATURE_IDS } from './generated/feature-policy'
 import type { AssistanceBinding, AssistanceCommandContext } from './assistance'
 import { SOCKET_EVENTS } from './generated/contracts'
-import type { CommandEnvelope, SubscribeInput, StrokePreview, AssistancePointer, AssistanceInput, ParticipantMediaRequest } from './generated/contracts'
+import type { CommandEnvelope, SubscribeInput, StrokePreview, AssistancePointer, AssistanceInput, ParticipantMediaRequest, AnnotationEmoticon, EmoticonAck } from './generated/contracts'
 import { parseParticipantControl } from './lesson/commands'
 import { annotationAllowed } from './lesson/dto'
 import { remoteAnnotationAllowed } from './lesson/annotations'
@@ -228,6 +228,45 @@ export class Gateway implements OnGatewayConnection, OnGatewayDisconnect, OnModu
       target.emit(SOCKET_EVENTS.ParticipantMedia, request)
     }
     return { ok: true, snapshot }
+  }
+  /** Transient teacher feedback. Never store it in snapshots or replay it on a replacement connection. */
+  @SubscribeMessage(SOCKET_EVENTS.AnnotationEmoticon)
+  async emoticon(@ConnectedSocket() socket: Socket, @MessageBody() input: unknown): Promise<EmoticonAck> {
+    try {
+      this.rate(socket)
+      const body: AnnotationEmoticon = z.object({
+        lessonId: z.string().uuid(), shareId: z.string().uuid(), kind: z.enum(['star', 'score', 'clap', 'medal']),
+      }).strict().parse(input)
+      const { lessonId, shareId } = body
+      const { user, scopedLessonId } = await this.sessionFromSocket(socket.handshake.headers.cookie)
+      this.assertScopedLesson(scopedLessonId, lessonId)
+      this.features.assertEvent(SOCKET_EVENTS.AnnotationEmoticon, body, socket.handshake.headers, socket.handshake.auth)
+      const lesson = await this.lessons.access(lessonId, user, true, true)
+      this.assertLessonSocket(socket, lessonId, user.id)
+      const share = readShare(lesson.share)
+      if (share?.id !== shareId) throw new ApiError('STALE_SHARE', '공유 화면이 변경되었습니다.', 409)
+      const mirror = share.assistanceId ? this.lessons.currentAssistance(lessonId) : undefined
+      if (share.assistanceId && (!mirror || mirror.id !== share.assistanceId || mirror.shareId !== shareId ||
+        mirror.status !== 'active' || mirror.teacherSocketId !== socket.id || mirror.studentId !== share.ownerId))
+        throw new ApiError('STALE_SHARE', '미러링이 종료되었어요.', 409)
+
+      const deliveries = await Promise.all(lesson.members.map(async member => {
+        const id = member.userId
+        if (!member.online || member.banned || id === user.id || privateExcluded(lesson, id) || (mirror && id !== mirror.studentId)) return false
+        const key = `${lessonId}:${id}`
+        const socketId = this.subscriptions.get(key)
+        const target = socketId && this.server.sockets.sockets.get(socketId)
+        if (!target || !this.features.socketSupports(FEATURE_IDS.ClassroomEmoticons, target.handshake.headers, target.handshake.auth)) return false
+        const session = await this.sessionFromSocket(target.handshake.headers.cookie).catch(() => null)
+        if (!session || session.user.id !== id || session.user.role !== 'student' || (session.scopedLessonId && session.scopedLessonId !== lessonId)) return false
+        if (!target.rooms.has(`lesson:${lessonId}`) || this.subscriptions.get(key) !== target.id ||
+          (mirror && (this.lessons.currentAssistance(lessonId) !== mirror || mirror.studentSocketId !== target.id))) return false
+        target.emit(SOCKET_EVENTS.AnnotationEmoticon, body)
+        return true
+      }))
+      if (!deliveries.some(Boolean)) throw new ApiError('PARTICIPANT_UNAVAILABLE', '이모티콘을 받을 수 있는 학생이 없어요.', 409)
+      return { ok: true }
+    } catch (error) { return { ok: false, error: socketError(error) } }
   }
   @SubscribeMessage(SOCKET_EVENTS.StrokePreview)
   async preview(@ConnectedSocket() socket: Socket, @MessageBody() input: any) {

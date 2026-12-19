@@ -791,3 +791,17 @@ data class ApkListResponse(
     val folder: String,
     val files: List<ApkFile>,
 )
+
+@Serializable
+data class AnnotationEmoticon(
+    val lessonId: String,
+    val shareId: String,
+    val kind: String,
+)
+
+@Serializable
+data class EmoticonAck(
+    val ok: Boolean,
+    @EncodeDefault(EncodeDefault.Mode.NEVER)
+    val error: RealtimeError? = null,
+)

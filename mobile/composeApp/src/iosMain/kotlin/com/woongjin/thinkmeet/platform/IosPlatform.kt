@@ -59,6 +59,7 @@ interface IosNativeBridge {
     /** Draws the teacher's mirroring pointer (0..1 of the shared screen) inside the PiP window. */
     fun showAssistancePointer(x: Double, y: Double)
     fun clearAssistancePointer()
+    fun showAssistanceEmoticon(data: NSData?)
     fun materialView(): UIView
     fun updateMaterial(view: UIView, url: String, cookie: String, type: String, page: Int, playing: Boolean, position: Double, updatedAt: String, onAspectRatio: (Float) -> Unit)
     fun disposeMaterial(view: UIView)

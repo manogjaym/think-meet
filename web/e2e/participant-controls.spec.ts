@@ -91,9 +91,9 @@ test('teacher controls a student microphone, camera and annotation permission; s
     // Microphone and camera off/on reach the student's device and show a notice there.
     await remoteControls.getByRole('button', { name: `${studentName} 마이크 끄기`, exact: true }).click()
     await expect(student.getByRole('status').filter({ hasText: '선생님이 마이크를 껐어요.' })).toBeVisible()
-    // The student only sees the state in the top bar; the teacher controls the devices.
-    await expect(student.locator('.room-top').getByRole('img', { name: '마이크 꺼짐', exact: true })).toBeVisible()
-    await expect(student.locator('.room-top button')).toHaveCount(1)
+    // The student's own top bar toggles reflect changes made by the teacher.
+    await expect(student.locator('.room-top').getByRole('button', { name: '마이크 꺼짐', exact: true })).toBeVisible()
+    await expect(student.locator('.room-top button')).toHaveCount(3)
     await expect(remoteControls.getByRole('button', { name: `${studentName} 마이크 켜기`, exact: true })).toBeVisible()
     await remoteControls.getByRole('button', { name: `${studentName} 카메라 끄기`, exact: true }).click()
     await expect(student.getByRole('status').filter({ hasText: '선생님이 카메라를 껐어요.' })).toBeVisible()
@@ -130,6 +130,29 @@ test('teacher controls a student microphone, camera and annotation permission; s
     await stageControls.getByRole('button', { name: `${studentName} 판서 허용`, exact: true }).click()
     await expect(studentTools).toBeVisible()
     await expect(student.getByRole('button', { name: /^판서 (시작|종료)$/ })).toHaveCount(0)
+    // Students with a pen still cannot send teacher feedback. Repeating a choice restarts its lifetime.
+    const trigger = teacher.getByRole('button', { name: '이모티콘', exact: true })
+    await expect(student.getByRole('button', { name: '이모티콘' })).toHaveCount(0)
+    await teacher.getByRole('button', { name: '형광펜', exact: true }).click()
+    await trigger.click()
+    const options = teacher.getByRole('group', { name: '이모티콘' })
+    await expect(options.getByRole('button')).toHaveCount(4)
+    await capture(teacher, 'web-picker', [['desktop', 1280, 800], ['tablet', 1024, 820], ['phone', 390, 844]])
+    const picture = student.locator('.student-emoticon img')
+    for (const [index, name] of ['별 눈 웃음', '100점', '박수', '박수', '금메달'].entries()) {
+      if (index) await trigger.click()
+      await options.getByRole('button', { name, exact: true }).click()
+      await expect(options).toHaveCount(0)
+      await expect(picture).toHaveAttribute('alt', name, { timeout: 3000 })
+      await expect.poll(() => picture.evaluate((node: HTMLImageElement) => node.naturalWidth)).toBeGreaterThan(0)
+      if (index === 2 || index === 3) {
+        await student.waitForTimeout(1100)
+        await expect(picture).toBeVisible()
+      }
+    }
+    await expect(teacher.getByRole('button', { name: '형광펜', exact: true })).toHaveAttribute('aria-pressed', 'true')
+    await expect(teacher.locator('.student-emoticon')).toHaveCount(0)
+    await expect(picture).toHaveCount(0, { timeout: 3500 })
     await capture(teacher, 'web-teacher-stage', [['desktop', 1280, 800], ['tablet', 1024, 820], ['phone', 390, 844]])
     await capture(student, 'web-student-stage', [['tablet', 1024, 820], ['phone', 390, 844]])
     await stageControls.getByRole('button', { name: `${studentName} 판서 허용`, exact: true }).click()

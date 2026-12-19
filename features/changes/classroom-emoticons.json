@@ -1,0 +1,28 @@
+{
+  "id": "classroom-emoticons",
+  "summary": "선생님이 판서 도구에서 이모티콘을 보내면 학생 화면 중앙에 잠깐 표시합니다.",
+  "scope": "shared",
+  "featureIds": [
+    "classroom.emoticons"
+  ],
+  "platforms": {
+    "server": {
+      "status": "implemented"
+    },
+    "web": {
+      "status": "implemented"
+    },
+    "android": {
+      "status": "implemented"
+    },
+    "ios": {
+      "status": "implemented"
+    }
+  },
+  "verification": [
+    "루트에서 npm run shared:check, npm run shared:check -- --changed-files <변경 파일 목록 경로>, npm run verify 통과",
+    "web/에서 BASE_URL=<검증 서버 주소> npx playwright test e2e/participant-controls.spec.ts 통과. Chromium 휴대폰·태블릿·데스크톱에서 중앙 표시와 자동 종료 확인",
+    "mobile/에서 ./gradlew :composeApp:testPlayStoreDebugUnitTest :composeApp:assemblePlayStoreDebug :composeApp:assemblePlayStoreDebugAndroidTest 통과. 기존 test_device에서 웹과 양방향 전송 및 Android 미러링 확인",
+    "iOS 빌드·실행 및 원격 CI 미실시. 화면과 실행 조건은 features/classroom-emoticons.md 참고"
+  ]
+}

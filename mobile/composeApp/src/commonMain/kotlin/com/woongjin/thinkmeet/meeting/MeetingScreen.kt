@@ -656,6 +656,11 @@ fun MeetingScreen(
             }
         }
         }
+        if (user.role == "student" && !waitingPrivate && subscribed && snapshot?.share != null &&
+            capabilities.supports(ContractProtocol.FeatureIds.ClassroomEmoticons)) {
+            StudentEmoticon(realtime.emoticons, snapshot.share.id, remote.takeIf { mirroredOnStage?.studentId == user.id },
+                maxWidth <= LayoutToken.MeetingCompactBreakpoint, Modifier.align(Alignment.Center))
+        }
         if (compactSystemPip) CompactVideo(media, mediaState, pipTarget, videoName(pipTarget), Modifier.fillMaxSize())
     }
     }

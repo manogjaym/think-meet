@@ -146,6 +146,7 @@ val generateDesignTokens by tasks.registering(Exec::class) {
         layout.projectDirectory.file("src/commonMain/kotlin/com/woongjin/thinkmeet/design/generated/SharedFonts.kt"))
     outputs.dir(layout.projectDirectory.dir("src/commonMain/composeResources"))
     outputs.dir(rootProject.file("../web/public/design/fonts"))
+    outputs.dir(rootProject.file("../web/public/design/emoticons"))
     commandLine(nodeExecutable.get(), designDirectory.file("scripts/generate.mjs").asFile.absolutePath)
 }
 

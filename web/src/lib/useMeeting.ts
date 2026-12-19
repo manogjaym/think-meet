@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react"
 import { Room, RoomEvent, ConnectionState, DisconnectReason, Track, VideoPreset, VideoQuality, type RemoteTrackPublication } from "livekit-client"
 import type { Socket } from "socket.io-client"
 import { createAppSocket, emitOrdered, emitVolatile, requestSocket } from "./socket"
-import type { CommandAck as Ack, StrokePreview, RealtimeError, AssistancePointer, AssistanceInput, ParticipantMediaRequest } from "../generated/contracts"
+import type { CommandAck as Ack, StrokePreview, RealtimeError, AssistancePointer, AssistanceInput, ParticipantMediaRequest, AnnotationEmoticon, EmoticonAck } from "../generated/contracts"
 import { SOCKET_EVENTS as Events } from "../generated/contracts"
 import { call, ApiError, type ApiLesson, type JoinResult, type User } from "./api"
 import type { JoinDevices } from "../screens/Join"
@@ -40,6 +40,13 @@ export function useMeeting({ lesson, user, initialDevices, admission, onEnded, o
   const [appConnected, setAppConnected] = useState(false)
   const [admissionId, setAdmissionId] = useState<string>()
   const [previews, setPreviews] = useState<Record<string, PreviewStroke>>({})
+  const [emoticon, setEmoticon] = useState<(AnnotationEmoticon & { sequence: number }) | null>(null)
+  const emoticonSequence = useRef(0)
+  useEffect(() => {
+    if (!emoticon) return
+    const timer = setTimeout(() => setEmoticon(null), 2000)
+    return () => clearTimeout(timer)
+  }, [emoticon])
   const [remotePointer, setRemotePointer] = useState<RemotePointer | null>(null)
   const [notice, setNotice] = useState("")
   const noticeTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
@@ -83,6 +90,7 @@ export function useMeeting({ lesson, user, initialDevices, admission, onEnded, o
     screenRef.current?.observeShare(value.share, !value.instruction ||
       (value.instruction.phase === "classroom" && value.lesson.teacher.id === user.id))
     setRemotePointer(current => current && matchesAssistancePointer(current, value) ? current : null)
+    setEmoticon(current => current?.shareId === value.share?.id ? current : null)
     setSnapshot(value)
     setPreviews({})
     const receivedAt = Date.now()
@@ -138,9 +146,20 @@ export function useMeeting({ lesson, user, initialDevices, admission, onEnded, o
     }
     resubscribe.current = subscribe
     socket.on("connect", subscribe)
-    socket.on("disconnect", () => { if (!cancelled) { setAppConnected(false); clearRemotePointer() } })
-    socket.on("connect_error", () => { if (!cancelled) { setAppConnected(false); clearRemotePointer() } })
-    socket.on(Events.Snapshot, accept)
+    socket.on("disconnect", () => { if (!cancelled) { setAppConnected(false); setEmoticon(null); clearRemotePointer() } })
+    socket.on("connect_error", () => { if (!cancelled) { setAppConnected(false); setEmoticon(null); clearRemotePointer() } })
+    const disconnectRoom = () => {
+      if (!connectedRoom) return
+      connectedRoom.removeAllListeners()
+      void connectedRoom.disconnect(true)
+      connectedRoom = null
+    }
+    socket.on(Events.Snapshot, (value: MeetingSnapshot) => {
+      accept(value)
+      // Close the data channels as soon as the end is confirmed, before LiveKit deletes the room.
+      // A subject change keeps the room open and follows the next lesson in place.
+      if (closing.current) disconnectRoom()
+    })
     socket.on(Events.SessionReplaced, (event: { lessonId: string }) => { if (event.lessonId === lessonIdRef.current) finish("replaced") })
     socket.on(Events.RoomError, (event: RealtimeError) => {
       if (["KICKED", "ENDED", "CANCELLED", "SESSION_REPLACED", "REPLACED"].includes(event.code)) finish(event.code.toLowerCase())
@@ -167,6 +186,11 @@ export function useMeeting({ lesson, user, initialDevices, admission, onEnded, o
         const failed = results.find(result => result.status === "rejected")
         if (!cancelled && failed?.status === "rejected") setError(`카메라 또는 마이크를 켜지 못했어요. ${friendlyError(failed.reason)}`)
       })
+    })
+    socket.on(Events.AnnotationEmoticon, (event: AnnotationEmoticon) => {
+      if (cancelled || user.role !== "student" || !isFeatureEnabled(FEATURE_IDS.ClassroomEmoticons)) return
+      if (event.lessonId !== lessonIdRef.current || event.shareId !== snapshotRef.current?.share?.id) return
+      setEmoticon({ ...event, sequence: ++emoticonSequence.current })
     })
     socket.on(Events.StrokePreview, (value: StrokePreview) => {
       if (value.lessonId !== lessonIdRef.current || value.authorId === user.id || !value.authorId) return
@@ -250,9 +274,9 @@ export function useMeeting({ lesson, user, initialDevices, admission, onEnded, o
       cancelled = true; mounted.current = false; socket.disconnect(); socketRef.current = null; window.clearInterval(poll)
       clearTimeout(remotePointerTimer.current); clearTimeout(noticeTimer.current)
       screen?.close(); screenRef.current = null
-      if (connectedRoom) { connectedRoom.removeAllListeners(); void connectedRoom.disconnect(true) }
+      disconnectRoom()
     }
-  }, [admittedId, user.id, accept, finish, clearRemotePointer, command, showNotice])
+  }, [admittedId, user.id, user.role, accept, finish, clearRemotePointer, command, showNotice])
 
   useEffect(() => { if (!assistanceEnabled) clearRemotePointer() }, [assistanceEnabled, clearRemotePointer])
 
@@ -294,6 +318,14 @@ export function useMeeting({ lesson, user, initialDevices, admission, onEnded, o
       finish(isHost ? "ended" : "left")
     } catch(e) { intentionalLeave.current = false; setError(friendlyError(e)) }
   }
+  const sendEmoticon = async (event: AnnotationEmoticon) => {
+    const socket = socketRef.current
+    if (!socket) return
+    try {
+      const ack = await requestSocket<EmoticonAck>(socket, Events.AnnotationEmoticon, event)
+      if (!ack.ok && ack.error) setError(ack.error.message)
+    } catch (error) { setError(friendlyError(error)) }
+  }
   const sendPreview = (preview: PreviewStroke) => {
     const socket = socketRef.current
     if (socket) emitVolatile(socket, Events.StrokePreview, { lessonId: lessonIdRef.current, ...preview })
@@ -332,5 +364,5 @@ export function useMeeting({ lesson, user, initialDevices, admission, onEnded, o
   }, [user.id])
   /** The teacher's own subject change: follow the new lesson without waiting for the ENDED snapshot. */
   const followLesson = useCallback((nextLessonId: string) => followRef.current(nextLessonId), [])
-  return { lessonId, room, snapshot, connection, error, setError, notice, showNotice, appConnected, admissionId, previews, remotePointer, sendAssistancePointer, sendAssistanceInput, serverOffset, serverClock, command, setMic, setCam, startScreen, stopShare, leave, sendPreview, followLesson }
+  return { lessonId, room, snapshot, connection, error, setError, notice, showNotice, appConnected, admissionId, previews, remotePointer, sendAssistancePointer, sendAssistanceInput, serverOffset, serverClock, command, setMic, setCam, startScreen, stopShare, leave, sendPreview, emoticon, sendEmoticon, followLesson }
 }

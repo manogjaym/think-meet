@@ -594,3 +594,43 @@ test('remote control: input reaches only the controlled student, in order, and s
   await f.send(f.teacherSocket, f.input(next, 'down'))
   assert.equal(inputs(f.studentSocket).length, delivered)
 })
+
+test('emoticons require the current teacher and share and respect private lessons and recipient support', async () => {
+  const f = await fixture()
+  for (const s of f.sockets.values()) s.handshake.auth.contractRevision = 27
+  const shareId = randomUUID()
+  f.lesson.share = { id: shareId, type: 'document', ownerId: f.teacher.id, page: 1, playing: false, position: 0, updatedAt: new Date().toISOString() }
+  const body = { lessonId: f.id, shareId, kind: 'score' }
+  const send = (socket = f.teacherSocket, patch = {}) => f.gateway.emoticon(socket as any, { ...body, ...patch })
+  assert.equal(code(await send(f.studentSocket)), 'FORBIDDEN')
+  assert.equal(code(await send(undefined, { kind: 'other' })), 'VALIDATION')
+  assert.equal(code(await send(undefined, { shareId: randomUUID() })), 'STALE_SHARE')
+  assert.deepEqual(await send(), { ok: true })
+  const received = [{ event: 'annotation.emoticon', payload: body }]
+  assert.deepEqual(f.studentSocket.events, received)
+  assert.deepEqual(f.otherSocket.events, received)
+  assert.deepEqual(f.teacherSocket.events, [])
+  f.lesson.privateStudentId = f.student.id
+  assert.equal((await send()).ok, true)
+  assert.equal(f.studentSocket.events.length, 2)
+  assert.deepEqual(f.otherSocket.events, received)
+  f.studentSocket.handshake.auth.contractRevision = 26
+  assert.equal(code(await send()), 'PARTICIPANT_UNAVAILABLE')
+  f.studentSocket.handshake.auth.contractRevision = 27
+  f.identities.delete('student')
+  assert.equal(code(await send()), 'PARTICIPANT_UNAVAILABLE')
+  f.gateway.handleDisconnect(f.teacherSocket as any)
+  assert.equal(code(await send()), 'FORBIDDEN')
+  assert.equal(f.studentSocket.events.length, 2)
+  assert.equal(f.lesson.seq, 0)
+})
+
+test('mirroring sends the emoticon only to the student sharing their screen', async () => {
+  const f = await fixture()
+  for (const s of f.sockets.values()) s.handshake.auth.contractRevision = 27
+  const { shareId } = await f.activate()
+  const body = { lessonId: f.id, shareId, kind: 'clap' }
+  assert.equal((await f.gateway.emoticon(f.teacherSocket as any, body)).ok, true)
+  assert.deepEqual(f.studentSocket.events.at(-1), { event: 'annotation.emoticon', payload: body })
+  assert.equal(f.otherSocket.events.some(e => e.event === 'annotation.emoticon'), false)
+})

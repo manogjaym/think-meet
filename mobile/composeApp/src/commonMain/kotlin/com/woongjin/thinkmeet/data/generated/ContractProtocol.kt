@@ -6,7 +6,7 @@ class ContractCommand<P>(val type: String, val serializer: kotlinx.serialization
 data class ContractFeature(val id: String, val stage: String, val requiresRevision: Int, val defaultEnabled: Boolean, val platforms: Set<String>)
 
 object ContractProtocol {
-    const val Revision = 26
+    const val Revision = 27
     const val ApiBasePath = "/api/v1"
     const val SocketPath = "/socket.io"
     const val PlatformHeader = "X-ThinkMeet-Platform"
@@ -22,6 +22,7 @@ object ContractProtocol {
         const val AssistancePointer = "assistance.pointer"
         const val AssistanceInput = "assistance.input"
         const val ParticipantMedia = "participant.media"
+        const val AnnotationEmoticon = "annotation.emoticon"
     }
     object FeatureIds {
         const val ClassroomCore = "classroom.core"
@@ -48,6 +49,7 @@ object ContractProtocol {
         const val AppVersionUpdate = "app.version-update"
         const val ClassroomTrialLesson = "classroom.trial-lesson"
         const val AppApkDownloads = "app.apk-downloads"
+        const val ClassroomEmoticons = "classroom.emoticons"
     }
     /** Server error codes from contracts/openapi.json ErrorCode; compare exact values, never substrings. */
     object ErrorCodes {
@@ -222,6 +224,7 @@ object ContractProtocol {
         ContractFeature("app.version-update", "in-progress", 24, true, setOf("web", "android", "ios")),
         ContractFeature("classroom.trial-lesson", "in-progress", 25, true, setOf("web", "android", "ios")),
         ContractFeature("app.apk-downloads", "in-progress", 26, true, setOf("web", "android")),
+        ContractFeature("classroom.emoticons", "in-progress", 27, true, setOf("web", "android", "ios")),
     )
     private val commandFeatures: Map<String, String?> = mapOf(
         "lesson.start" to "classroom.lesson-modes",
@@ -260,6 +263,7 @@ object ContractProtocol {
         "assistance.pointer" to "meeting.remote-assistance",
         "assistance.input" to "meeting.remote-control",
         "participant.media" to "meeting.participant-controls",
+        "annotation.emoticon" to "classroom.emoticons",
     )
     private fun operation(method: String, input: String): ContractHttpOperation? {
         val route = input.substringBefore('?').trimEnd('/')

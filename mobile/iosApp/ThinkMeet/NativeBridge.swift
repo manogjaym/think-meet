@@ -101,6 +101,7 @@ final class NativeBridge: NSObject, IosNativeBridge, RoomDelegate, TrackDelegate
     }
     func closePictureInPicture() { onMain { self.pictureInPicture.close() } }
     @objc(showAssistancePointerX:y:) func showAssistancePointer(x: Double, y: Double) { onMain { self.pictureInPicture.showPointer(x: x, y: y) } }
+    @objc(showAssistanceEmoticonData:) func showAssistanceEmoticon(data: Data?) { onMain { self.pictureInPicture.showEmoticon(data) } }
     @objc(clearAssistancePointer) func clearAssistancePointer() { onMain { self.pictureInPicture.clearPointer() } }
 
     @MainActor private func disconnectMedia() async {

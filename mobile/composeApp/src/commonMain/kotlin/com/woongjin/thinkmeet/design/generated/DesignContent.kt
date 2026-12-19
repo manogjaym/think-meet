@@ -742,4 +742,9 @@ object DesignContent {
     const val TrialRowSummary = "앱 설치 없이 URL로 입장 · 한 번만"
     const val TrialShareSmsComingSoon = "문자 보내기 기능은 준비 중이에요. URL 복사를 이용해 주세요."
     const val TrialShareKakaoComingSoon = "카카오톡 공유 기능은 준비 중이에요. URL 복사를 이용해 주세요."
+    const val Emoticon = "이모티콘"
+    const val EmoticonStar = "별 눈 웃음"
+    const val EmoticonScore = "100점"
+    const val EmoticonClap = "박수"
+    const val EmoticonMedal = "금메달"
 }

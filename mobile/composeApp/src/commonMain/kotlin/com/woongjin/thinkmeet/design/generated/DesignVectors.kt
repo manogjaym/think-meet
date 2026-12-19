@@ -316,6 +316,12 @@ object DesignVectors {
             addPath(pathData = PathParser().parsePathString("M4 19V5").toNodes(), fill = null, stroke = SolidColor(Color.Black), strokeLineWidth = 1.8f, strokeLineCap = StrokeCap.Round, strokeLineJoin = StrokeJoin.Round)
         }.build()
     }
+    private val smile by lazy {
+        ImageVector.Builder(name = "smile", defaultWidth = 24.dp, defaultHeight = 24.dp, viewportWidth = 24f, viewportHeight = 24f).apply {
+            addPath(pathData = PathParser().parsePathString("M2.5 12a9.5 9.5 0 1 0 19 0a9.5 9.5 0 1 0 -19 0Z").toNodes(), fill = null, stroke = SolidColor(Color.Black), strokeLineWidth = 1.8f, strokeLineCap = StrokeCap.Round, strokeLineJoin = StrokeJoin.Round)
+            addPath(pathData = PathParser().parsePathString("M8 14a4.5 4.5 0 0 0 8 0M9 9v.6M15 9v.6").toNodes(), fill = null, stroke = SolidColor(Color.Black), strokeLineWidth = 1.8f, strokeLineCap = StrokeCap.Round, strokeLineJoin = StrokeJoin.Round)
+        }.build()
+    }
     fun icon(name: String): ImageVector = when (name) {
         "brand" -> brand
         "globe" -> globe
@@ -370,6 +376,7 @@ object DesignVectors {
         "menu" -> menu
         "logout" -> logout
         "book" -> book
+        "smile" -> smile
         else -> error("Unknown shared icon: $name")
     }
 }

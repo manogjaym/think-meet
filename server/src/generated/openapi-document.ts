@@ -6,7 +6,7 @@ export const OPENAPI_DOCUMENT = {
     "version": "1.0.0",
     "description": "Canonical REST schemas shared by NestJS, React and KMP. Socket.IO is defined in realtime.json."
   },
-  "x-contract-revision": 26,
+  "x-contract-revision": 27,
   "servers": [
     {
       "url": "/api/v1"
@@ -6086,6 +6086,48 @@ export const OPENAPI_DOCUMENT = {
         "required": [
           "folder",
           "files"
+        ]
+      },
+      "AnnotationEmoticon": {
+        "type": "object",
+        "x-feature": "classroom.emoticons",
+        "properties": {
+          "lessonId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "shareId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "star",
+              "score",
+              "clap",
+              "medal"
+            ]
+          }
+        },
+        "required": [
+          "lessonId",
+          "shareId",
+          "kind"
+        ]
+      },
+      "EmoticonAck": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "error": {
+            "$ref": "#/components/schemas/RealtimeError"
+          }
+        },
+        "required": [
+          "ok"
         ]
       }
     }

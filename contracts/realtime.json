@@ -48,6 +48,12 @@
       "direction": "server",
       "schema": "ParticipantMediaRequest",
       "feature": "meeting.participant-controls"
+    },
+    "annotation.emoticon": {
+      "direction": "bidirectional",
+      "schema": "AnnotationEmoticon",
+      "ack": "EmoticonAck",
+      "feature": "classroom.emoticons"
     }
   },
   "commands": {

@@ -26,6 +26,7 @@
     "저장소 루트: npm run verify 통과(공통 14건, 서버 단위 테스트 105건 — server/test/subject-storage.test.ts 포함, 웹 단위 테스트 40건 — web/test/lesson-schedule.test.mjs의 groupSubjectsByKind 및 주간 전체 일정 헬퍼 테스트 포함, 서버·웹 타입 검사, 웹 프로덕션 빌드).",
     "모바일: mobile/에서 JAVA_HOME=/usr/lib/jvm/java-17-openjdk-amd64 THINK_MEET_SERVER_ORIGIN=https://think-meet.local ./gradlew :composeApp:checkDesignTokens :composeApp:checkContracts :composeApp:testPlayStoreDebugUnitTest :composeApp:compilePlayStoreDebugKotlinAndroid :composeApp:compileBookpadDebugKotlinAndroid :composeApp:compileKotlinIosSimulatorArm64 통과(단위 테스트 89건 — LessonScheduleTest의 과목 그룹 및 주간 전체 일정 헬퍼 테스트 포함).",
     "저장소 루트: 변경 파일 목록으로 npm run shared:check -- --changed-files 통과.",
+    "웹 모달 오버레이 수정 후 web/에서 npm run typecheck 및 npm run build 통과(AllScheduleModal backdrop을 modal-backdrop으로 수정).",
     "미실행: 실제 PostgreSQL 마이그레이션 실행, 웹 브라우저 실화면 캡처, Android 에뮬레이터 런타임 화면 비교, iOS Xcode 빌드·실기기 실행, 원격 CI."
   ]
 }

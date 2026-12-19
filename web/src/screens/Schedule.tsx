@@ -192,7 +192,7 @@ function AllScheduleModal({ anchorDate, lessons, planned, editing = false, onClo
   const plannedLegend = editing ? copy.scheduleAllChanged : copy.scheduleAllPlanned
   const plannedLabel = editing ? copy.scheduleAllChanged : copy.scheduleAllNewLesson
   return (
-    <div className="dialog-backdrop all-schedule-backdrop" role="presentation" onClick={onClose}>
+    <div className="modal-backdrop all-schedule-backdrop" role="presentation" onClick={onClose}>
       <div className="all-schedule-dialog" role="dialog" aria-modal="true" aria-label={copy.scheduleAllTitle} onClick={event => event.stopPropagation()}>
         <div className="all-schedule-head">
           <h2>{copy.scheduleAllTitle}</h2>

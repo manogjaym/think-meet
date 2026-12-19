@@ -245,9 +245,6 @@ export function ApkDownloads() {
             <Chip tone="accent">APK 다운로드</Chip>
           </div>
           <h1>APK 다운로드 페이지</h1>
-          <p className="apk-muted">
-            비밀번호를 입력하면 S3에 저장된 Android APK를 내려받거나 직접 업로드할 수 있어요.
-          </p>
           <form className="apk-gate-form" onSubmit={event => void handleUnlock(event)}>
             <label className="field">
               <span>비밀번호</span>
@@ -291,7 +288,6 @@ export function ApkDownloads() {
                 <h1>APK 다운로드</h1>
                 <Chip tone="accent">S3 · {folder}</Chip>
               </div>
-              <p className="apk-muted">S3 저장소에서 Android APK를 내려받거나 새 APK 파일을 직접 업로드하세요.</p>
             </div>
           </div>
           <div className="apk-header-actions">
@@ -321,7 +317,6 @@ export function ApkDownloads() {
           <div className="apk-card-head">
             <div>
               <h2>APK 업로드</h2>
-              <p className="apk-muted">같은 이름의 파일이 있으면 최신 파일로 교체됩니다. (최대 500MiB)</p>
             </div>
           </div>
 
@@ -351,7 +346,6 @@ export function ApkDownloads() {
             ) : (
               <div className="apk-selected-summary">
                 <strong>APK 파일을 여기에 끌어다 놓거나 선택해 주세요</strong>
-                <span>.apk 파일만 업로드할 수 있어요</span>
               </div>
             )}
             <button
@@ -437,9 +431,6 @@ export function ApkDownloads() {
           <div className="apk-card-head">
             <div>
               <h2>저장된 APK 목록</h2>
-              <p className="apk-muted">
-                {loadingList ? "목록을 불러오는 중이에요…" : `총 ${files.length}개의 APK가 S3 ${folder} 폴더에 있어요.`}
-              </p>
             </div>
           </div>
 
@@ -447,7 +438,6 @@ export function ApkDownloads() {
             <div className="apk-empty">
               <Icon name="phone" size={28} />
               <strong>저장된 APK 파일이 아직 없어요</strong>
-              <p>위 업로드 영역에서 Android APK 파일을 올려 주세요.</p>
             </div>
           ) : (
             <ul className="apk-list">
@@ -492,7 +482,6 @@ export function ApkDownloads() {
         </section>
 
         <footer className="apk-footer">
-          <p>Android 기기에서는 다운로드 후 '출처를 알 수 없는 앱 설치'를 허용해 설치해 주세요.</p>
           <p className="app-version">{APP_VERSION_LABEL}</p>
         </footer>
       </div>

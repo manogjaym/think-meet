@@ -1,11 +1,11 @@
 // classroom.schedule: choose a member, make their 1:1 lessons (once or weekly), and change or cancel one lesson.
-import { useMemo, useState, type ReactNode } from "react"
+import { useEffect, useMemo, useState, type ReactNode } from "react"
 import { designContent as copy } from "../generated/design-content"
 import { call, displayLesson, type User } from "../lib/api"
 import { Chip, Confirm, Icon } from "../components/ui"
 import { REPEAT_WEEKDAYS, shortDate, weekdayOf } from "../lib/lessonRepeat"
-import { LESSON_MINUTES, conflictOf, defaultPlan, endTimeOf, freeTimes, instantOf, planConflicts, planDates, planProblem, planUntil, scheduleInput, type SchedulePlan } from "../lib/lessonSchedule"
-import { dateLabel, koreaDate, monthGrid } from "../lib/schedule"
+import { LESSON_MINUTES, conflictOf, defaultPlan, endTimeOf, freeTimes, groupSubjectsByKind, instantOf, lessonDurationMinutes, minuteRangesOverlap, minutesOfTime, planConflicts, planDates, planProblem, planUntil, scheduleInput, weekRangeLabel, weekScheduleHourRange, type PlannedScheduleSlot, type SchedulePlan } from "../lib/lessonSchedule"
+import { addDays, dateLabel, koreaDate, lessonsOn, monthGrid, weekDates, weekdayLabel } from "../lib/schedule"
 import "../schedule.css"
 import "../trial.css"
 
@@ -137,6 +137,126 @@ function PlanCalendar({ plan, dates, conflicts, month, onMonth, onPick }: { plan
   )
 }
 
+const ALL_SCHEDULE_ROW_HEIGHT = 54
+
+/** Weekly timetable modal showing existing booked lessons alongside the planned lesson(s) in dashed outlines. */
+function AllScheduleModal({ anchorDate, lessons, planned, editing = false, onClose }: {
+  anchorDate: string
+  lessons: Lesson[]
+  planned: PlannedScheduleSlot[]
+  editing?: boolean
+  onClose: () => void
+}) {
+  const [weekOffset, setWeekOffset] = useState(0)
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => { if (event.key === "Escape") onClose() }
+    window.addEventListener("keydown", onKey)
+    return () => window.removeEventListener("keydown", onKey)
+  }, [onClose])
+  const days = useMemo(() => weekDates(addDays(anchorDate, weekOffset * 7)), [anchorDate, weekOffset])
+  const columns = useMemo(() => days.map((dateISO, index) => {
+    const booked = lessonsOn(lessons, dateISO).map(lesson => {
+      const startMinutes = minutesOfTime(lesson.startTime)
+      return {
+        id: lesson.id,
+        time: lesson.startTime,
+        label: lesson.people,
+        trial: Boolean(lesson.trial),
+        occupies: lesson.status === "SCHEDULED" || lesson.status === "LIVE",
+        startMinutes,
+        endMinutes: startMinutes + lessonDurationMinutes(lesson),
+      }
+    })
+    const drafts = planned.filter(slot => slot.dateISO === dateISO)
+    const bookedWithOverlap = booked.map(item => ({
+      ...item,
+      overlapsDraft: item.occupies && drafts.some(slot => minuteRangesOverlap(slot.startMinutes, slot.endMinutes, item.startMinutes, item.endMinutes)),
+    }))
+    const draftsWithConflict = drafts.map(slot => ({
+      ...slot,
+      conflict: booked.some(item => item.occupies && minuteRangesOverlap(slot.startMinutes, slot.endMinutes, item.startMinutes, item.endMinutes)),
+    }))
+    return { dateISO, index, dayNumber: Number(dateISO.slice(8, 10)), weekday: weekdayLabel(dateISO), weekend: index > 4, booked: bookedWithOverlap, drafts: draftsWithConflict }
+  }), [days, lessons, planned])
+  const { startHour, endHour } = useMemo(
+    () => weekScheduleHourRange(columns.flatMap(col => [...col.booked, ...col.drafts])),
+    [columns],
+  )
+  const hours = useMemo(() => Array.from({ length: endHour - startHour }, (_, idx) => startHour + idx), [startHour, endHour])
+  const gridHeight = hours.length * ALL_SCHEDULE_ROW_HEIGHT
+  const topPx = (minutes: number) => ((minutes - startHour * 60) / 60) * ALL_SCHEDULE_ROW_HEIGHT
+  const heightPx = (startMinutes: number, endMinutes: number) => {
+    const clampedEnd = Math.min(endMinutes, endHour * 60)
+    return Math.max(36, ((clampedEnd - startMinutes) / 60) * ALL_SCHEDULE_ROW_HEIGHT)
+  }
+  const plannedLegend = editing ? copy.scheduleAllChanged : copy.scheduleAllPlanned
+  const plannedLabel = editing ? copy.scheduleAllChanged : copy.scheduleAllNewLesson
+  return (
+    <div className="dialog-backdrop all-schedule-backdrop" role="presentation" onClick={onClose}>
+      <div className="all-schedule-dialog" role="dialog" aria-modal="true" aria-label={copy.scheduleAllTitle} onClick={event => event.stopPropagation()}>
+        <div className="all-schedule-head">
+          <h2>{copy.scheduleAllTitle}</h2>
+          <div className="all-schedule-week-nav">
+            <button type="button" aria-label={copy.scheduleAllPrevWeek} onClick={() => setWeekOffset(offset => offset - 1)}>
+              <Icon name="back" size={16} />
+            </button>
+            <b>{weekRangeLabel(days)}</b>
+            <button type="button" aria-label={copy.scheduleAllNextWeek} onClick={() => setWeekOffset(offset => offset + 1)}>
+              <Icon name="chevron" size={16} />
+            </button>
+          </div>
+          <div className="all-schedule-legend" aria-label="일정 범례">
+            <span><i className="is-booked" />{copy.scheduleAllBooked}</span>
+            <span><i className="is-planned" />{plannedLegend}</span>
+          </div>
+          <button type="button" className="all-schedule-close" aria-label="닫기" onClick={onClose}>
+            <Icon name="close" size={18} />
+          </button>
+        </div>
+        <div className="all-schedule-scroll">
+          <div className="all-schedule-grid">
+            <div className="all-schedule-times" aria-hidden="true">
+              <span className="all-schedule-corner" />
+              {hours.map(hour => <span key={hour} style={{ height: ALL_SCHEDULE_ROW_HEIGHT }}>{String(hour).padStart(2, "0")}:00</span>)}
+            </div>
+            {columns.map(col => (
+              <div className={`all-schedule-day${col.weekend ? " is-weekend" : ""}`} key={col.dateISO}>
+                <div className="all-schedule-day-head">
+                  <b>{col.weekday}</b> <small>{col.dayNumber}</small>
+                </div>
+                <div className="all-schedule-col" style={{ height: gridHeight }}>
+                  {hours.map(hour => <i key={hour} className="all-schedule-hour-line" style={{ height: ALL_SCHEDULE_ROW_HEIGHT }} />)}
+                  {col.booked.map(item => (
+                    <div
+                      key={item.id}
+                      className={`all-schedule-event${item.trial ? " is-trial" : ""}${item.overlapsDraft ? " is-half-left" : ""}`}
+                      style={{ top: topPx(item.startMinutes), height: heightPx(item.startMinutes, item.endMinutes) }}
+                      title={`${item.time} ${item.label}`}
+                    >
+                      <b>{item.time}</b>
+                      <span>{item.label}</span>
+                    </div>
+                  ))}
+                  {col.drafts.map((slot, idx) => (
+                    <div
+                      key={`${slot.dateISO}-${slot.time}-${idx}`}
+                      className={`all-schedule-event is-planned${slot.conflict ? " is-conflict" : ""}`}
+                      style={{ top: topPx(slot.startMinutes), height: heightPx(slot.startMinutes, slot.endMinutes) }}
+                    >
+                      <b>{slot.time}</b>
+                      <span>{slot.conflict ? copy.scheduleAllConflict : plannedLabel}</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
+    </div>
+  )
+}
+
 /** `series` edits a member's existing weekly schedule (classroom.schedule-edit) instead of making a new one. */
 export type ScheduleSeries = { seriesId: string; plan: SchedulePlan; count: number }
 export function ScheduleForm({ student, lessons, onBack, onDone, series }: { student: User; lessons: Lesson[]; onBack: () => void; onDone: (notice: string) => void; series?: ScheduleSeries }) {
@@ -146,6 +266,7 @@ export function ScheduleForm({ student, lessons, onBack, onDone, series }: { stu
   const [skip, setSkip] = useState(false)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState("")
+  const [allScheduleOpen, setAllScheduleOpen] = useState(false)
   const update = (changes: Partial<SchedulePlan>) => {
     // Until repeat is turned on, the repeat weekday follows the chosen start date.
     setPlan(current => ({ ...current, ...changes, ...(changes.date && !current.repeat ? { weekdays: [weekdayOf(changes.date) ?? 1] } : {}) }))
@@ -169,6 +290,12 @@ export function ScheduleForm({ student, lessons, onBack, onDone, series }: { stu
   const until = planUntil(plan)
   const weekdayNames = REPEAT_WEEKDAYS.filter(item => plan.weekdays.includes(item.day)).map(item => item.label).join("·")
   const timeRange = `${plan.time} ~ ${endTimeOf(plan.time)}`
+  const subjectGroups = useMemo(() => groupSubjectsByKind(student.subjects), [student.subjects])
+  const hasSubjects = subjectGroups.paper.length > 0 || subjectGroups.digital.length > 0
+  const plannedSlots = useMemo<PlannedScheduleSlot[]>(() => {
+    const startMinutes = minutesOfTime(plan.time)
+    return kept.map(dateISO => ({ dateISO, time: plan.time, startMinutes, endMinutes: startMinutes + LESSON_MINUTES }))
+  }, [kept, plan.time])
   const submit = async () => {
     if (blocked || saving) return
     setSaving(true); setError("")
@@ -193,14 +320,41 @@ export function ScheduleForm({ student, lessons, onBack, onDone, series }: { stu
   return (
     <main className="schedule-page">
       <PageHead title={series ? fill(copy.scheduleEditTitle, { name: student.name }) : copy.scheduleFormTitle} onBack={onBack}>
-        {series && <span className="page-head-hint"><Icon name="alert" size={16} />{copy.scheduleEditHint}</span>}
+        <div className="page-head-actions">
+          {series && <span className="page-head-hint"><Icon name="alert" size={16} />{copy.scheduleEditHint}</span>}
+          <button type="button" className="all-schedule-button" onClick={() => setAllScheduleOpen(true)}>
+            <Icon name="calendar" size={18} />
+            {copy.scheduleAllButton}
+          </button>
+        </div>
       </PageHead>
+      {allScheduleOpen && (
+        <AllScheduleModal anchorDate={plan.date} lessons={lessons} planned={plannedSlots} onClose={() => setAllScheduleOpen(false)} />
+      )}
       {removing && series && <Confirm title={copy.scheduleDeleteTitle} copy={fill(copy.scheduleDeleteCopy, { count: series.count })}
         cancel={() => setRemoving(false)} confirm={() => void remove()} confirmText={copy.scheduleDelete} />}
       <form className="schedule-grid" onSubmit={event => { event.preventDefault(); void submit() }}>
         <div className="schedule-column">
           <section className="plan-card plan-member" aria-label={student.name}>
-            <b>{student.name}</b>
+            <div className="plan-member-info">
+              <b>{student.name}</b>
+              {hasSubjects && (
+                <dl className="plan-member-subjects">
+                  {subjectGroups.paper.length > 0 && (
+                    <div className="plan-member-subject-row">
+                      <dt className="plan-member-subject-kind is-paper">{copy.subjectKindPaper} :</dt>
+                      <dd className="plan-member-subject-names">{subjectGroups.paper.join(", ")}</dd>
+                    </div>
+                  )}
+                  {subjectGroups.digital.length > 0 && (
+                    <div className="plan-member-subject-row">
+                      <dt className="plan-member-subject-kind is-digital">{copy.subjectKindDigital} :</dt>
+                      <dd className="plan-member-subject-names">{subjectGroups.digital.join(", ")}</dd>
+                    </div>
+                  )}
+                </dl>
+              )}
+            </div>
             {!series && <button type="button" className="quiet-button" onClick={onBack}>{copy.scheduleChangeMember}</button>}
           </section>
           <section className="plan-card" aria-label={copy.scheduleSettings}>
@@ -290,6 +444,7 @@ export function LessonChange({ lesson, lessons, onBack, onDone }: { lesson: Less
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState("")
   const [cancelOpen, setCancelOpen] = useState(false)
+  const [allScheduleOpen, setAllScheduleOpen] = useState(false)
   const length = lesson.endsAt ? Date.parse(lesson.endsAt) - Date.parse(lesson.startsAt) : null
   const start = instantOf(date, time)
   const delta = start - Date.parse(lesson.startsAt)
@@ -306,6 +461,12 @@ export function LessonChange({ lesson, lessons, onBack, onDone }: { lesson: Less
   const range = (from: string) => length === null ? from : `${from} ~ ${endTimeOf(from)}`
   const idle = !changed, blocked = idle || Boolean(conflict)
   const label = saving ? copy.changeSubmitting : idle ? copy.changeSubmitIdle : conflict ? copy.changeSubmitConflict : copy.changeSubmit
+  const otherLessons = useMemo(() => lessons.filter(item => !ignore.includes(item.id)), [lessons, ignore])
+  const plannedSlots = useMemo<PlannedScheduleSlot[]>(() => {
+    const startMinutes = minutesOfTime(time)
+    const duration = length === null ? LESSON_MINUTES : Math.max(1, Math.round(length / 60_000))
+    return moving.map(item => ({ dateISO: koreaDate(Date.parse(item.startsAt) + delta), time, startMinutes, endMinutes: startMinutes + duration }))
+  }, [moving, delta, time, length])
   const choose = (next: { date?: string; time?: string }) => { if (next.date) { setDate(next.date); if (next.date !== lesson.dateISO) setScope("ONE") } if (next.time) setTime(next.time); setError("") }
   const save = async () => {
     if (blocked || saving) return
@@ -317,7 +478,18 @@ export function LessonChange({ lesson, lessons, onBack, onDone }: { lesson: Less
   }
   return (
     <main className="schedule-page">
-      <PageHead title={copy.changeTitle} onBack={onBack}><Chip>{lesson.people} · {dateLabel(lesson.dateISO)} {lesson.startTime}</Chip></PageHead>
+      <PageHead title={copy.changeTitle} onBack={onBack}>
+        <Chip>{lesson.people} · {dateLabel(lesson.dateISO)} {lesson.startTime}</Chip>
+        <div className="page-head-actions">
+          <button type="button" className="all-schedule-button" onClick={() => setAllScheduleOpen(true)}>
+            <Icon name="calendar" size={18} />
+            {copy.scheduleAllButton}
+          </button>
+        </div>
+      </PageHead>
+      {allScheduleOpen && (
+        <AllScheduleModal anchorDate={date} lessons={otherLessons} planned={plannedSlots} editing onClose={() => setAllScheduleOpen(false)} />
+      )}
       <form className="schedule-grid" onSubmit={event => { event.preventDefault(); void save() }}>
         <div className="schedule-column">
           <section className="plan-card" aria-label={copy.changeWhen}>

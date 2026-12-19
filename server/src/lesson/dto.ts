@@ -1,8 +1,12 @@
 import { publicUser, type Database } from '../auth'
-import type { AssistanceSession, LessonInstruction, Material, PrivateLesson } from '../generated/contracts'
+import type { AssistanceSession, LessonInstruction, Material, PrivateLesson, SubjectKind, TeacherSubject } from '../generated/contracts'
 import type { Share } from '../types'
 
-export const subjectSelect = { id: true, name: true } as const
+export const subjectSelect = { id: true, name: true, kind: true } as const
+
+export function subjectDto(subject: { id: string; name: string; kind?: SubjectKind | null }): TeacherSubject {
+  return { id: subject.id, name: subject.name, ...(subject.kind ? { kind: subject.kind } : {}) }
+}
 
 /** Public lesson view: people, schedule, attendance and live participants. */
 export async function lessonDto(db: Database, lesson: any) {
@@ -16,7 +20,7 @@ export async function lessonDto(db: Database, lesson: any) {
   return {
     id: lesson.id, title: lesson.title, description: lesson.description, accessMode: lesson.accessMode || 'INVITE_ONLY', teacher: publicUser(teacher),
     ...(lesson.isTrial ? { trial: true } : {}),
-    ...(lesson.subject ? { subject: lesson.subject } : {}),
+    ...(lesson.subject ? { subject: subjectDto(lesson.subject) } : {}),
     ...(instruction && { instruction }),
     students: users.filter(user => user.id !== lesson.teacherId).map(publicUser),
     startsAt: lesson.startsAt.toISOString(), endsAt: lesson.endsAt?.toISOString() || null, status: lesson.status, code: lesson.code,
@@ -32,7 +36,7 @@ export type LessonDto = Awaited<ReturnType<typeof lessonDto>>
 export function materialDto(material: any): Material {
   return {
     id: material.id, name: material.name, type: material.kind, size: material.size, duration: material.duration ?? undefined, pages: material.pages ?? undefined, createdAt: material.createdAt.toISOString(),
-    ...(material.subject ? { subject: { id: material.subject.id, name: material.subject.name } } : {}),
+    ...(material.subject ? { subject: subjectDto(material.subject) } : {}),
   }
 }
 

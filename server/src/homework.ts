@@ -9,7 +9,7 @@ import { image, normalizeClassNoteImage, worksheetMonth } from './class-notes'
 import { ApiError } from './errors'
 import type { ClassNoteImage, ClassNoteLesson, Homework as HomeworkDto, HomeworkMarking, HomeworkStudent, HomeworkTarget } from './generated/contracts'
 import { Lessons } from './lessons'
-import { subjectSelect } from './lesson/dto'
+import { subjectDto, subjectSelect } from './lesson/dto'
 import { Materials } from './materials'
 import type { PublicUser } from './types'
 
@@ -38,7 +38,7 @@ export function groupHomework(rows: Row[], names: Map<string, string>, forStuden
     const visible = (row: Row) => row.correction && !(forStudent && row.correction.draft) ? row.correction : null
     return {
       id, studentId: first.authorId, studentName: names.get(first.authorId) ?? '학생', teacherName: names.get(first.lesson.teacherId) ?? '선생님',
-      ...(first.subject ? { subject: { id: first.subject.id, name: first.subject.name } } : {}),
+      ...(first.subject ? { subject: subjectDto(first.subject) } : {}),
       submittedAt: first.createdAt.toISOString(),
       status: pages.some(row => row.correction && !row.correction.draft) ? 'marked' as const : 'submitted' as const,
       pages: pages.map(row => ({ id: row.id, original: image(row), correction: visible(row) ? image(visible(row)!) : null, draft: !forStudent && Boolean(row.correction?.draft) })),
@@ -116,13 +116,13 @@ export class Homework {
       where: { teacherId: lesson.teacherId, subjectId: { not: null }, status: { in: ['LIVE', 'ENDED'] }, members: { some: { userId: user.id } } },
       select: { subject: { select: subjectSelect } }, orderBy: [{ endedAt: 'desc' }, { startsAt: 'desc' }], take: 200,
     })
-    const subjects = new Map<string, { id: string; name: string }>()
-    if (lesson.subject) subjects.set(lesson.subject.id, { id: lesson.subject.id, name: lesson.subject.name })
-    for (const row of learned) if (row.subject && !subjects.has(row.subject.id)) subjects.set(row.subject.id, { id: row.subject.id, name: row.subject.name })
+    const subjects = new Map<string, ReturnType<typeof subjectDto>>()
+    if (lesson.subject) subjects.set(lesson.subject.id, subjectDto(lesson.subject))
+    for (const row of learned) if (row.subject && !subjects.has(row.subject.id)) subjects.set(row.subject.id, subjectDto(row.subject))
     const names = await this.names([lesson.teacherId, ...selectable.map(row => row.teacherId)])
     const toLessonDto = (row: typeof lesson): ClassNoteLesson => ({
       id: row.id, title: row.title, startsAt: row.startsAt.toISOString(), teacherName: names.get(row.teacherId) ?? '선생님',
-      ...(row.subject ? { subject: { id: row.subject.id, name: row.subject.name } } : {}),
+      ...(row.subject ? { subject: subjectDto(row.subject) } : {}),
     })
     return {
       teacherName: names.get(lesson.teacherId) ?? '선생님',

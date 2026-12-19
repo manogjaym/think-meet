@@ -92,11 +92,17 @@ model ParentStudent {
   @@id([parentId, studentId])
   @@index([studentId])
 }
+enum SubjectKind {
+  paper
+  digital
+}
+
 model TeacherSubject {
   id String @id @default(uuid()) @db.Uuid
   teacherId String @db.Uuid
   teacher User @relation(fields: [teacherId], references: [id], onDelete: Cascade)
   name String
+  kind SubjectKind @default(paper)
   lessons Lesson[]
   materials Material[]
   noteImages ClassNoteImage[]

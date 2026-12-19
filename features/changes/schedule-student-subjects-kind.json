@@ -1,0 +1,31 @@
+{
+  "id": "schedule-student-subjects-kind",
+  "summary": "과목에 지면(paper)·디지털(digital) 종류(SubjectKind)를 추가해 화상 수업 만들기 학생 카드에 수강 과목을 지면·디지털로 구분 표시하고, 화상 수업 만들기·수업 변경 화면 상단 오른쪽에 '내 전체 일정 보기' 버튼과 주간 시간표 팝업을 구현했습니다. 팝업은 기존 잡힌 수업과 이번에 설정한 수업(점선 테두리, 겹침 시 좌우 분할 및 빨간 점선 '겹쳐요')을 주간 시간표로 보여 주며 이전·다음 주로 이동할 수 있습니다.",
+  "scope": "shared",
+  "featureIds": [
+    "classroom.schedule",
+    "classroom.subjects"
+  ],
+  "platforms": {
+    "server": {
+      "status": "implemented"
+    },
+    "web": {
+      "status": "implemented"
+    },
+    "android": {
+      "status": "implemented"
+    },
+    "ios": {
+      "status": "implemented",
+      "reason": "Android와 같은 공통 KMP Compose 코드(ui/LessonSchedule.kt, ui/ScheduleScreens.kt)를 사용합니다. Linux 환경이라 Kotlin/Native 컴파일(compileKotlinIosSimulatorArm64)까지만 확인했고 Xcode 빌드·실행은 수행하지 않았습니다."
+    }
+  },
+  "verification": [
+    "저장소 루트: npm run shared:generate, node design/scripts/generate.mjs --check, node --test design/test/*.test.mjs 통과(5건).",
+    "저장소 루트: npm run verify 통과(공통 14건, 서버 단위 테스트 105건 — server/test/subject-storage.test.ts 포함, 웹 단위 테스트 40건 — web/test/lesson-schedule.test.mjs의 groupSubjectsByKind 및 주간 전체 일정 헬퍼 테스트 포함, 서버·웹 타입 검사, 웹 프로덕션 빌드).",
+    "모바일: mobile/에서 JAVA_HOME=/usr/lib/jvm/java-17-openjdk-amd64 THINK_MEET_SERVER_ORIGIN=https://think-meet.local ./gradlew :composeApp:checkDesignTokens :composeApp:checkContracts :composeApp:testPlayStoreDebugUnitTest :composeApp:compilePlayStoreDebugKotlinAndroid :composeApp:compileBookpadDebugKotlinAndroid :composeApp:compileKotlinIosSimulatorArm64 통과(단위 테스트 89건 — LessonScheduleTest의 과목 그룹 및 주간 전체 일정 헬퍼 테스트 포함).",
+    "저장소 루트: 변경 파일 목록으로 npm run shared:check -- --changed-files 통과.",
+    "미실행: 실제 PostgreSQL 마이그레이션 실행, 웹 브라우저 실화면 캡처, Android 에뮬레이터 런타임 화면 비교, iOS Xcode 빌드·실기기 실행, 원격 CI."
+  ]
+}

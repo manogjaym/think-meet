@@ -17,13 +17,13 @@ import { Materials } from './materials'
 import type { PublicUser, Share } from './types'
 import { readShare } from './lesson/share'
 import { assertPrivateViewer } from './lesson/private-lesson'
-import { subjectSelect } from './lesson/dto'
+import { subjectDto, subjectSelect } from './lesson/dto'
 
 export const CLASS_NOTE_IMAGE_LIMIT = 10 * 1024 * 1024
 const run = promisify(execFile)
 const uuid = z.string().uuid()
 const withSubject = { subject: { select: subjectSelect } } as const
-type Subject = { id: string; name: string } | null
+type Subject = Parameters<typeof subjectDto>[0] | null
 const ordered = [{ createdAt: 'desc' }, { id: 'desc' }] satisfies Prisma.ClassNoteImageOrderByWithRelationInput[]
 const captureInput = z.object({ shareId: uuid, admissionId: uuid, page: z.coerce.number().int().positive() })
 const unavailable = () => new ApiError('NOT_FOUND', '수업 노트에서 항목을 찾을 수 없어요.', 404)
@@ -89,7 +89,7 @@ export class ClassNotes {
   private lessonDto(lesson: Lesson, names: Map<string, string>, subject: Subject): ClassNoteLesson {
     return {
       id: lesson.id, title: lesson.title, startsAt: lesson.startsAt.toISOString(), teacherName: names.get(lesson.teacherId) ?? '선생님',
-      ...(subject ? { subject: { id: subject.id, name: subject.name } } : {}),
+      ...(subject ? { subject: subjectDto(subject) } : {}),
     }
   }
 

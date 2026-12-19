@@ -3226,6 +3226,13 @@ export const OPENAPI_DOCUMENT = {
           "guest": {
             "type": "boolean",
             "description": "무료체험 링크로 참여한 비회원 게스트 계정 여부(classroom.trial-lesson)"
+          },
+          "subjects": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TeacherSubject"
+            },
+            "description": "담당 학생 목록(GET /students)에서 반환하는 학생 수강 과목(지면·디지털 종류 포함)"
           }
         },
         "required": [
@@ -3275,6 +3282,13 @@ export const OPENAPI_DOCUMENT = {
           "leftAt"
         ]
       },
+      "SubjectKind": {
+        "type": "string",
+        "enum": [
+          "paper",
+          "digital"
+        ]
+      },
       "TeacherSubject": {
         "type": "object",
         "properties": {
@@ -3284,6 +3298,10 @@ export const OPENAPI_DOCUMENT = {
           },
           "name": {
             "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/SubjectKind",
+            "description": "과목 종류: paper(지면) 또는 digital(디지털)"
           }
         },
         "required": [

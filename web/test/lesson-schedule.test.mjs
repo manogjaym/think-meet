@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import test from "node:test"
-import { conflictOf, defaultPlan, endTimeOf, freeTimes, instantOf, planConflicts, planDates, planProblem, planUntil, scheduleInput } from "../src/lib/lessonSchedule.ts"
+import { conflictOf, defaultPlan, endTimeOf, freeTimes, groupSubjectsByKind, instantOf, lessonDurationMinutes, minuteRangesOverlap, minutesOfTime, planConflicts, planDates, planProblem, planUntil, scheduleInput, weekRangeLabel, weekScheduleHourRange } from "../src/lib/lessonSchedule.ts"
 
 // 2030-01-07 is a Monday.
 const lesson = (id, date, time, minutes = 40, status = "SCHEDULED") => {
@@ -50,4 +50,31 @@ test("a plan that cannot be saved says why, while earlier times are allowed", ()
   assert.equal(planProblem(plan({ repeat: true, until: "2030-01-08" }), now), "until")
   assert.equal(planProblem(plan({ repeat: true, weekdays: [1], until: "2030-01-10" }), now), "empty")
   assert.equal(planProblem(plan({ repeat: true, weekdays: [1, 2, 3, 4, 5, 6, 7], until: "2030-04-30" }), now), "limit")
+})
+
+test("student subjects are grouped into paper and digital lists in order", () => {
+  assert.deepEqual(groupSubjectsByKind(undefined), { paper: [], digital: [] })
+  assert.deepEqual(
+    groupSubjectsByKind([
+      { name: "바로셈", kind: "paper" },
+      { name: "국어", kind: "digital" },
+      { name: "바로독해", kind: "paper" },
+      { name: "수학", kind: "digital" },
+      { name: "  ", kind: "digital" },
+      { name: "기타" },
+    ]),
+    { paper: ["바로셈", "바로독해", "기타"], digital: ["국어", "수학"] },
+  )
+})
+
+test("weekly all-schedule helpers format week ranges, expand hours and detect overlaps", () => {
+  assert.equal(weekRangeLabel(["2026-12-07", "2026-12-13"]), "12월 7일 ~ 13일")
+  assert.equal(weekRangeLabel(["2026-12-28", "2027-01-03"]), "12월 28일 ~ 1월 3일")
+  assert.equal(minutesOfTime("16:30"), 990)
+  assert.equal(minuteRangesOverlap(960, 1000, 1000, 1040), false)
+  assert.equal(minuteRangesOverlap(960, 1000, 990, 1030), true)
+  assert.deepEqual(weekScheduleHourRange([]), { startHour: 14, endHour: 22 })
+  assert.deepEqual(weekScheduleHourRange([{ startMinutes: 570, endMinutes: 610 }, { startMinutes: 1320, endMinutes: 1360 }]), { startHour: 9, endHour: 23 })
+  assert.equal(lessonDurationMinutes(lesson("a", "2030-01-09", "16:00", 50)), 50)
+  assert.equal(lessonDurationMinutes(lesson("b", "2030-01-09", "16:00", null)), 40)
 })

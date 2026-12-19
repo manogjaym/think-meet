@@ -3,6 +3,7 @@ package com.woongjin.thinkmeet.ui
 import com.woongjin.thinkmeet.data.Lesson
 import com.woongjin.thinkmeet.data.LessonScheduleInput
 import com.woongjin.thinkmeet.data.LessonScheduleRepeat
+import com.woongjin.thinkmeet.data.TeacherSubject
 import com.woongjin.thinkmeet.data.User
 import com.woongjin.thinkmeet.design.generated.DesignContent
 import kotlinx.datetime.DateTimeUnit
@@ -141,3 +142,62 @@ internal fun initialOf(name: String): String {
 /** Korean names first, then Latin, each in dictionary order. */
 internal val ByMemberName: Comparator<User> = compareBy<User> { initialOf(it.name) == LatinInitial }
     .thenBy(String.CASE_INSENSITIVE_ORDER) { it.name }.thenBy { it.name }
+
+internal data class GroupedSubjects(val paper: List<String>, val digital: List<String>)
+
+/** Splits a student's enrolled subjects into 지면(paper) and 디지털(digital) name lists (web: groupSubjectsByKind). */
+internal fun groupSubjectsByKind(subjects: List<TeacherSubject>?): GroupedSubjects {
+    val paper = mutableListOf<String>()
+    val digital = mutableListOf<String>()
+    for (subject in subjects.orEmpty()) {
+        val name = subject.name.trim()
+        if (name.isEmpty()) continue
+        if (subject.kind == "digital") digital.add(name) else paper.add(name)
+    }
+    return GroupedSubjects(paper, digital)
+}
+
+internal const val WeekScheduleDefaultStartHour = 14
+internal const val WeekScheduleDefaultEndHour = 22
+
+internal data class PlannedScheduleSlot(
+    val date: LocalDate,
+    val time: String,
+    val startMinutes: Int,
+    val endMinutes: Int,
+)
+
+/** Converts HH:mm to minutes since midnight (0..1439). */
+internal fun minutesOfTime(time: String): Int = minutesOf(time)
+
+/** Formats Monday..Sunday dates as "12월 7일 ~ 13일" or "12월 28일 ~ 1월 3일" (web: weekRangeLabel). */
+internal fun weekRangeLabel(days: List<LocalDate>): String {
+    if (days.isEmpty()) return ""
+    val first = days.first()
+    val last = days.last()
+    return if (first.month == last.month) "${first.month.number}월 ${first.day}일 ~ ${last.day}일"
+    else "${first.month.number}월 ${first.day}일 ~ ${last.month.number}월 ${last.day}일"
+}
+
+/** True when two minute intervals overlap; touching ends do not overlap. */
+internal fun minuteRangesOverlap(startA: Int, endA: Int, startB: Int, endB: Int): Boolean =
+    startA < endB && startB < endA
+
+/** Visible hour bounds of the weekly schedule modal (default 14..22), expanding to fit every block in the week. */
+internal fun weekScheduleHourRange(blocks: List<Pair<Int, Int>>): Pair<Int, Int> {
+    var startHour = WeekScheduleDefaultStartHour
+    var endHour = WeekScheduleDefaultEndHour
+    for ((startMinutes, endMinutes) in blocks) {
+        startHour = minOf(startHour, maxOf(0, startMinutes / 60))
+        endHour = maxOf(endHour, minOf(24, (endMinutes + 59) / 60))
+    }
+    return startHour to endHour
+}
+
+/** Duration in minutes of a lesson; open-ended or invalid lengths fall back to 40 minutes. */
+internal fun lessonDurationMinutes(lesson: Lesson): Int {
+    val start = instant(lesson.startsAt) ?: return LessonMinutes
+    val end = lesson.endsAt?.let(::instant) ?: return LessonMinutes
+    val diff = ((end - start).inWholeSeconds / 60.0).toInt()
+    return if (diff > 0) diff else LessonMinutes
+}

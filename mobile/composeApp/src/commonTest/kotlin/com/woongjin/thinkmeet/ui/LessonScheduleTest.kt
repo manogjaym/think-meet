@@ -3,6 +3,7 @@ package com.woongjin.thinkmeet.ui
 import com.woongjin.thinkmeet.data.Lesson
 import com.woongjin.thinkmeet.data.LessonScheduleInput
 import com.woongjin.thinkmeet.data.LessonScheduleRepeat
+import com.woongjin.thinkmeet.data.TeacherSubject
 import com.woongjin.thinkmeet.data.User
 import kotlinx.datetime.LocalDate
 import kotlin.test.Test
@@ -71,5 +72,30 @@ class LessonScheduleTest {
         assertEquals(listOf("ㄱ", "ㄱ", "ㅅ", LatinInitial, ""), listOf("김민준", " 까치", "쏭", "amy", "1반").map(::initialOf))
         val names = listOf("Zoe", "최하은", "amy", "김민준", "박지후").map { User(it, it, it, "student") }
         assertEquals(listOf("김민준", "박지후", "최하은", "amy", "Zoe"), names.sortedWith(ByMemberName).map { it.name })
+    }
+
+    @Test fun studentSubjectsAreGroupedIntoPaperAndDigitalListsInOrder() {
+        assertEquals(GroupedSubjects(emptyList(), emptyList()), groupSubjectsByKind(null))
+        val subjects = listOf(
+            TeacherSubject("1", "바로셈", "paper"),
+            TeacherSubject("2", "국어", "digital"),
+            TeacherSubject("3", "바로독해", "paper"),
+            TeacherSubject("4", "수학", "digital"),
+            TeacherSubject("5", "  ", "digital"),
+            TeacherSubject("6", "기타"),
+        )
+        assertEquals(GroupedSubjects(listOf("바로셈", "바로독해", "기타"), listOf("국어", "수학")), groupSubjectsByKind(subjects))
+    }
+
+    @Test fun weeklyAllScheduleHelpersFormatWeekRangesExpandHoursAndDetectOverlaps() {
+        assertEquals("12월 7일 ~ 13일", weekRangeLabel(listOf(day("2026-12-07"), day("2026-12-13"))))
+        assertEquals("12월 28일 ~ 1월 3일", weekRangeLabel(listOf(day("2026-12-28"), day("2027-01-03"))))
+        assertEquals(990, minutesOfTime("16:30"))
+        assertEquals(false, minuteRangesOverlap(960, 1000, 1000, 1040))
+        assertEquals(true, minuteRangesOverlap(960, 1000, 990, 1030))
+        assertEquals(14 to 22, weekScheduleHourRange(emptyList()))
+        assertEquals(9 to 23, weekScheduleHourRange(listOf(570 to 610, 1320 to 1360)))
+        assertEquals(50, lessonDurationMinutes(lesson("a", "2030-01-09", "16:00", 50)))
+        assertEquals(40, lessonDurationMinutes(lesson("b", "2030-01-09", "16:00", null)))
     }
 }

@@ -18,6 +18,8 @@ data class User(
     val role: Role,
     @EncodeDefault(EncodeDefault.Mode.NEVER)
     val guest: Boolean? = null,
+    @EncodeDefault(EncodeDefault.Mode.NEVER)
+    val subjects: List<TeacherSubject>? = null,
 ) {
     val isTeacher: Boolean get() = role == "teacher"
     /** meeting.observer: admin and parent accounts only watch lessons. */
@@ -37,10 +39,14 @@ data class Attendance(
     val leftAt: String? = null,
 )
 
+typealias SubjectKind = String
+
 @Serializable
 data class TeacherSubject(
     val id: String,
     val name: String,
+    @EncodeDefault(EncodeDefault.Mode.NEVER)
+    val kind: SubjectKind? = null,
 )
 
 @Serializable

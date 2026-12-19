@@ -2,6 +2,7 @@
 // The screens use this for guidance; the server (server/src/lesson-schedule.ts) decides with the same rules.
 import { MAX_SERIES_LESSONS, repeatDates, weekdayOf } from "./lessonRepeat.ts"
 import { addDays, koreaDate } from "./schedule.ts"
+import type { TeacherSubject } from "../generated/contracts.ts"
 
 export const LESSON_MINUTES = 40
 const LESSON_MS = LESSON_MINUTES * 60_000
@@ -103,4 +104,73 @@ export function scheduleInput(plan: SchedulePlan, studentId: string, skipConflic
     studentId, startsAt: new Date(instantOf(plan.date, plan.time)).toISOString(), skipConflicts,
     repeat: plan.repeat ? { weekdays: [...plan.weekdays].sort(), until: planUntil(plan) } : null,
   }
+}
+
+export type GroupedSubjects = {
+  paper: string[]
+  digital: string[]
+}
+
+/** Splits a student's enrolled subjects into 지면(paper) and 디지털(digital) name lists. */
+export function groupSubjectsByKind(subjects?: readonly Pick<TeacherSubject, "name" | "kind">[]): GroupedSubjects {
+  const paper: string[] = []
+  const digital: string[] = []
+  for (const subject of subjects ?? []) {
+    const name = subject.name.trim()
+    if (!name) continue
+    if (subject.kind === "digital") digital.push(name)
+    else paper.push(name)
+  }
+  return { paper, digital }
+}
+
+export const WEEK_SCHEDULE_DEFAULT_START_HOUR = 14
+export const WEEK_SCHEDULE_DEFAULT_END_HOUR = 22
+
+export type PlannedScheduleSlot = {
+  dateISO: string
+  time: string
+  startMinutes: number
+  endMinutes: number
+}
+
+/** Converts HH:mm to minutes since midnight (0..1439). */
+export function minutesOfTime(time: string) {
+  const [hour, minute] = time.split(":").map(Number)
+  return hour * 60 + minute
+}
+
+/** Formats Monday..Sunday ISO dates as "12월 7일 ~ 13일" or "12월 28일 ~ 1월 3일". */
+export function weekRangeLabel(days: readonly string[]) {
+  if (!days.length) return ""
+  const first = days[0], last = days[days.length - 1]
+  const startMonth = Number(first.slice(5, 7)), startDay = Number(first.slice(8, 10))
+  const endMonth = Number(last.slice(5, 7)), endDay = Number(last.slice(8, 10))
+  return startMonth === endMonth
+    ? `${startMonth}월 ${startDay}일 ~ ${endDay}일`
+    : `${startMonth}월 ${startDay}일 ~ ${endMonth}월 ${endDay}일`
+}
+
+/** True when two minute intervals overlap; touching ends do not overlap. */
+export const minuteRangesOverlap = (startA: number, endA: number, startB: number, endB: number) =>
+  startA < endB && startB < endA
+
+/** Visible hour bounds of the weekly schedule modal (default 14..22), expanding to fit every block in the week. */
+export function weekScheduleHourRange(
+  blocks: readonly { startMinutes: number; endMinutes: number }[],
+): { startHour: number; endHour: number } {
+  let startHour = WEEK_SCHEDULE_DEFAULT_START_HOUR
+  let endHour = WEEK_SCHEDULE_DEFAULT_END_HOUR
+  for (const block of blocks) {
+    startHour = Math.min(startHour, Math.max(0, Math.floor(block.startMinutes / 60)))
+    endHour = Math.max(endHour, Math.min(24, Math.ceil(block.endMinutes / 60)))
+  }
+  return { startHour, endHour }
+}
+
+/** Duration in minutes of a lesson; open-ended or invalid lengths fall back to 40 minutes. */
+export function lessonDurationMinutes(lesson: Pick<BusyLesson, "startsAt" | "endsAt">) {
+  if (!lesson.endsAt) return LESSON_MINUTES
+  const diff = Math.round((Date.parse(lesson.endsAt) - Date.parse(lesson.startsAt)) / 60_000)
+  return diff > 0 ? diff : LESSON_MINUTES
 }

@@ -92,6 +92,15 @@ export const designContent = {
   "scheduleMake": "수업 만들기",
   "scheduleFormTitle": "화상 수업 만들기",
   "scheduleChangeMember": "회원 바꾸기",
+  "scheduleAllButton": "내 전체 일정 보기",
+  "scheduleAllTitle": "내 전체 일정",
+  "scheduleAllPrevWeek": "이전 주",
+  "scheduleAllNextWeek": "다음 주",
+  "scheduleAllBooked": "잡힌 수업",
+  "scheduleAllPlanned": "만들 수업",
+  "scheduleAllChanged": "바꿀 시간",
+  "scheduleAllNewLesson": "새 수업",
+  "scheduleAllConflict": "겹쳐요",
   "scheduleSettings": "수업 설정",
   "scheduleStartDate": "시작일",
   "scheduleStartTime": "시작 시간",
@@ -209,6 +218,8 @@ export const designContent = {
   "lessonRepeatCreated": "반복 수업 {count}개를 예약했어요.",
   "subjectUnclassified": "미분류",
   "subjectAll": "전체 과목",
+  "subjectKindPaper": "지면",
+  "subjectKindDigital": "디지털",
   "meetingEnter": "화상미팅 입장",
   "meetingWaitForTeacher": "선생님이 화상미팅에 입장할 때까지 잠시 기다려 주세요.",
   "meetingLessonClassroom": "수업방 모드",
@@ -798,6 +809,7 @@ export const screenContract = {
     "native": "mobile/composeApp/src/commonMain/kotlin/com/woongjin/thinkmeet/ui/ScheduleScreens.kt",
     "sections": [
       "page-header-with-back",
+      "all-schedule-button-and-weekly-modal",
       "member-search-and-initial-filter",
       "member-card-grid",
       "member-card-and-settings-card",
@@ -816,7 +828,7 @@ export const screenContract = {
       "layout.homeWide",
       "layout.rootNavigationMobile"
     ],
-    "interaction": "layout.homeWide보다 넓으면 설정을 왼쪽, 요약을 오른쪽에 두고 그 이하에서는 한 칸으로 쌓습니다. 저장 버튼은 저장할 수 없는 이유(요일 없음·지난 시간·겹침)를 문구로 보여 주며 비활성화합니다. 한 번만 만드는 수업이 겹치면 빨간 안내와 비어 있는 시간을, 반복 일부가 겹치면 목록과 '겹치는 N회는 빼고 만들기'를 보여 줍니다. 달력의 날짜를 누르면 시작일이 바뀝니다. 수업 변경의 '이번 수업부터 앞으로 모두'는 같은 반복 일정에 이후 수업이 있을 때만 보이고 날짜를 바꾸면 고를 수 없습니다. 저장·취소 후에는 수업 일정으로 돌아가 짧은 안내를 띄웁니다. 회원 · 출결의 '스케줄 수정'으로 열면 제목이 '{이름} · 화상 스케줄 수정'이 되고 '다음 수업부터 바뀌어요' 안내를 붙이며, 회원 바꾸기를 없애고 반복 스위치를 켠 채 고정합니다. 저장 버튼 위에 '스케줄 삭제'(확인 창)를 두고, 저장·삭제 후에는 그 회원의 출결 탭으로 돌아갑니다."
+    "interaction": "layout.homeWide보다 넓으면 설정을 왼쪽, 요약을 오른쪽에 두고 그 이하에서는 한 칸으로 쌓습니다. 회원 카드에는 선택한 학생 이름과 지면(color.subjectPaperLabel)·디지털(color.subjectDigitalLabel)로 구분한 수강 과목 목록을 보여 줍니다. 수업 만들기·수업 변경 화면 상단 오른쪽의 '내 전체 일정 보기' 버튼을 누르면 주간 시간표 팝업이 열려 기존 잡힌 수업과 이번에 설정한 수업(점선, 겹침 시 빨간 점선)을 함께 확인하고 이전·다음 주로 이동할 수 있습니다. 저장 버튼은 저장할 수 없는 이유(요일 없음·지난 시간·겹침)를 문구로 보여 주며 비활성화합니다. 한 번만 만드는 수업이 겹치면 빨간 안내와 비어 있는 시간을, 반복 일부가 겹치면 목록과 '겹치는 N회는 빼고 만들기'를 보여 줍니다. 달력의 날짜를 누르면 시작일이 바뀝니다. 수업 변경의 '이번 수업부터 앞으로 모두'는 같은 반복 일정에 이후 수업이 있을 때만 보이고 날짜를 바꾸면 고를 수 없습니다. 저장·취소 후에는 수업 일정으로 돌아가 짧은 안내를 띄웁니다. 회원 · 출결의 '스케줄 수정'으로 열면 제목이 '{이름} · 화상 스케줄 수정'이 되고 '다음 수업부터 바뀌어요' 안내를 붙이며, 회원 바꾸기를 없애고 반복 스위치를 켠 채 고정합니다. 저장 버튼 위에 '스케줄 삭제'(확인 창)를 두고, 저장·삭제 후에는 그 회원의 출결 탭으로 돌아갑니다."
   },
   "prejoin": {
     "web": "web/src/screens/Join.tsx",

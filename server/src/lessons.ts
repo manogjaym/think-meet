@@ -10,7 +10,7 @@ import { AssistanceSessions, type AssistanceBinding, type AssistanceCommandConte
 import { LessonRealtime } from './realtime-port'
 import { assertLessonAccess, assertObserverAccess, isObserver, observedChildren, observerIdentity, observerUserId } from './lesson/access'
 import { commandContext, commandHandler } from './lesson/commands'
-import { lessonDto, materialDto, meetingSnapshot, subjectSelect } from './lesson/dto'
+import { lessonDto, materialDto, meetingSnapshot, subjectDto, subjectSelect } from './lesson/dto'
 import { admissionMetadata, LiveKitAdapter } from './lesson/livekit'
 import { LessonReconciler } from './lesson/reconciler'
 import { lessonOccurrences, lessonRepeatInput } from './lesson-series'
@@ -129,8 +129,25 @@ export class Lessons implements OnModuleInit, OnModuleDestroy {
   teacher(user: PublicUser) { if (user.role !== 'teacher') throw new ApiError('FORBIDDEN', '선생님만 이용할 수 있습니다.', 403) }
   async roster(user: PublicUser) {
     this.teacher(user)
-    const rows = await this.db.teacherStudent.findMany({ where: { teacherId: user.id }, include: { student: true }, orderBy: { student: { name: 'asc' } } })
-    return rows.map(row => publicUser(row.student))
+    const rows = await this.db.teacherStudent.findMany({
+      where: { teacherId: user.id },
+      include: {
+        student: {
+          include: {
+            studentSubjects: {
+              where: { subject: { teacherId: user.id } },
+              select: { subject: { select: subjectSelect } },
+              orderBy: { subject: { name: 'asc' } },
+            },
+          },
+        },
+      },
+      orderBy: { student: { name: 'asc' } },
+    })
+    return rows.map(row => ({
+      ...publicUser(row.student),
+      subjects: (row.student.studentSubjects ?? []).map(item => subjectDto(item.subject)),
+    }))
   }
   async subjects(user: PublicUser, studentId?: string) {
     this.teacher(user)
@@ -148,10 +165,11 @@ export class Lessons implements OnModuleInit, OnModuleDestroy {
           select: { subject: { select: subjectSelect } },
           orderBy: { subject: { name: 'asc' } },
         })
-        if (enrolled.length > 0) return enrolled.map(row => row.subject)
+        if (enrolled.length > 0) return enrolled.map(row => subjectDto(row.subject))
       }
     }
-    return this.db.teacherSubject.findMany({ where: { teacherId: user.id }, select: subjectSelect, orderBy: { name: 'asc' } })
+    const rows = await this.db.teacherSubject.findMany({ where: { teacherId: user.id }, select: subjectSelect, orderBy: { name: 'asc' } })
+    return rows.map(subjectDto)
   }
   private async validateStudentSubject(teacherId: string, studentIds: string[], subjectId: string) {
     if (studentIds.length !== 1) return

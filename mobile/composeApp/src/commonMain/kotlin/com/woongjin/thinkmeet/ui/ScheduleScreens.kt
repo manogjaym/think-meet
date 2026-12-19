@@ -3,6 +3,7 @@ package com.woongjin.thinkmeet.ui
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
@@ -34,11 +35,19 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -63,11 +72,13 @@ import com.woongjin.thinkmeet.design.generated.DesignTokens.Colors as Palette
 import com.woongjin.thinkmeet.design.generated.DesignTokens.Layout as LayoutToken
 import com.woongjin.thinkmeet.design.generated.DesignTokens.Radius as Corner
 import kotlinx.coroutines.delay
+import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.atStartOfDayIn
 import kotlinx.datetime.isoDayNumber
 import kotlinx.datetime.number
+import kotlinx.datetime.plus
 import kotlinx.datetime.toLocalDateTime
 import kotlin.math.roundToInt
 import kotlin.time.Clock
@@ -103,10 +114,13 @@ private fun SchedulePageHead(title: String, phone: Boolean, onBack: () -> Unit, 
                 Box(Modifier.size(44.dp).clip(RoundedCornerShape(Corner.R12)).clickable(role = Role.Button, onClick = onBack), contentAlignment = Alignment.Center) {
                     DesignIcon("back", Modifier.size(26.dp), Ink, "이전 화면으로 돌아가기")
                 }
-                Text(title, Modifier.weight(1f, fill = trailing != null).semantics { heading() }, style = designText(size, DesignWeight.Bold, size * 1.3f), color = Ink,
+                Text(title, Modifier.weight(1f, fill = false).semantics { heading() }, style = designText(size, DesignWeight.Bold, size * 1.3f), color = Ink,
                     maxLines = 1, overflow = TextOverflow.Ellipsis)
                 if (chip != null && !phone) DesignChip(chip, modifier = Modifier.padding(start = 4.dp), size = ChipSize.Small)
-                trailing?.invoke()
+                if (trailing != null) {
+                    Spacer(Modifier.weight(1f))
+                    trailing()
+                }
             }
             HorizontalDivider(color = Palette.Line, thickness = 1.dp)
         }
@@ -115,12 +129,12 @@ private fun SchedulePageHead(title: String, phone: Boolean, onBack: () -> Unit, 
 
 /** Page header above the form: the settings column beside the summary card on tablets, stacked below layout.homeWide. */
 @Composable
-private fun SchedulePage(title: String, viewport: Dp, onBack: () -> Unit, chip: String? = null,
+private fun SchedulePage(title: String, viewport: Dp, onBack: () -> Unit, chip: String? = null, trailing: (@Composable () -> Unit)? = null,
     settings: @Composable ColumnScope.() -> Unit, summary: @Composable ColumnScope.() -> Unit) {
     val phone = viewport <= LayoutToken.RootNavigationMobile
     val side = if (phone) 16.dp else 28.dp
     Column(Modifier.fillMaxSize()) {
-        SchedulePageHead(title, phone, onBack, chip)
+        SchedulePageHead(title, phone, onBack, chip, trailing)
         Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(start = side, end = side, top = if (phone) 12.dp else 18.dp, bottom = 40.dp)) {
             // Both columns end at the same height, with the submit button at the bottom of the summary card.
             if (viewport > LayoutToken.HomeWide) Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -407,6 +421,7 @@ fun ScheduleFormScreen(student: User, state: AppUiState, controller: AppState, v
     var month by remember { mutableIntStateOf(0) }
     var skip by remember { mutableStateOf(false) }
     var picker by remember { mutableStateOf<PlanPicker?>(null) }
+    var allScheduleOpen by remember { mutableStateOf(false) }
     fun update(next: SchedulePlan) {
         plan = next
         skip = false
@@ -438,11 +453,31 @@ fun ScheduleFormScreen(student: User, state: AppUiState, controller: AppState, v
     }
     val until = planUntil(plan)
     val timeRange = "${plan.time} ~ ${endTimeOf(plan.time)}"
-    SchedulePage(if (series != null) DesignContent.ScheduleEditTitle.fill("name" to student.name) else DesignContent.ScheduleFormTitle, viewport, onBack,
-        chip = DesignContent.ScheduleEditHint.takeIf { series != null }, settings = {
+    val currentStudent = remember(state.students, student) { state.students.find { it.id == student.id } ?: student }
+    val subjectGroups = remember(currentStudent.subjects) { groupSubjectsByKind(currentStudent.subjects) }
+    val hasSubjects = subjectGroups.paper.isNotEmpty() || subjectGroups.digital.isNotEmpty()
+    val plannedSlots = remember(kept, plan.time) {
+        val startMinutes = minutesOfTime(plan.time)
+        kept.map { PlannedScheduleSlot(it, plan.time, startMinutes, startMinutes + LessonMinutes) }
+    }
+    SchedulePage(if (series != null) DesignContent.ScheduleEditTitle.fill("name" to currentStudent.name) else DesignContent.ScheduleFormTitle, viewport, onBack,
+        chip = DesignContent.ScheduleEditHint.takeIf { series != null },
+        trailing = { AllScheduleButton(phone) { allScheduleOpen = true } }, settings = {
         PlanCard(phone, padding = if (phone) PaddingValues(14.dp) else PaddingValues(horizontal = 20.dp, vertical = 16.dp)) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                Text(student.name, Modifier.weight(1f), style = designText(21.sp, DesignWeight.Bold), color = Ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(if (phone) 10.dp else 14.dp)) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(currentStudent.name, style = designText(if (phone) 19.sp else 21.sp, DesignWeight.Bold), color = Ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    if (hasSubjects) {
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            if (subjectGroups.paper.isNotEmpty()) {
+                                MemberSubjectRow("${DesignContent.SubjectKindPaper} :", Palette.SubjectPaperLabel, subjectGroups.paper.joinToString(", "), phone)
+                            }
+                            if (subjectGroups.digital.isNotEmpty()) {
+                                MemberSubjectRow("${DesignContent.SubjectKindDigital} :", Palette.SubjectDigitalLabel, subjectGroups.digital.joinToString(", "), phone)
+                            }
+                        }
+                    }
+                }
                 if (series == null) Box(Modifier.height(38.dp).clip(RoundedCornerShape(Corner.R12)).background(Canvas).clickable(role = Role.Button, onClick = onBack).padding(horizontal = 14.dp),
                     contentAlignment = Alignment.Center) {
                     Text(DesignContent.ScheduleChangeMember, style = designText(14.sp, DesignWeight.Bold), color = Palette.MutedAlt, maxLines = 1, softWrap = false)
@@ -535,6 +570,281 @@ fun ScheduleFormScreen(student: User, state: AppUiState, controller: AppState, v
         PlanPicker.Time -> TimePickDialog(plan.time, { update(plan.copy(time = it)) }) { picker = null }
         PlanPicker.Until -> DatePickDialog(until, plan.date, { update(plan.copy(until = it)) }) { picker = null }
         null -> Unit
+    }
+    if (allScheduleOpen) AllScheduleDialog(plan.date, lessons, plannedSlots, phone = phone, editing = false) { allScheduleOpen = false }
+}
+
+/** Web .all-schedule-button: opens the teacher's weekly timetable modal from the schedule header. */
+@Composable
+private fun AllScheduleButton(phone: Boolean, onClick: () -> Unit) {
+    val shape = RoundedCornerShape(if (phone) Corner.R10 else Corner.R14)
+    Row(
+        Modifier.height(if (phone) 36.dp else 44.dp).clip(shape).background(Palette.Surface)
+            .border(1.5.dp, Palette.PrimaryOnDark, shape).clickable(role = Role.Button, onClick = onClick)
+            .padding(horizontal = if (phone) 10.dp else 16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(if (phone) 4.dp else 6.dp),
+    ) {
+        DesignIcon("calendar", Modifier.size(if (phone) 15.dp else 18.dp), Brand)
+        Text(
+            DesignContent.ScheduleAllButton,
+            style = designText(if (phone) 13.sp else 16.sp, DesignWeight.Bold),
+            color = Brand,
+            maxLines = 1,
+            softWrap = false,
+        )
+    }
+}
+
+private fun Modifier.dashedBorder(color: Color, strokeWidth: Dp, cornerRadius: Dp): Modifier = drawBehind {
+    val strokePx = strokeWidth.toPx()
+    val half = strokePx / 2f
+    val radius = cornerRadius.toPx()
+    drawRoundRect(
+        color = color,
+        topLeft = Offset(half, half),
+        size = Size(size.width - strokePx, size.height - strokePx),
+        cornerRadius = CornerRadius(radius, radius),
+        style = Stroke(width = strokePx, pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 6f), 0f)),
+    )
+}
+
+private data class BookedWeekEvent(
+    val id: String,
+    val time: String,
+    val label: String,
+    val trial: Boolean,
+    val occupies: Boolean,
+    val startMinutes: Int,
+    val endMinutes: Int,
+    val overlapsDraft: Boolean,
+)
+
+private data class DraftWeekEvent(
+    val slot: PlannedScheduleSlot,
+    val conflict: Boolean,
+)
+
+private data class WeekDayColumn(
+    val date: LocalDate,
+    val weekend: Boolean,
+    val booked: List<BookedWeekEvent>,
+    val drafts: List<DraftWeekEvent>,
+)
+
+/** Web AllScheduleModal: weekly timetable popup showing booked lessons and dashed planned slots. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun AllScheduleDialog(
+    anchorDate: LocalDate,
+    lessons: List<Lesson>,
+    planned: List<PlannedScheduleSlot>,
+    phone: Boolean,
+    editing: Boolean,
+    onClose: () -> Unit,
+) {
+    var weekOffset by remember(anchorDate) { mutableIntStateOf(0) }
+    val days = remember(anchorDate, weekOffset) { weekDates(anchorDate.plus(weekOffset * 7, DateTimeUnit.DAY)) }
+    val columns = remember(days, lessons, planned) {
+        days.mapIndexed { index, day ->
+            val rawBooked = lessonsOn(lessons, day).map { item ->
+                val time = clock24(item.startsAt)
+                val startMin = minutesOfTime(time)
+                val endMin = startMin + lessonDurationMinutes(item)
+                BookedWeekEvent(
+                    id = item.id,
+                    time = time,
+                    label = lessonPeople(item),
+                    trial = item.trial == true,
+                    occupies = item.canJoin,
+                    startMinutes = startMin,
+                    endMinutes = endMin,
+                    overlapsDraft = false,
+                )
+            }
+            val dayDrafts = planned.filter { it.date == day }
+            val booked = rawBooked.map { item ->
+                item.copy(overlapsDraft = item.occupies && dayDrafts.any { slot -> minuteRangesOverlap(slot.startMinutes, slot.endMinutes, item.startMinutes, item.endMinutes) })
+            }
+            val drafts = dayDrafts.map { slot ->
+                DraftWeekEvent(slot, rawBooked.any { item -> item.occupies && minuteRangesOverlap(slot.startMinutes, slot.endMinutes, item.startMinutes, item.endMinutes) })
+            }
+            WeekDayColumn(day, index > 4, booked, drafts)
+        }
+    }
+    val (startHour, endHour) = remember(columns) {
+        weekScheduleHourRange(columns.flatMap { col -> col.booked.map { it.startMinutes to it.endMinutes } + col.drafts.map { it.slot.startMinutes to it.slot.endMinutes } })
+    }
+    val hours = remember(startHour, endHour) { (startHour until endHour).toList() }
+    val rowHeight = 54.dp
+    val gridHeight = rowHeight * hours.size
+    val plannedLegend = if (editing) DesignContent.ScheduleAllChanged else DesignContent.ScheduleAllPlanned
+    val plannedLabel = if (editing) DesignContent.ScheduleAllChanged else DesignContent.ScheduleAllNewLesson
+    Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        val dialogShape = RoundedCornerShape(if (phone) Corner.R20 else Corner.R24)
+        Surface(
+            Modifier.padding(16.dp).widthIn(max = 920.dp).fillMaxWidth().heightIn(max = 680.dp),
+            shape = dialogShape,
+            color = Palette.Surface,
+            shadowElevation = 16.dp,
+        ) {
+            Column(Modifier.padding(if (phone) 16.dp else 22.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                FlowRow(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    itemVerticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(DesignContent.ScheduleAllTitle, Modifier.semantics { heading() }, style = designText(if (phone) 18.sp else 21.sp, DesignWeight.Bold), color = Ink)
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        WeekNavButton("back", DesignContent.ScheduleAllPrevWeek) { weekOffset -= 1 }
+                        Text(weekRangeLabel(days), style = designText(16.sp, DesignWeight.Bold), color = Ink, maxLines = 1, softWrap = false)
+                        WeekNavButton("chevron", DesignContent.ScheduleAllNextWeek) { weekOffset += 1 }
+                    }
+                    if (!phone) Spacer(Modifier.weight(1f))
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Box(Modifier.size(14.dp).background(Palette.HeroSubtle, RoundedCornerShape(Corner.R4)))
+                            Text(DesignContent.ScheduleAllBooked, style = designText(13.sp, DesignWeight.Bold), color = Palette.MutedAlt)
+                        }
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Box(Modifier.size(14.dp).background(Palette.Surface, RoundedCornerShape(Corner.R4)).dashedBorder(Brand, 1.8.dp, Corner.R4))
+                            Text(plannedLegend, style = designText(13.sp, DesignWeight.Bold), color = Palette.MutedAlt)
+                        }
+                    }
+                    Box(
+                        Modifier.size(34.dp).clip(CircleShape).background(Canvas).clickable(role = Role.Button, onClick = onClose),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        DesignIcon("close", Modifier.size(18.dp), Palette.MutedAlt, "닫기")
+                    }
+                }
+                val scrollModifier = Modifier.weight(1f, fill = false).fillMaxWidth().verticalScroll(rememberScrollState())
+                Box(if (phone) scrollModifier.horizontalScroll(rememberScrollState()) else scrollModifier) {
+                    Row(
+                        if (phone) Modifier.width(620.dp) else Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Column(Modifier.width(50.dp)) {
+                            Spacer(Modifier.height(30.dp))
+                            hours.forEach { hour ->
+                                Box(Modifier.height(rowHeight).fillMaxWidth().padding(end = 4.dp), contentAlignment = Alignment.TopEnd) {
+                                    Text(
+                                        "${hour.toString().padStart(2, '0')}:00",
+                                        style = designText(12.sp, DesignWeight.Bold),
+                                        color = Palette.MutedAlt,
+                                        maxLines = 1,
+                                        softWrap = false,
+                                    )
+                                }
+                            }
+                        }
+                        columns.forEach { col ->
+                            Column(Modifier.weight(1f)) {
+                                Box(Modifier.height(30.dp).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                                    Text(
+                                        buildAnnotatedString {
+                                            withStyle(SpanStyle(color = if (col.weekend) Palette.DangerText else Ink)) { append(weekdayLabel(col.date)) }
+                                            append(" ")
+                                            withStyle(SpanStyle(color = if (col.weekend) Palette.DangerText else Palette.MutedAlt, fontSize = 13.sp)) { append(col.date.day.toString()) }
+                                        },
+                                        style = designText(14.sp, DesignWeight.Bold),
+                                        maxLines = 1,
+                                        softWrap = false,
+                                    )
+                                }
+                                BoxWithConstraints(
+                                    Modifier.fillMaxWidth().height(gridHeight).clip(RoundedCornerShape(Corner.R10)).background(Canvas),
+                                ) {
+                                    val colWidth = maxWidth
+                                    Column(Modifier.fillMaxSize()) {
+                                        hours.forEachIndexed { index, _ ->
+                                            Box(Modifier.fillMaxWidth().height(rowHeight)) {
+                                                if (index > 0) HorizontalDivider(color = Palette.Line, thickness = 1.dp)
+                                            }
+                                        }
+                                    }
+                                    fun topDp(minutes: Int): Dp = rowHeight * ((minutes - startHour * 60) / 60f)
+                                    fun heightDp(startMin: Int, endMin: Int): Dp {
+                                        val clampedEnd = minOf(endMin, endHour * 60)
+                                        val raw = rowHeight * ((clampedEnd - startMin) / 60f)
+                                        return if (raw < 36.dp) 36.dp else raw
+                                    }
+                                    val halfWidth = (colWidth - 10.dp) / 2
+                                    val fullWidth = colWidth - 6.dp
+                                    col.booked.forEach { item ->
+                                        val blockWidth = if (item.overlapsDraft) halfWidth else fullWidth
+                                        val bg = if (item.trial) Palette.WarningSurface else Palette.HeroSubtle
+                                        val timeColor = if (item.trial) Palette.SubjectPendingText else Brand
+                                        val textColor = if (item.trial) Palette.WarningText else Palette.TextSecondary
+                                        Column(
+                                            Modifier.offset(x = 3.dp, y = topDp(item.startMinutes))
+                                                .width(blockWidth).height(heightDp(item.startMinutes, item.endMinutes))
+                                                .clip(RoundedCornerShape(Corner.R8)).background(bg)
+                                                .padding(horizontal = 6.dp, vertical = 3.dp),
+                                            verticalArrangement = Arrangement.Center,
+                                        ) {
+                                            Text(item.time, style = designText(11.sp, DesignWeight.Bold, 13.sp), color = timeColor, maxLines = 1, softWrap = false)
+                                            Text(item.label, style = designText(12.sp, DesignWeight.Bold, 15.sp), color = textColor, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        }
+                                    }
+                                    col.drafts.forEach { draft ->
+                                        val slot = draft.slot
+                                        val xOffset = if (draft.conflict) colWidth / 2 + 2.dp else 3.dp
+                                        val blockWidth = if (draft.conflict) halfWidth else fullWidth
+                                        val borderColor = if (draft.conflict) Palette.DangerText else Brand
+                                        val bg = if (draft.conflict) Palette.DangerSurface else Palette.Surface.copy(alpha = 0.88f)
+                                        val timeColor = if (draft.conflict) Palette.DangerText else Brand
+                                        val textColor = if (draft.conflict) Palette.ErrorInk else Brand
+                                        Column(
+                                            Modifier.offset(x = xOffset, y = topDp(slot.startMinutes))
+                                                .width(blockWidth).height(heightDp(slot.startMinutes, slot.endMinutes))
+                                                .clip(RoundedCornerShape(Corner.R8)).background(bg)
+                                                .dashedBorder(borderColor, 2.dp, Corner.R8)
+                                                .padding(horizontal = 6.dp, vertical = 3.dp),
+                                            verticalArrangement = Arrangement.Center,
+                                        ) {
+                                            Text(slot.time, style = designText(11.sp, DesignWeight.Bold, 13.sp), color = timeColor, maxLines = 1, softWrap = false)
+                                            Text(
+                                                if (draft.conflict) DesignContent.ScheduleAllConflict else plannedLabel,
+                                                style = designText(12.sp, DesignWeight.Bold, 15.sp),
+                                                color = textColor,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun WeekNavButton(icon: String, label: String, onClick: () -> Unit) {
+    val shape = RoundedCornerShape(Corner.R8)
+    Box(
+        Modifier.size(30.dp).clip(shape).background(Palette.Surface).border(1.5.dp, Palette.Line, shape)
+            .clickable(role = Role.Button, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        DesignIcon(icon, Modifier.size(16.dp), Palette.TextSecondary, label)
+    }
+}
+
+/** Web .plan-member-subject-row: subject kind label (지면 / 디지털) beside comma-separated enrolled subject names. */
+@Composable
+private fun MemberSubjectRow(label: String, labelColor: Color, names: String, phone: Boolean) {
+    val labelSize = if (phone) 13.sp else 14.sp
+    val namesSize = if (phone) 14.sp else 15.sp
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(label, Modifier.widthIn(min = if (phone) 50.dp else 56.dp).alignByBaseline(),
+            style = designText(labelSize, DesignWeight.Bold, labelSize * 1.4f), color = labelColor, maxLines = 1, softWrap = false)
+        Text(names, Modifier.weight(1f).alignByBaseline(), style = designText(namesSize, DesignWeight.Bold, namesSize * 1.4f), color = Ink)
     }
 }
 
@@ -688,6 +998,7 @@ fun LessonChangeScreen(lesson: Lesson, state: AppUiState, controller: AppState, 
     var scope by remember { mutableStateOf(ScopeOne) }
     var cancelOpen by remember { mutableStateOf(false) }
     var picker by remember { mutableStateOf<PlanPicker?>(null) }
+    var allScheduleOpen by remember { mutableStateOf(false) }
     val length: Duration? = remember(lesson.endsAt, lessonStart) { lesson.endsAt?.let { runCatching { Instant.parse(it) - lessonStart }.getOrNull() } }
     val start = instantOf(date, time)
     val delta = start - lessonStart
@@ -725,7 +1036,17 @@ fun LessonChangeScreen(lesson: Lesson, state: AppUiState, controller: AppState, 
         controller.dismissError()
     }
     fun chooseTime(next: String) { time = next; controller.dismissError() }
-    SchedulePage(DesignContent.ChangeTitle, viewport, onBack, chip = "${lessonPeople(lesson)} · ${dateLabel(lessonDate)} $startTime", settings = {
+    val otherLessons = remember(lessons, ignore) { lessons.filterNot { it.id in ignore } }
+    val plannedSlots = remember(moving, delta, time, length) {
+        val startMin = minutesOfTime(time)
+        val duration = length?.let { maxOf(1, (it.inWholeSeconds / 60.0).roundToInt()) } ?: LessonMinutes
+        moving.mapNotNull { item ->
+            val from = (runCatching { Instant.parse(item.startsAt) }.getOrNull() ?: return@mapNotNull null) + delta
+            PlannedScheduleSlot(koreaDate(from), time, startMin, startMin + duration)
+        }
+    }
+    SchedulePage(DesignContent.ChangeTitle, viewport, onBack, chip = "${lessonPeople(lesson)} · ${dateLabel(lessonDate)} $startTime",
+        trailing = { AllScheduleButton(phone) { allScheduleOpen = true } }, settings = {
         PlanCard(phone) {
             PlanHeading(DesignContent.ChangeWhen, phone, step = 1)
             FieldLabel(DesignContent.ChangeDate, DesignContent.ChangeSameDate.takeIf { sameDate })
@@ -773,6 +1094,7 @@ fun LessonChangeScreen(lesson: Lesson, state: AppUiState, controller: AppState, 
     }
     if (cancelOpen) CancelLessonDialog(onConfirm = { cancelOpen = false; controller.cancel() }, onDismiss = { cancelOpen = false },
         title = DesignContent.ChangeCancelTitle, body = DesignContent.ChangeCancelBody, confirmText = DesignContent.ChangeCancelConfirm, dismissText = "취소")
+    if (allScheduleOpen) AllScheduleDialog(date, otherLessons, plannedSlots, phone = phone, editing = true) { allScheduleOpen = false }
 }
 
 @Composable
